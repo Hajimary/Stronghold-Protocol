@@ -224,6 +224,7 @@ test('调整 1.0.1 helpers: arrowParts marks ↗ / ↘ / ⇒; pairText puts the 
     'a 特质 of two lines (PRTS: +8 / +16 … 24 / 48层)');
   assert.deepEqual(lines('角峰'), ['<获得时>【谢拉格】层数+1（每次触发后升级，至多叠加8层）'], 'the running number at its start, the elite\'s the same');
   assert.deepEqual(lines('诗怀雅'), ['<获得时>获得一枚“盟约之币”', '精锐 <获得时>获得两枚“盟约之币”'], 'as the data words it (PRTS: 1/2个)');
+  assert.deepEqual(lines('铃兰'), ['<进入休整期时>触发身前一格的其他干员的“获得时”类效果', '精锐 <进入休整期时>触发身前一格的其他干员的“获得时”类效果两次']);
   assert.deepEqual(lines('镜匠'), ['<休整期结束时>使已激活的附加盟约层数+1', '精锐 <休整期结束时>使已激活的附加盟约层数+1（此干员在整备区也生效）']);
   assert.deepEqual(lines('杰克', 'garrison_249_a'), ['<战斗中>攻击力和生命上限+25% / +50%'], 'the 特质 it gained');
   assert.deepEqual(lines('杰克', 'garrison_nope'), []);

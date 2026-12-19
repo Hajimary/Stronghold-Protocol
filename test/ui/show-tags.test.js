@@ -6,11 +6,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { VERSIONS } from '../../shared/versions.js';
 import { fillShowTags, itemShowStart, garrisonShowStart, itemText, garrisonText } from '../../public/js/ui/showTags.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(`../../data/versions/act3autochess-v3_1/${p}`, import.meta.url), 'utf8'));
 const ITEMS = read('items.json');
 const GARRISONS = read('garrisons.json');
+
+test('铃兰 cards in every season describe one tile and only the elite repeats the trigger', () => {
+  const normal = '<进入休整期时>触发身前一格的其他干员的“获得时”类效果';
+  for (const { dir, id } of VERSIONS) {
+    const gs = JSON.parse(readFileSync(new URL(`../../data/${dir}garrisons.json`, import.meta.url), 'utf8'));
+    const elite = Object.values(gs).find((g) => g.effectKey === 'SERVER_TRIGGER_FRONT_COUNT' && g.bbStr.event === 'SERVER_GAIN');
+    assert.ok(elite, id);
+    assert.equal(garrisonText(gs[elite.garrisonId.replace(/_b$/, '_a')]), normal, id);
+    assert.equal(garrisonText(elite), normal + '两次', id);
+    if (id === 'act1autochess@V1_1') assert.equal(garrisonText(gs.garrison_62_b), gs.garrison_62_b.descRaw);
+  }
+});
 
 test('fillShowTags: live value, else the fallback, else 0; texts without a placeholder untouched', () => {
   assert.equal(fillShowTags('获得{showtag_value_1}资金', [5]), '获得5资金');

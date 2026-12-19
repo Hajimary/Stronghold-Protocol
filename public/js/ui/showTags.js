@@ -5,6 +5,8 @@
 // first grant (`count`), a round counter's 0. Never the raw placeholder (the owner's report of 2026-11-14:
 // 「装备定期存折的文案错误的把函数写进去了」).
 
+import { t } from '../../../shared/i18n.js';
+
 const SHOW_TAG = /\{showtag_value_(\d+)\}/g;
 
 const num = (v) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : null);
@@ -43,5 +45,12 @@ export function garrisonShowStart(g) {
 /** The text of an item record, its placeholders filled from the piece's live values (or the record's start). */
 export const itemText = (rec, piece = null) => fillShowTags(rec?.descRaw || rec?.desc || '', piece?.showTag, itemShowStart(rec));
 
-/** The text of a 特质 record, filled from the operator piece's `garrisonTags` (or the record's start). */
-export const garrisonText = (g, piece = null) => fillShowTags(g?.descRaw || g?.desc || '', piece?.garrisonTags?.[g?.garrisonId], garrisonShowStart(g));
+/** The text of a 特质 record. The protocol database uses plain text, cards use rich text. */
+export function garrisonText(g, piece = null, { plain = false } = {}) {
+  // §37.467: the local rule differs from the generated text in all six versions.
+  if (g?.effectKey === 'SERVER_TRIGGER_FRONT_COUNT' && g.bbStr?.event === 'SERVER_GAIN' && g.bb?.count === 2) {
+    return t('<进入休整期时>触发身前一格的其他干员的“获得时”类效果两次');
+  }
+  const text = plain ? g?.desc : g?.descRaw || g?.desc;
+  return fillShowTags(text, piece?.garrisonTags?.[g?.garrisonId], garrisonShowStart(g));
+}

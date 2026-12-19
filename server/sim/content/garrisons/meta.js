@@ -455,13 +455,22 @@ H.SERVER_TRIGGER_ANOTHER = {
   },
 };
 
-// 铃兰 60_b: "<进入休整期时>触发身前两格的其他干员的“获得时”类效果" (the two tiles in front, nearest first)
+// Elite 铃兰 repeats the adjacent operator's 获得时 effect (owner rule, §37.467).
+// 第一期上半 塞雷娅 uses the same key for 休整期结束时 and still visits both tiles.
 H.SERVER_TRIGGER_FRONT_COUNT = {
   run(ctx) {
     const { bb, bbStr } = ctx.source;
     const self = selfView(ctx);
     if (!onBoard(self)) return;
-    for (let k = 1; k <= Math.min(8, num(bb.count, 1)); k++) {
+    const count = Math.min(8, num(bb.count, 1));
+    if (bbStr.event === 'SERVER_GAIN') {
+      const target = frontPiece(ctx, self);
+      if (!target || target.kind !== 'chess' || target.uid === self.uid) return;
+      // Pick once. Each independent dispatch resolves counters, rolls and 投资人 as usual.
+      for (let i = 1; i <= count; i++) runGarrisonsOf(ctx, target, 'SERVER_GAIN');
+      return;
+    }
+    for (let k = 1; k <= count; k++) {
       const f = frontPiece(ctx, self, k);
       if (f && f.kind === 'chess' && f.uid !== self.uid) runGarrisonsOf(ctx, f, bbStr.event || 'SERVER_GAIN');
     }

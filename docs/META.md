@@ -706,6 +706,11 @@ that per garrison with `garrisonHooks(garrison) → hook[]`, e.g. "<进入休整
 | `SERVER_PRICE` 购买价格 | `onPrice` (first) | the chess in the priced slot (`ctx.source.where === 'shop'`); SERVER_CHESS_PRICE `bb.price` is the discount off the tier price (至简 3 − 2 = 1, 红豆 2 − 1 = 1: both texts say 购买价格为1) |
 | `IN_BATTLE` | — | battle side (server/sim/content/garrisons.js `install`) |
 
+At prep start 铃兰 targets the operator one step ahead in her facing direction. Her elite
+`SERVER_TRIGGER_FRONT_COUNT` with `bbStr.event = SERVER_GAIN` dispatches that operator's gain effects
+twice, resolving 投资人 and any state changes separately each time. An empty tile or a target without
+gain effects yields nothing. The `SERVER_PREP_FIN` variant still visits the two forward tiles.
+
 ```js
 // garrisons.js — "<获得时>获得等于当前调度中心等级的【炎】层数（无需激活盟约）"  (SERVER_ADD_BOND_METHOD, add_method shoplv)
 registry.garrison('SERVER_ADD_BOND_METHOD', {

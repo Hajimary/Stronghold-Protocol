@@ -4,6 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeMatch, give, giveItem, DATA } from '../match/harness.js';
+import { getVersionData } from '../../server/data.js';
+import { officialModeId, VERSIONS } from '../../shared/versions.js';
 import { createRegistry } from '../../server/match/effectsMeta.js';
 import { triggerGainEffects } from '../../server/sim/content/garrisons.js';
 
@@ -30,9 +32,10 @@ const plain = (pred = () => true) => Object.values(DATA.chess).filter((c) => c.v
 /** Visible normal chess without a 休整期结束时 特质 (fillers for prep-end tests). */
 const noPrepFin = (pred = () => true) => Object.values(DATA.chess).filter((c) => c.visible && !c.isGolden && (c.garrisonIds || []).every((g) => GR(g).eventType !== 'SERVER_PREP_FIN') && pred(c)).map((c) => c.chessId).sort();
 
-function setup(seed = 70) {
-  const h = makeMatch({ mode: 'solo', seed, registry: REG, fake: true }).start();
-  h.toPrep(1);
+function setup(seed = 70, data = DATA) {
+  const modeId = officialModeId(data.config, 'solo', 'NORMAL');
+  const h = makeMatch({ mode: 'solo', modeId, seed, data, registry: REG, fake: true }).start();
+  h.toPrep(1, { band: data.config.bandDraft.timeoutBandId });
   const m = h.m;
   const ps = h.ps('p_0');
   for (const p of [...ps.board.values(), ...ps.hand.filter(Boolean)]) if (p.kind === 'chess') ps.returnCopies(p);
@@ -753,17 +756,17 @@ test('余 37: a chess of the bond with the most members (normal: 3 in the row; �
 // ---------------------------------------------------------------------------------------------------------------------
 // re-triggers / copies
 
-test('铃兰 60: front "获得时" traits (精锐: the two tiles in front), ×投资人; nothing from the hand', () => {
-  for (const [key, tiles] of [['SERVER_TRIGGER_ANOTHER', 1], ['SERVER_TRIGGER_FRONT_COUNT', 2]]) {
+test('铃兰 60: trigger the adjacent operator’s 获得时 once (精锐 twice), only from the board', () => {
+  for (const [key, repeats] of [['SERVER_TRIGGER_ANOTHER', 1], ['SERVER_TRIGGER_FRONT_COUNT', 2]]) {
     for (const { gid, g, owners } of idsOf('SERVER_PREP_START', key)) {
       for (const owner of owners) {
         const s = setup();
         give(s.m, s.ps, owner, 'board', [10, 4]);
         give(s.m, s.ps, 'chess_char_1_07_a', 'board', [10, 5]);       // 普罗旺斯: 获得时 +1 free refresh
-        give(s.m, s.ps, 'chess_char_1_07_b', 'board', [10, 6]);       // +2
-        give(s.m, s.ps, 'chess_char_1_07_a', 'board', [10, 7]);       // 3 tiles away: never
+        give(s.m, s.ps, 'chess_char_1_02_a', 'board', [10, 6]);       // 角峰: +2 layers if the second tile were triggered
         s.prepStart();
-        assert.equal(s.ps.shop.freeRefreshes, tiles === 1 ? 1 : 3, gid);
+        assert.equal(s.ps.shop.freeRefreshes, repeats, gid);
+        onlyGains(s, {}, `${gid}: no second-tile trigger`);
         const t = setup();
         give(t.m, t.ps, owner, 'hand');
         give(t.m, t.ps, 'chess_char_1_07_a', 'board', [10, 5]);
@@ -774,13 +777,61 @@ test('铃兰 60: front "获得时" traits (精锐: the two tiles in front), ×�
       cover(gid);
     }
   }
-  const t = setup();
-  give(t.m, t.ps, 'chess_char_5_10_b', 'board', [10, 4]);
-  give(t.m, t.ps, 'chess_char_1_07_a', 'board', [10, 5]);
-  give(t.m, t.ps, 'chess_char_1_07_b', 'board', [10, 6]);
-  t.activate('investShip');
-  t.prepStart();
-  assert.equal(t.ps.shop.freeRefreshes, (1 + 2) * 2, 'both tiles, ×2 under 投资人');
+});
+
+test('铃兰 across versions: one 迅捷作战粮 normally, two merging into a golden one with 精锐铃兰', () => {
+  for (const { id, family } of VERSIONS) {
+    const data = getVersionData(id, { log: QUIET });
+    const gift = data.garrisons[family === 'regulation' ? 'garrison_07_a' : 'garrison_49_a'];
+    const target = gift.owners.find(owner => data.chess[owner].visible);
+    for (const elite of [false, true]) {
+      const s = setup(70, data);
+      const lisa = Object.values(data.chess).find(c => c.charId === 'char_358_lisa' && c.isGolden === elite);
+      give(s.m, s.ps, lisa.chessId, 'board', [10, 4]);
+      give(s.m, s.ps, target, 'board', [10, 5]);
+      s.prepStart();
+      const expected = elite ? data.items[gift.bbStr.chess].goldenId : gift.bbStr.chess;
+      assert.deepEqual(handItems(s.ps), [expected], `${id} ${lisa.chessId}`);
+    }
+  }
+});
+
+test('第一期上半 精锐塞雷娅 still triggers both front tiles’ 休整期结束时 effects once', () => {
+  const s = setup(70, getVersionData('act1autochess@V1_1', { log: QUIET }));
+  give(s.m, s.ps, 'chess_char_5_11_b', 'board', [10, 4]);           // 塞雷娅
+  give(s.m, s.ps, 'chess_char_3_04_a', 'board', [10, 5]);           // +1 next prep
+  give(s.m, s.ps, 'chess_char_1_10_a', 'board', [10, 6]);           // 蛇屠箱: +3 坚守 with 3 in this row
+  s.activate('steadShip');
+  s.prepStart();
+  assert.equal(s.ps.pendingFunds, 1);
+  assert.equal(s.G('steadShip'), 3);
+});
+
+test('精锐铃兰 follows her facing and cannot skip an empty tile or an operator without 获得时', () => {
+  const s = setup();
+  const lisa = give(s.m, s.ps, 'chess_char_5_10_b', 'board', [11, 4]);
+  lisa.dir = 'DOWN';
+  give(s.m, s.ps, 'chess_char_1_07_a', 'board', [11, 5]);           // to her right
+  give(s.m, s.ps, 'chess_char_1_07_a', 'board', [9, 4]);            // two steps down
+  s.prepStart();
+  assert.equal(s.ps.shop.freeRefreshes, 0, 'empty tile');
+  give(s.m, s.ps, 'chess_char_2_17_a', 'board', [10, 4]);           // 折桠: prep end only
+  s.prepStart();
+  assert.equal(s.ps.shop.freeRefreshes, 0, 'no 获得时');
+  lisa.dir = 'RIGHT';
+  s.prepStart();
+  assert.equal(s.ps.shop.freeRefreshes, 2, 'her new facing applies on the next prep start');
+});
+
+test('精锐铃兰 checks 投资人 separately for each of her two triggers', () => {
+  const s = setup();
+  give(s.m, s.ps, 'chess_char_5_10_b', 'board', [10, 4]);
+  give(s.m, s.ps, 'chess_char_1_16_a', 'board', [10, 5]);           // 锡人: +2 to each of his bonds
+  s.ps.layers.investShip = 96;
+  s.activate('investShip');
+  s.prepStart();
+  // The first trigger runs twice and reaches 100. The second now runs three times.
+  onlyGains(s, { investShip: 10, swiftShip: 10 });
 });
 
 test('regression: 瑰盐 82 (hidden) triggers the top-most (highest row: row 0 is the bottom), then right-most prep-end trait', () => {

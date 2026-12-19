@@ -34,7 +34,7 @@
 // 盟约 version of the official page exists]; 盟约 has no update log (logEntries is empty, the window shows 卫戍百科 only).
 
 import { N_ } from '../../../shared/i18n.js';
-import { fillShowTags, garrisonShowStart } from './showTags.js';
+import { garrisonText } from './showTags.js';
 
 /** Highlight markup of the official text (the game's own style id: autochess.dgreen → .rt-mint). */
 export const WIKI_HIGHLIGHT = 'autochess.dgreen';
@@ -457,7 +457,7 @@ export function pairText(a, b) {
 }
 
 /** A 特质's plain text, its running numbers at their start (ui/showTags.js). @param {any} g */
-const traitText = (g) => fillShowTags(typeof g?.desc === 'string' ? g.desc : '', null, garrisonShowStart(g));
+const traitText = (g) => garrisonText(g, null, { plain: true });
 
 /**
  * An operator row's 特质 lines (garrisons.json): its `garrisonId` (else its first), with the elite's numbers after a
