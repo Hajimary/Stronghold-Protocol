@@ -17,11 +17,39 @@ export function listRooms(lobby) {
     code: room.code,
     mode: room.mode,
     inMatch: !!room.match,
+    ...(room.match ? { matchNo: room.matchCount } : {}),
     players: [
       ...room.activeHumans().map(({ playerId, name }) => ({ playerId, name, spectator: false, host: playerId === room.hostId })),
       ...room.spectators.map(({ playerId, name }) => ({ playerId, name, spectator: true, host: false })),
     ],
   }));
+}
+
+// An admin can be outside the target room. Never route this through a player's
+// WebSocket or trust a name, role, host flag or command method from the browser.
+// Both the local Match and the versioned match host implement the same request.
+export async function manageMatch(lobby, body, authorize) {
+  const { code, roomId, matchNo, playerId, phase, round, revision, op } = body;
+  if (typeof code !== 'string' || typeof roomId !== 'string' || typeof playerId !== 'string'
+      || !Number.isSafeInteger(matchNo) || matchNo < 1
+      || (op !== undefined && (!op || typeof op !== 'object' || Array.isArray(op)
+        || typeof phase !== 'string' || !Number.isSafeInteger(round) || !Number.isSafeInteger(revision)))
+      || Object.keys(body).some(k => !['code', 'roomId', 'matchNo', 'playerId', 'phase', 'round', 'revision', 'op'].includes(k))) {
+    return { error: 'INVALID_EDIT' };
+  }
+  const result = await inRoom(lobby, code, async (room) => {
+    // Waiting for a hosted match's preceding operation can outlive sign-out.
+    const actor = authorize();
+    if (!actor) return { error: 'UNAUTHORIZED' };
+    const match = room.match;
+    if (roomIds.get(room) !== roomId || !match || room.matchCount !== matchNo) return { error: 'STALE_MATCH' };
+    if (!room.activeHumans().some((s) => s.playerId === playerId)) return { error: 'NOT_FOUND' };
+    const request = op !== undefined ? { actor, phase, round, revision, op } : { actor };
+    const answer = await lobby.callMatch(room, 'adminMatch', playerId, request);
+    if (room.disposed || room.match !== match || room.matchCount !== matchNo) return { error: 'STALE_MATCH' };
+    return answer ?? { error: 'EDIT_FAILED' };
+  });
+  return result || { error: 'STALE_MATCH' };
 }
 
 // A match host can have an action in flight. Re-check the exact room on its

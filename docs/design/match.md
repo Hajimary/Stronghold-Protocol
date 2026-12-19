@@ -515,3 +515,18 @@ and effect key; ordinary and elite copies, rebuy and later rounds share it, whil
 traits using the copied-from operator and investor repeats advancing once each. No official state-layout claim is made.
 Other garrison counters are unchanged. No persistence or replay infrastructure is introduced by this fix. Runtime text is handled separately by #926, which reads
 shared counters when present and otherwise keeps the legacy display path; this payout fix builds independently.
+
+### Live moderation
+
+A human seat can be edited during unready PREP or while a supported battle is live.
+The administrator may set a stackable bond's persistent layers, grant and remove chess and items,
+replace chess, change elite state, equip and unequip. Use the current seat's data, inventory and
+stock accounting. Replacement returns equipment and attempts to redeploy on the previous tile.
+Ordinary acquisitions can auto-merge. Removing a piece through the editor pays no sale reward.
+
+The operator requested an immediate restart during combat. [ASSUMED] Independent fields keep
+their existing clock and results when a different player's field restarts. Shared fights restart
+together, using the original wave and participants. A fresh battle input uses isolated start hooks
+so that grants do not run twice. Restore opening boss LP and damage accounting before replay.
+A solo pause remains paused. A settled field is closed to writes. There is no next-round queue.
+Successful writes advance a match-wide revision and invalidate test replay when applicable.

@@ -38,19 +38,41 @@ const BOSS_LP_BURST = 10;
 const BOSS_LP_PER_GS = 1;
 
 export class MatchBoss {
-  startFinalAssault(hidden) {
+  startFinalAssault(hidden, { restart = false } = {}) {
     const alive = this.alivePlayers();
     if (!alive.length) { this.finish({ victory: false, reason: 'eliminated' }); return; }
     this.phase = hidden ? PHASE.HIDDEN_CORE : PHASE.FINAL_ASSAULT;
     this.lastResults = new Map();
-    if (!hidden) this._openTeamLp();
+    // A boss attempt debits LP and credits damage *during* the fight, before
+    // _finishFinal applies any rewards. Reset just that live accounting. In
+    // particular the Hidden Core starts with the LP left by the previous boss.
+    if (!restart) {
+      if (!hidden) this._openTeamLp();
+      this._bossOpening = {
+        round: this.round, hidden, teamLp: this.teamLp, waves: [], hitSteps: new Map(),
+        players: alive.map((ps) => ({ ps, lp: ps.lp, lpAtFinal: ps.lpAtFinal, damage: ps.stats.bossDamage })),
+      };
+    } else {
+      this.teamLp = this._bossOpening.teamLp;
+      for (const { ps, lp, lpAtFinal, damage } of this._bossOpening.players) {
+        ps.lp = lp;
+        ps.lpAtFinal = lpAtFinal;
+        ps.stats.bossDamage = damage;
+        ps.dirty();
+      }
+      this._lastPoolAt = -Infinity;
+      this._lastPoolKey = '';
+      this._bossPubAt = -Infinity;
+      this._finalEnding = null;
+    }
     const bossId = hidden ? this.hiddenBossId : this.bossId;
     // BOSS_HIT tickers ("对敌方领袖造成的伤害超过20% / 50% / 80%"): the player's damage to THIS leader over its pool —
     // the pool's own per-player tally, one pool per boss round. stats.bossDamage (the result's 领袖伤害) adds up both
     // rounds, so it would credit the Final Assault's damage to the hidden leader ("隐藏boss还没打就出了50%播报").
-    const hitSteps = new Map();
+    const hitSteps = this._bossOpening.hitSteps;
     const pool = new SharedBossPool(bossPoolHp(this.gd, bossId, alive.length), {
       onHit: (pid, dmg) => {
+        if (this.bossPool !== pool) return;
         const ps = this.players.get(pid);
         if (!ps) return;
         ps.stats.bossDamage += dmg;
@@ -74,9 +96,10 @@ export class MatchBoss {
     const reuse = this.bossWaves && this.bossWaves.length === groups.length && this.bossWaves.every((w, i) => w.players.join() === groups[i].map((p) => p.playerId).join());
     this.fields = groups.map((g, i) => {
       const solo = this.isSolo || g.length === 1;
-      const wave = reuse ? this.bossWaves[i].wave : buildBossWave(this.gd, this.rngWaves, this.factions, this.round, { bossId, solo });
+      const wave = restart ? this._bossOpening.waves[i] : reuse ? this.bossWaves[i].wave : buildBossWave(this.gd, this.rngWaves, this.factions, this.round, { bossId, solo });
+      if (!restart) this._bossOpening.waves.push(wave);
       // one spawn list per field, shared by the field's players' onBattleStart handlers (edit it in place)
-      const spawns = wave.spawns.map((s) => ({ ...s, mods: s.mods ? { ...s.mods } : undefined }));
+      let spawns = wave.spawns.map((s) => ({ ...s, mods: s.mods ? { ...s.mods } : undefined }));
       // bounties with battles left (a multi-round card lasts MULTI_ROUND_BOUNTY_BATTLES) follow their player into the
       // boss field, on the player's half
       g.forEach((ps, j) => {
@@ -89,7 +112,11 @@ export class MatchBoss {
         // `waveSpawns`: the field's wave before the bounties (a copy; 鸭爵's shared draw, GitHub #839)
         const waveSpawns = wave.spawns.map((s) => ({ ...s, mods: s.mods ? { ...s.mods } : undefined }));
         const ev = { input, kind: hidden ? 'hidden' : 'boss', round: this.round, spawns, waveSpawns, routes: wave.routes, side: g.length > 1 ? (j === 0 ? 'L' : 'R') : null };
+        // Re-evaluate the changed loadout on the isolated preview context.
+        // It clones the event, including the spawn list shared by both sides.
+        if (restart) ev.preview = true;
         this.dispatch(ps, 'onBattleStart', ev);
+        if (restart && Array.isArray(ev.spawns)) spawns = ev.spawns;
         return ev.input && typeof ev.input === 'object' ? ev.input : input;
       });
       const fieldId = `b${i + 1}`;
@@ -133,7 +160,7 @@ export class MatchBoss {
       ? this.gd.bossOvertimeAfterReal : (levelTime || this.gd.bossOvertimeAfterReal);
     this.deadline = this.sched.instant || !levelTime ? 0 : onClock(levelTime);
     this.overtimeAt = this.sched.instant ? 0 : onClock(this.bossOvertimeStartReal);
-    if (this.clientCombat) { this._startFinalClient(hidden); return; }
+    if (this.clientCombat) { this._startFinalClient(hidden, restart); return; }
     this._defaultWatch();
     this.markPublic();
     this.runner = new FieldRunner(this, this.fields, {
@@ -155,7 +182,7 @@ export class MatchBoss {
     for (const ps of alive) ps.lpAtFinal = Math.max(0, ps.lp);
   }
 
-  _startFinalClient(hidden) {
+  _startFinalClient(hidden, restart = false) {
     const pool = this.bossPool;
     const recs = this.fields.map((x) => this._ccField({ fieldId: x.fieldId, kind: x.kind, players: x.players, opts: x.opts, boss: { poolHp: pool.hp, poolMax: pool.maxHp } }));
     this._finalEnding = null;
@@ -174,6 +201,7 @@ export class MatchBoss {
           f.battle.on('lpLoss', (ctx) => this._teamLpLoss(ctx && ctx.amount), { priority: -1000, owner: 'match' });
         } catch (e) { this.reportError('boss leak hook', e); }
       }
+      if (restart) this._broadcastPool(true);
       this._watchBossFields(recs);
       this.markPublic();
       this.runner = new FieldRunner(this, recs, {
@@ -185,9 +213,12 @@ export class MatchBoss {
       return;
     }
     this._launch(recs);
+    // b.pool is keyed by field, not battle. Replace the last attempt's
+    // acknowledgement before any viewer constructs its new local boss pool.
+    if (restart) this._broadcastPool(true);
     this._watchBossFields(recs);
     this.markPublic();
-    this._broadcastPool(true);
+    if (!restart) this._broadcastPool(true);
     this._bossClockOn = true;
     this._bossClock = this.later(BOSS_CLOCK_MS, () => this._bossClockTick());
   }

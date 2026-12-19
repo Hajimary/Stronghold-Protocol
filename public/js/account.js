@@ -12,6 +12,12 @@ const messages = {
   UNAUTHORIZED: N_('登录已失效，请重新登录'),
   FORBIDDEN: N_('无权执行此操作'),
   NOT_FOUND: N_('用户、房间或席位已不存在，请刷新列表'),
+  WRONG_PHASE: N_('当前阶段无法调整，请刷新后重试'),
+  STALE_MATCH: N_('对局已结束或切换，请重新选择房间'),
+  STALE_PIECE: N_('干员或道具已变化，请刷新后重选'),
+  BAD_TARGET: N_('本局无法调整这个目标，请检查禁用规则和装备条件'),
+  INVALID_EDIT: N_('调整内容无效，请检查输入'),
+  EDIT_FAILED: N_('未能完成调整，请刷新查看当前状态'),
 };
 
 export function accountError(error) {

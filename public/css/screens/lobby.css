@@ -85,6 +85,49 @@
 .admin-user { flex: 1 1 14em; min-width: 0; }
 .admin-user > span + span { margin-inline-start: .6em; }
 
+/* Shared by the lobby directory and the in-match shield. */
+.gm__corner .gm__admin { color: var(--mint-400); }
+.admin-match.modal__box { height: min(max(7.5rem, 520px), 92vh); }
+.admin-match .modal__body { flex: 1; overflow-y: auto; }
+.admin-match .modal__body > :not(.admin-list) { flex: none; }
+.admin-match .admin-list { min-height: 110px; }
+.admin-match .tabs__tab { flex: 1; justify-content: center; }
+.admin-match .field { flex: 1 1 150px; min-width: 0; }
+.admin-match .field__input { min-width: 0; }
+.admin-match select, .am-num input {
+  min-height: 36px; border: 1px solid var(--line-2); background: var(--bg-ink); color: var(--text-hi);
+  padding: 0 .65em; font: inherit; font-size: max(1em, 16px);
+}
+.admin-match select { max-width: 100%; flex: 1; min-width: 8em; cursor: pointer; color: var(--mint-400); }
+.am-num { display: flex; gap: .5em; align-items: center; }
+.am-num input { width: 5em; text-align: center; }
+.am-num input[aria-invalid="true"] { border-color: var(--red); }
+.am-time { border-inline-start: 3px solid currentColor; padding: .4em .75em; background: rgba(78,216,175,.075); color: var(--text-lo); }
+.am-time--now { color: var(--mint-400); }
+.am-time--restart { color: var(--amber); background: rgba(255,182,73,.11); }
+.am-name { flex: 1 1 8em; min-width: 0; }
+.am-name b, .am-option b { color: var(--text-hi); }
+.am-name small, .am-option small { display: block; font-size: .9em; margin-top: .2em; color: var(--text-lo); }
+.am-name small.t-mint { color: var(--mint-400); }
+.am-grid { display: grid; gap: .5em; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10em), 1fr)); }
+.am-option {
+  padding: .7em; text-align: start; font: inherit; line-height: 1.4; border: 1px solid var(--line);
+  background: rgba(0,0,0,.3); cursor: pointer; overflow-wrap: anywhere;
+}
+.am-option:enabled:hover, .am-option:focus-visible, .am-num input:focus, .admin-match select:focus {
+  outline: 1px solid var(--mint-400); outline-offset: -1px;
+}
+.am-option:enabled:hover { background: var(--mint-900); }
+.am-option:disabled, .am-num input:disabled { opacity: .55; cursor: default; }
+@media (max-height: 520px), (max-width: 650px) {
+  .admin-match.modal__box { max-height: 94vh; width: calc(100vw - .65rem); }
+  .admin-match .modal__body { padding: .65em; gap: .45em; }
+  .admin-match .admin-card { padding: .5em; }
+  .admin-match .admin-row, .admin-match .admin-controls { gap: .4em; }
+  .admin-match .admin-list { flex: 0 0 auto; min-height: 0; overflow: visible; }
+  .admin-match .btn { padding-inline: .75em; }
+}
+
 /* ---- 大厅背景与音乐 (PR #643 split 8, ui/lobbyMedia.js): the player's own picture / video over the official layers,
    darkened by its 暗度 (--own-dim) so the title and the entries stay readable; the dialog reuses the settings rows ---- */
 .hub-bg__own { position: absolute; inset: 0; background: #050807; animation: hub-own-in 400ms ease-out backwards; }

@@ -51,7 +51,7 @@ async function fixture(t) {
     await once(ws, 'open');
     return ws;
   };
-  return { request, socket, owner, origin };
+  return { request, socket, owner, origin, lobby };
 }
 
 function send(ws, msg) {
@@ -102,7 +102,7 @@ test('admin operations revoke all devices, protect admins and route room actions
   const admin = (await request('login', { identifier: owner.email, password })).cookie;
   const target = { id: user.id };
   assert.equal((await request('admin/users', null)).status, 401);
-  for (const action of ['users', 'rooms', 'ban', 'unban', 'disconnect', 'kick', 'disband']) {
+  for (const action of ['users', 'rooms', 'ban', 'unban', 'disconnect', 'kick', 'disband', 'match']) {
     assert.equal((await request('admin/' + action, ['users', 'rooms'].includes(action) ? null : target, cookie)).status, 403);
   }
   assert.equal((await request('admin/ban', { id: owner.id }, admin)).status, 403);
@@ -148,4 +148,56 @@ test('browser seat caches are namespaced by account', async () => {
   assert.equal(await make('b').init(), null);
   assert.deepEqual(make('b').recoverable(), []);
   assert.equal(await make('a').init(), 'seat-token');
+});
+
+test('live editor checks role, origin, instance, human seat and session on the room queue', async (t) => {
+  const { request, socket, owner, lobby } = await fixture(t);
+  const admin = (await request('login', { identifier: owner.email, password })).cookie;
+  const { user, cookie } = await request('register', profile);
+  const ws = await socket(cookie);
+  const { playerId } = await hello(ws, user.name);
+  send(ws, { t: 'room.create', mode: 'solo' });
+  await once(ws, 'message');
+  const room = [...lobby.rooms.values()][0];
+  const calls = [];
+  room.matchCount = 2;
+  room.match = {
+    hosted: true,
+    async adminMatch(pid, req) {
+      calls.push([pid, req]);
+      return req.op ? { error: 'STALE_PIECE' } : { ok: true, phase: 'PREP', round: 4, revision: 8 };
+    },
+    dispose() {},
+  };
+  const [{ code, roomId, matchNo }] = (await request('admin/rooms', null, admin)).rooms;
+  assert.equal(matchNo, 2);
+  const body = { code, roomId, playerId, matchNo };
+  const edit = (extra = {}) => request('admin/match', { ...body, ...extra }, admin);
+  assert.equal((await request('admin/match', body)).status, 401);
+  assert.equal((await request('admin/match', body, cookie)).status, 403);
+  assert.equal((await request('admin/match', body, admin, { origin: 'https://elsewhere.example' })).status, 403);
+  assert.equal((await edit({ actor: 'spoofed' })).status, 400);
+  assert.equal((await edit({ roomId: 'old' })).status, 409);
+  assert.equal((await edit({ matchNo: 1 })).status, 409);
+  assert.equal((await edit({ playerId: 'spectator' })).status, 404);
+  assert.equal(calls.length, 0);
+  assert.equal((await edit()).revision, 8);
+  assert.deepEqual(calls[0], [playerId, { actor: owner.name }]);
+  const op = { kind: 'remove', uid: 9, id: 'old' };
+  const change = { phase: 'PREP', round: 4, revision: 8, op };
+  assert.equal((await edit(change)).error, 'STALE_PIECE');
+  assert.deepEqual(calls[1], [playerId, { actor: owner.name, ...change }]);
+  // Force a logout between admission and the match-host call.
+  let release;
+  const barrier = lobby.serial(room, () => new Promise(resolve => { release = resolve; }));
+  const pending = edit(change);
+  try {
+    for (let n = 0; room.queue.pending < 2 && n < 100; n++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(room.queue.pending, 2);
+    assert.equal((await request('logout', {}, admin)).status, 200);
+  } finally { release(); }
+  await barrier;
+  assert.equal((await pending).status, 401);
+  assert.equal(calls.length, 2);
+  room.match = null;
 });

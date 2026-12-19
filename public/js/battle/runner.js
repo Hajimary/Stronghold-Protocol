@@ -624,6 +624,7 @@ export function createBattleRunner(deps) {
       let req;
       try { req = net.request('b.result', msg, { timeout: 15000 }); } catch (err) { req = Promise.reject(err); }
       return Promise.resolve(req).then(() => { e.delivery = 'delivered'; dropRetained(e); }, (err) => {
+        if (e.discarded) return null; // a replaced battle must never retry on timeout or reconnect
         const code = err && err.code;
         if (code === 'TIMEOUT' && tries > 0) return send(tries - 1);
         if (LOST_RESULT_CODES.includes(code)) {
@@ -782,8 +783,41 @@ export function createBattleRunner(deps) {
 
   function yieldFrame() { return new Promise((resolve) => { if (hidden()) setTimeout(resolve, 0); else raf(() => resolve()); }); }
 
+  // An admin replacement voids this simulation, including any result awaiting delivery.
+  // A retained entry's worker may already have been reused by an unrelated battle.
+  function discardBattle(id) {
+    combatOrder.delete(id);
+    combatHistory.delete(id);
+    for (const old of [...retained]) {
+      if (old.battleId !== id) continue;
+      old.discarded = true;
+      dropRetained(old);
+    }
+    const e = entries.get(id) || pending.get(id);
+    if (!e) return;
+    e.discarded = true;
+    e.authoritative = false;
+    pending.delete(id);
+    entries.delete(id);
+    if (loading === e) loading = null;
+    if (cur === e) {
+      cur = null;
+      if (store?.get?.()?.match?.field?.battleId === id) store.patch('match', { field: null });
+    }
+    e.combatMetrics?.stop?.();
+    e.host?.stop();
+    publishState();
+    schedule();
+  }
+
   async function onStart(msg) {
     if (!msg || typeof msg !== 'object' || !msg.spec || typeof msg.battleId !== 'string') return;
+    // A reconnect can miss several b.end messages while another field remains on screen.
+    if (msg.restarted && msg.fieldId) {
+      for (const old of [...entries.values(), ...pending.values()]) {
+        if (old.fieldId === msg.fieldId && old.battleId !== msg.battleId) discardBattle(old.battleId);
+      }
+    }
     const speed = Number(msg.speed) > 0 ? Number(msg.speed) : 2;
     const seq = ++startSeq;
     const prep = pending.get(msg.battleId);
@@ -899,12 +933,15 @@ export function createBattleRunner(deps) {
       if (metricsEnabled() && !e.host.remote) e.combatMetrics = trackCombat(battle);
       e.t0 = clock() - (e.elapsed / e.speed) * 1000;
       if (lastPool) await e.host.syncPool(lastPool.hp, lastPool.acked ? lastPool.acked[e.fieldId] : undefined);
+      if (!wanted() || e.failed) return;
       if (e.endReason) await endBattle(e);
+      if (!wanted() || e.failed) return;
       // silent catch-up to the field's clock before it is shown (a reconnect / observing a running field) — for the view
       // asked for; a superseded authority catches up in the background (advance)
       while (!battle.finished && e.seq === startSeq && targetTick(e, clock()) - battle.tickCount > ticksPerFrameCap(e.speed)) {
         const n = Math.min(PREPARE_SLICE, targetTick(e, clock()) - battle.tickCount);
         await stepEntry(e, n);
+        if (!wanted() || e.failed) return;
         try { battle.drainEvents(); } catch { /* ignore */ }
         noteLeaks(e);
         progress(e);
@@ -941,6 +978,11 @@ export function createBattleRunner(deps) {
   }
 
   function onEnd(msg) {
+    if (msg?.reason === 'restart') {
+      lastPool = null;
+      discardBattle(msg.battleId);
+      return;
+    }
     const e = msg && (entries.get(msg.battleId) || pending.get(msg.battleId));
     if (!e || e.failed) return;
     if (msg.reason === 'takeover') {
@@ -1022,7 +1064,10 @@ export function createBattleRunner(deps) {
     offs.push(net.on('b.pool', onPool));
     offs.push(net.on('b.end', onEnd));
     // the session is back (reconnect / resume): results lost with the old socket go out again
-    offs.push(net.on('status', (st) => { if (st && st.status === 'online') redeliver(); }));
+    offs.push(net.on('status', (st) => {
+      if (st?.status === 'reconnecting') lastPool = null; // a boss restart may happen while offline
+      if (st?.status === 'online') redeliver();
+    }));
   }
   // phase changes: combat fields live until the next prep; leaving the match drops everything
   let lastPhase = null;

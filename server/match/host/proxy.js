@@ -5,7 +5,7 @@
 //
 //   start()                                  the worker creates the match and starts it (the worker may still be booting:
 //                                            the host queues the messages; the match exists for the lobby at once)
-//   handle / setLoadout / requestSetupReroll / cancelSetupReroll / aiHandoverView / acceptAiHandover
+//   handle / adminMatch / setLoadout / requestSetupReroll / cancelSetupReroll / aiHandoverView / acceptAiHandover
 //                                            → Promise of the match's answer ({ ok } | { error, detail })
 //                                            — the lobby answers the request when it settles (server/net.js).
 //                                            aiHandoverView's ok result also carries the eligibility snapshot.
@@ -126,6 +126,7 @@ export class MatchProxy {
   }
 
   handle(playerId, msg) { return this._request('handle', [playerId, msg]); }
+  adminMatch(playerId, request) { return this._request('adminMatch', [playerId, request]); }
   /** Eligibility snapshot for a spectator AI handover. @returns {Promise<any>} */
   aiHandoverView() { return this._request('aiHandoverView', []); }
   /**

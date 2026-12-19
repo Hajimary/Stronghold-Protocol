@@ -7,6 +7,7 @@ import { identity } from '../net.js';
 import { copyText } from './clipboard.js';
 import { html, Button, Modal, Tabs, TextField, confirmDialog } from './components.js';
 import { toast } from './toasts.js';
+import { AdminMatch } from './adminMatch.js';
 
 const PAGE_SIZE = 30;
 
@@ -56,7 +57,7 @@ function UserRow({ user, busy, perform }) {
   </section>`;
 }
 
-function RoomRow({ room, busy, perform }) {
+function RoomRow({ room, busy, perform, edit }) {
   const { code, mode, inMatch, players } = room;
   const disband = () => perform('disband', { code, roomId: room.roomId }, t('解散房间'), t('确定解散房间 {code}？所有成员都将离开，当前对局将结束。', { code }));
   const kick = ({ name, playerId }) => perform('kick', { code, playerId }, t('踢出'),
@@ -69,13 +70,18 @@ function RoomRow({ room, busy, perform }) {
     </div>
     ${players.map((p) => html`<div key=${p.playerId} class="admin-row">
       <span>${p.name} ${p.host ? html`<span class="t-amber">${t('房主')}</span>` : p.spectator ? t('观战者') : null}</span>
-      <${Button} size="sm" disabled=${busy} onClick=${() => kick(p)}>${t('踢出')}<//>
+      <div class="admin-controls">
+        ${inMatch && !p.spectator ? html`<${Button} size="sm" icon="edit" disabled=${busy}
+          onClick=${() => edit({ room, playerId: p.playerId })}>${t('编辑对局')}<//>` : null}
+        <${Button} size="sm" disabled=${busy} onClick=${() => kick(p)}>${t('踢出')}<//>
+      </div>
     </div>`)}
   </section>`;
 }
 
 export function AdminPanel({ onClose }) {
   const [tab, setTab] = useState('users');
+  const [target, setTarget] = useState(null);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [refresh, setRefresh] = useState(0);
@@ -118,6 +124,7 @@ export function AdminPanel({ onClose }) {
     }
   };
 
+  if (target) return html`<${AdminMatch} room=${target.room} playerId=${target.playerId} onClose=${() => { setTarget(null); reload(); }} />`;
   const search = query.trim().toLowerCase();
   const visible = users && search ? rows?.filter((u) => u.name.toLowerCase().includes(search) || u.email.toLowerCase().includes(search)) : rows;
   const page = visible?.slice(0, limit);
@@ -134,7 +141,7 @@ export function AdminPanel({ onClose }) {
         : !visible ? html`<p role="status">${t('加载中…')}</p>`
         : !visible.length ? html`<p role="status">${users ? t('未找到匹配的用户') : t('暂无房间')}</p>`
         : users ? page.map((u) => html`<${UserRow} key=${u.id} user=${u} busy=${busy} perform=${perform} />`)
-        : page.map((room) => html`<${RoomRow} key=${room.roomId} room=${room} busy=${busy} perform=${perform} />`)}
+        : page.map((room) => html`<${RoomRow} key=${room.roomId} room=${room} busy=${busy} perform=${perform} edit=${setTarget} />`)}
       ${visible?.length > limit ? html`<${Button} block size="sm" onClick=${() => setLimit(limit + PAGE_SIZE)}>
         ${t('更多')} · ${limit} / ${visible.length}<//>` : null}
     </div>

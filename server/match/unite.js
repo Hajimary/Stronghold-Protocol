@@ -129,7 +129,7 @@ export function helperOrder(m, perfects, results) {
 }
 
 /** Battle options for the unite field (without data/logger, added by the match). */
-export function uniteBattleOpts(m, plan, timeLimit) {
+export function uniteBattleOpts(m, plan, timeLimit, { preview = false } = {}) {
   const wave = buildUniteWave(m.gd, plan.leaked, plan.helpers.length, timeLimit);
   const players = plan.helpers.map((ps, i) => {
     const carry = new Map();
@@ -152,8 +152,11 @@ export function uniteBattleOpts(m, plan, timeLimit) {
     // the layers its own combat reached (bondsView, the round's pending gains; PRTS "以其阵地当前的状态") — see header
     const input = ps.battleInput({ side: 'L', colOffset, carry, reached: true });
     if (r?.tempLayerGains && Object.keys(r.tempLayerGains).length) input.tempLayers = { ...r.tempLayerGains };
-    const ev = { input, kind: 'unite', round: m.round, spawns: wave.spawns };
+    // An admin restart reuses the own battles' results and the same leaks. Run
+    // opening hooks with detached capabilities so it cannot pay a second grant.
+    const ev = { input, kind: 'unite', round: m.round, spawns: wave.spawns, ...(preview ? { preview: true } : {}) };
     m.dispatch(ps, 'onBattleStart', ev);
+    if (preview && Array.isArray(ev.spawns)) wave.spawns = ev.spawns;
     return ev.input && typeof ev.input === 'object' ? ev.input : input;
   });
   return { wave, players };

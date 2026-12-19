@@ -10,6 +10,7 @@ import { syntheticResult } from '../fields.js';
 import { FLOW_TICKER_PRIORITY, OK, fail } from './common.js';
 import { msg } from '../../../shared/i18n.js';
 import { ruleOption } from '../../../shared/plugins/rules.js';
+import { handleAdminMatch } from '../adminMatch.js';
 
 const GAME_TYPES = new Set(Object.keys(C2S).filter((t) => Object.hasOwn(C2S, t) && (t.startsWith('g.') || t.startsWith('b.'))));
 
@@ -38,6 +39,11 @@ export class MatchPlatform {
     const ps = this.players.get(playerId) || this.spectators.get(playerId);
     if (!ps || ps.isBot || ps.left) return fail(ERR.NOT_IN_ROOM);
     return this._handleSeatIntent(ps, msg);
+  }
+
+  /** The lobby's authenticated HTTP admin path only. Never dispatch this method as a seat intent. */
+  adminMatch(playerId, request) {
+    return handleAdminMatch(this, playerId, request);
   }
 
   /**

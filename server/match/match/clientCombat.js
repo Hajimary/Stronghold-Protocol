@@ -45,6 +45,7 @@ export class MatchClientCombat {
     for (const x of spec.spawns) if (x && x.tag !== 'boss' && x.tag !== 'part' && x.countInTotal !== false) total += Math.max(1, Math.floor(Number(x.count) || 1));
     return {
       cc: true, fieldId, kind, players: players.slice(), battleId, spec, battle: null, live: true, done: false,
+      ...(this._adminRestarting ? { restarted: true } : {}),
       mode: null, authority: null, startAt: this.sched.now(), result: null, resultSource: null, timeline: null, endGt: null,
       // progress: the field's own numbers as far as they are known before its first b.progress / result (`total` = the
       // spec's scheduled enemies — the capsule's denominator). `resolved` starts at **null**: it is only adopted from a
@@ -104,6 +105,7 @@ export class MatchClientCombat {
     const outsider = this.spectators.has(pid) || !(Array.isArray(f.players) && f.players.includes(pid));
     return {
       t: 'b.start', battleId: f.battleId, fieldId: f.fieldId, kind: f.kind,
+      ...(f.restarted ? { restarted: true } : {}),
       spec: outsider ? this._spectatorSpec(f) : f.spec,
       authoritative: !!(!f.done && !f.verifyJob && f.mode === 'client' && f.authority === pid && !watch),
       startAt: f.startAt, serverNow: this.sched.now(), elapsed: Math.round(this._fieldElapsed(f) * 1000) / 1000,

@@ -799,6 +799,10 @@ input or Escape closes it. Only iOS/iPadOS shows the Low Power Mode caveat; devi
 The account title accepts a callsign or email and a password. Registration also requires an email. Login reloads
 the page with the session cookie and the original room invitation. An authenticated reload skips the entry film.
 The lobby offers explicit recovery of a local seat. The title offers it only on embedded guest servers.
+The admin-only match editor (`ui/adminMatch.js`) opens from an active room's human seat or the in-game
+shield. The target seat's server supplies names and IDs. It shows the proposed change, the target name
+and the restart warning before a write. Refresh after another admin edits the session.
+
 On account servers the following seat keys are suffixed with the account UUID. `sp.matches` stores bounded name /
 room-code metadata indexed by token hash; the existing four-entry `sp.tokens` ring remains the authority. Recovery
 rechecks BroadcastChannel claims before selecting the token in memory and reconnecting in the same document.

@@ -13,18 +13,20 @@ import { msg } from '../../../shared/i18n.js';
 import { onStartUnite } from '../botEmotes.js';
 
 export class MatchUnite {
-  startUnite(plan) {
-    if (this.clientCombat) { this._startUniteClient(plan); return; }
+  startUnite(plan, { restart = false } = {}) {
+    if (this.clientCombat) { this._startUniteClient(plan, restart); return; }
     this.phase = PHASE.UNITE;
     this.unitePlan = plan;
     const limit = this.wave ? this.wave.timeLimit : 60;
-    const battle = this.newBattle(this._uniteOpts(plan, limit));
+    const battle = this.newBattle(this._uniteOpts(plan, limit, restart));
     this.fields = [{ fieldId: 'u', kind: 'unite', players: plan.helpers.map((p) => p.playerId), battle, live: true }];
     this.deadline = this.sched.instant ? 0 : this.sched.now() + Math.round((limit / this.gameSpeed) * 1000);
     this._defaultWatch();
     this.markPublic();
-    this.tickerText(msg('联防阶段：{names} 迎战突破防线的敌人', { names: plan.helpers.map((p) => p.name) }), FLOW_TICKER_PRIORITY);
-    onStartUnite(this, plan); // an AI helper says "合作愉快" once on the open of a 联防 (enabled by default; SP_BOT_EMOTES=0 silences it)
+    if (!restart) {
+      this.tickerText(msg('联防阶段：{names} 迎战突破防线的敌人', { names: plan.helpers.map((p) => p.name) }), FLOW_TICKER_PRIORITY);
+      onStartUnite(this, plan); // an AI helper says "合作愉快" once on the open of a 联防 (enabled by default; SP_BOT_EMOTES=0 silences it)
+    }
     this._uniteLeftKey = null;
     this.runner = new FieldRunner(this, this.fields, {
       onTick: (runner) => this._uniteTick(runner),
@@ -47,8 +49,8 @@ export class MatchUnite {
    * escaped-level map is withdrawn). The field meta and the client-run spec carry the match stageId, so every viewer
    * draws the battlefield the boards stand on.
    */
-  _uniteOpts(plan, limit) {
-    const { wave, players } = uniteBattleOpts(this, plan, limit);
+  _uniteOpts(plan, limit, restart = false) {
+    const { wave, players } = uniteBattleOpts(this, plan, limit, { preview: restart });
     return {
       seed: deriveSeed(this.seed, `u:${this.round}`),
       kind: 'unite',
@@ -69,11 +71,11 @@ export class MatchUnite {
     };
   }
 
-  _startUniteClient(plan) {
+  _startUniteClient(plan, restart = false) {
     this.phase = PHASE.UNITE;
     this.unitePlan = plan;
     const limit = this.wave ? this.wave.timeLimit : 60;
-    const f = this._ccField({ fieldId: 'u', kind: 'unite', players: plan.helpers.map((p) => p.playerId), opts: this._uniteOpts(plan, limit) });
+    const f = this._ccField({ fieldId: 'u', kind: 'unite', players: plan.helpers.map((p) => p.playerId), opts: this._uniteOpts(plan, limit, restart) });
     this.deadline = this.sched.instant ? 0 : this.sched.now() + Math.round((limit / this.gameSpeed) * 1000);
     this.watchers.clear();
     this._launch([f]);
@@ -83,7 +85,7 @@ export class MatchUnite {
       this._sendStart(ps.playerId, f, { watch: !f.players.includes(ps.playerId) });
     }
     this.markPublic();
-    this.tickerText(msg('联防阶段：{names} 迎战突破防线的敌人', { names: plan.helpers.map((p) => p.name) }), FLOW_TICKER_PRIORITY);
+    if (!restart) this.tickerText(msg('联防阶段：{names} 迎战突破防线的敌人', { names: plan.helpers.map((p) => p.name) }), FLOW_TICKER_PRIORITY);
   }
 
   _finishUniteClient() {

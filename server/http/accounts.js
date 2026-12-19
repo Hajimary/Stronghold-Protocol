@@ -1,7 +1,7 @@
 // HTTP login and admin API. Login sessions live only in this process, separate from game seat tokens.
 import { randomBytes } from 'node:crypto';
 import { clientAddress } from '../net.js';
-import { listRooms, kickPlayer, disbandRoom } from '../adminRooms.js';
+import { listRooms, kickPlayer, disbandRoom, manageMatch } from '../adminRooms.js';
 import { sendJson } from './common.js';
 
 const PREFIX = '/api/account/';
@@ -10,6 +10,8 @@ const STATUS = {
   INVALID_NAME: 400, INVALID_EMAIL: 400, INVALID_PASSWORD: 400, INVALID_LOGIN: 401,
   DUPLICATE: 409, BANNED: 403, FORBIDDEN: 403, UNAUTHORIZED: 401, NOT_FOUND: 404,
   BUSY: 429, BAD_REQUEST: 400, TOO_LARGE: 413, METHOD: 405,
+  WRONG_PHASE: 409, STALE_MATCH: 409, STALE_PIECE: 409,
+  BAD_TARGET: 400, INVALID_EDIT: 400, EDIT_FAILED: 409,
 };
 function fail(code) { throw Object.assign(new Error(code), { code }); }
 
@@ -105,6 +107,22 @@ export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
       return { users: accounts.list().map((u) => ({ ...u, online: online.has(u.id) })) };
     }
     if (action === 'admin/rooms') return { rooms: listRooms(lobby) };
+    if (action === 'admin/match') {
+      // Do not queue an unbounded number of slow IPC calls behind one room.
+      const time = now();
+      const gate = current.matchGate ??= { until: time + 1000, count: 0, inflight: 0 };
+      if (time >= gate.until) { gate.until = time + 1000; gate.count = 0; }
+      if (gate.inflight >= 2 || ++gate.count > 10) fail('BUSY');
+      gate.inflight++;
+      try {
+        const answer = await manageMatch(lobby, body, () =>
+          !current.revoked && current.expires > now() && current.user.admin && current.user.name);
+        if (!answer.ok) fail(Object.hasOwn(STATUS, answer.error) ? answer.error : 'EDIT_FAILED');
+        return answer;
+      } finally {
+        gate.inflight--;
+      }
+    }
     if (action === 'admin/kick' || action === 'admin/disband') {
       const ok = action === 'admin/kick' ? await kickPlayer(lobby, body.code, body.playerId)
         : await disbandRoom(lobby, body.code, body.roomId);

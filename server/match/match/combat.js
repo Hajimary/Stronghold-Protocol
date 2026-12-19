@@ -89,6 +89,10 @@ export class MatchCombat {
     this.deadline = this.sched.instant ? 0 : this.sched.now() + Math.round((limit / this.gameSpeed) * 1000);
     this._defaultWatch();
     this.markPublic();
+    this._runNormalFields();
+  }
+
+  _runNormalFields() {
     // Live pending LP is min(cap, counted leaks), the same number _pendingLpView publishes. A client-combat
     // field (f.cc) has no server battle to read; the client's b.progress is the authority there.
     const pending = new Map();

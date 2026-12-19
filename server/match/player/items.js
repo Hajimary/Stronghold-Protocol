@@ -33,6 +33,12 @@ export class PlayerItems {
    */
   equip(itemUid, targetUid, replaceUid = null) {
     const g = this._gate(); if (g) return g;
+    return this._equipItem(itemUid, targetUid, replaceUid);
+  }
+
+  // Player intents pass _gate above. The privileged inventory editor has its own match
+  // gate and can use the same equipment rules before a battle is recomputed.
+  _equipItem(itemUid, targetUid, replaceUid = null, { noReplace = false, preview = false } = {}) {
     const iloc = this.find(itemUid);
     if (!iloc || iloc.piece.kind !== 'item' || (iloc.area !== 'hand' && iloc.area !== 'temp')) return fail(ERR.BAD_TARGET);
     const rec = this.gd.item(iloc.piece.id);
@@ -48,10 +54,13 @@ export class PlayerItems {
     const policy = this._slotPolicy();
     // [ASSUMED] a second 变形同构体 is refused before anything moves. Official accepts() is always true.
     if (!policy.accepts(target.items || [], rec)) return fail(ERR.BAD_TARGET, 'morph already equipped');
+    if (noReplace && policy.occupies(rec) && policy.slotsUsed(target.items) >= policy.slotCap(this.gd.equipSlots(target.id))) {
+      return fail(ERR.BAD_TARGET, 'no free slot');
+    }
     const consume = typeof rec.kind === 'string' && rec.kind.startsWith('consume_on_equip');
+    if (consume && !this.m.registry.has('item:' + itemKey(item.id))) return fail(ERR.BAD_TARGET, 'effect not available');
+    if (preview) return OK;
     if (consume) {
-      const key = 'item:' + itemKey(item.id);
-      if (!this.m.registry.has(key)) return fail(ERR.BAD_TARGET, 'effect not available');
       // a full carrier replaces first, consumables included (PRTS 卫戍协议/帮助 "达到上限强行佩戴会改为替换装备：指定一件已佩戴
       // 装备替换为将要佩戴的装备，并销毁被指定的装备"; GitHub #263): the pick (else the oldest) comes off before the effect —
       // which so sees the carrier without it (its bonds) — and is destroyed once the effect went through, leaving the slot

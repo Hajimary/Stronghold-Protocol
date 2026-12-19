@@ -218,7 +218,10 @@ export class MatchWatch {
     if (f) {
       let meta;
       try { meta = f.battle.fieldMeta(); } catch (e) { this.reportError('fieldMeta', e); return; }
-      this.sendTo(playerId, { t: 'm.field', ...meta, fieldId: f.fieldId, kind: f.kind, live: !!f.live });
+      // A streaming re-run reuses the field ID, but starts a new event timeline.
+      if (this._adminRestarting && !f.battleId) f.battleId = this._adminRestarting + '-' + f.fieldId;
+      this.sendTo(playerId, { t: 'm.field', ...meta, fieldId: f.fieldId, kind: f.kind, live: !!f.live,
+        ...(f.battleId ? { battleId: f.battleId } : {}) });
       try { this.sendTo(playerId, snapFrame(f.fieldId, f.battle.snapshot())); } catch (e) { this.reportError('snapshot', e); }
       return;
     }
