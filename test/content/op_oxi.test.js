@@ -60,7 +60,7 @@ function inTick(h, fn) {
 const tagged = (h, tag) => h.hooksOf('damaged').filter((c) => c.dmg?.tags?.includes(tag));
 const rageOf = (u) => u.mem.oxiRage?.n ?? 0;
 
-test('塔露拉 in every 自选 form: her operator kit (all three skills authored), the form\'s stats, 1-1, blocks 2, melee ground-only arts, the triggers and SP of the data', () => {
+test('塔露拉 in every 自选 form: her operator kit (all three skills authored), the form\'s stats, 1-1, blocks 2, melee ground-only arts, the kit triggers and the data SP', () => {
   assert.equal(OPERATOR_KITS[OXI], KITS[OXI]);
   for (const f of FORMS_ALL) {
     const [tier, elite] = f;
@@ -71,8 +71,8 @@ test('塔露拉 in every 自选 form: her operator kit (all three skills authore
       assert.deepEqual([u.base.maxHp, u.base.atk, u.base.def, u.base.res], [form.stats.maxHp, form.stats.atk, form.stats.def, form.stats.res], `${label(f)}: stats`);
       assert.deepEqual([u.s.blockCnt, u.profile.attack, u.profile.canHitFly, u.profile.dmgType, u.base.bat], [2, 'melee', false, 'arts', form.stats.bat], `${label(f)}: 本源近卫, 绝不妥协`);
       assert.deepEqual(u.liveRangeGrid, form.rangeGrid, `${label(f)}: 1-1`);
-      // S1 / S3: the data's DEFAULT; S2: never by the strategy (the prefab's NeverTrigger — its guard casts it)
-      assert.equal(u.skill.rule, skill === 1 ? 'NEVER' : 'DEFAULT', `${label(f)}: trigger`);
+      // S1 waits for an attack, S2 for its guard, S3 for full SP even on an empty field.
+      assert.equal(u.skill.rule, ['DEFAULT', 'NEVER', 'SP_FULL'][skill], `${label(f)}: trigger`);
       assert.equal(sk.trigger.rule, 'DEFAULT', 'the data rule');
       assert.deepEqual([u.skill.spCost, u.skill.maxCharges, u.skill.initSp], [sk.spCost, sk.maxChargeTime, sk.initSp], `${label(f)}: SP`);
       assert.equal(u.skill.kind, ['instant', 'charges', 'duration'][skill], `${label(f)}: kind`);
@@ -497,7 +497,43 @@ test('S2 centre: without a source an enemy she blocks, else a ground enemy of he
   done(h);
 });
 
-test('S3 日冕重烈 (MANUAL, DEFAULT, 36 s): ATK +atk, no attack; a volley at once and every 80 frames, 过载 from half its duration (a volley at once, then every 60 frames); it runs its full duration', () => {
+test('S3 日冕重烈: natural SP starts the first volley immediately, with no enemy or only a distant one', () => {
+  for (const f of FORMS_ALL) {
+    for (const distant of [false, true]) {
+      const [tier, elite] = f;
+      const { h, u } = field({ tier, elite, skill: 2, row: 10, col: 2 });
+      const target = distant ? h.spawn('enemy_dummy', { pos: [10, 9] }) : null;
+      const ticks = Math.round((u.skill.spCost - u.skill.initSp) / u.s.spRecovery / h.b.dt);
+      h.step(ticks - h.b.tickCount - 1);
+      assert.equal(u.skill.activations, 0, label(f));
+      assert.equal(u.skill.ready, false);
+      h.step();
+      assert.equal(u.skill.active, true, label(f));
+      assert.equal(u.skill.activations, 1);
+      assert.equal(h.hooksOf('skillStart')[0].reason, 'SP_FULL');
+      assert.ok(u.mem.oxiShots.length > 0, 'first volley leaves on the same tick');
+      if (target) assert.ok(h.runUntil(() => target.hp < target.s.maxHp, 6), 'hits outside melee range');
+      assert.equal(h.hooksOf('attack').filter((c) => c.attacker === u).length, 0);
+      done(h);
+    }
+  }
+});
+
+test('S3: stun and silence hold a full charge until she can act again, even on an empty field', () => {
+  for (const status of ['stun', 'silence']) {
+    const { h, u } = field({ skill: 2 });
+    h.run(4);
+    h.b.applyStatus(u, status, { duration: 1, force: true });
+    u.skill.gainSp(999);
+    h.run(.5);
+    assert.ok(u.skill.ready && !u.skill.active, status);
+    assert.ok(h.runUntil(() => u.skill.active, 1), status);
+    assert.equal(u.skill.activations, 1);
+    done(h);
+  }
+});
+
+test('S3 日冕重烈 (MANUAL, SP_FULL, 36 s): ATK +atk, no attack; a volley at once and every 80 frames, 过载 from half its duration (a volley at once, then every 60 frames); it runs its full duration', () => {
   for (const f of FORMS_ALL) {
     const [tier, elite] = f;
     const sk = skillOf(tier, elite, 2), b = sk.bb;
