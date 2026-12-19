@@ -2,7 +2,7 @@
 // 1_1, as in the official screenshot (PR #923 comment: 灵巧 Ⅱ, 精准 Ⅰ, 不屈 Ⅱ, 绝技 Ⅰ share one centre and one full ring; the
 // numeral above the disc is the phase level). §37.342: the 盟约 periods draw N_N, N = the bond's first threshold, at every
 // tier, and no numeral (recordings of all four periods). The bond popup's header disc wears N_N in 规程 too (`split`: the
-// same 规程 screenshot's open 不屈 card, [2,3] at 3 members, draws 2_2 while its strip disc is unbroken). The segmented N_k
+// same 规程 screenshot's open 不屈 card, [2,3] at 3 members, draws 2_2 while its strip disc is unbroken). The segmented N_N
 // rings stay for the member count before activation. Node test of the sprite choice (components.js bondFrame) and the bond strip's slot (in 规程 the numeral sits
 // on the full ring's rim); on screen: test/ui/bond-display.e2e.test.js.
 import { test } from 'node:test';
@@ -58,11 +58,11 @@ test('an active bond draws a full lit ring at every tier (规程 1_1, 盟约 and
       `${members}/${minCount}`);
     assert.equal(bondFrame({ active: true, members, minCount, phased: false }).key, `bondBoardIcon/${key}`);
   }
-  // before activation: k of N members (N = the first threshold, at most 4), 65-unit sprites; none yet → N_1 greyed (filled 0)
-  assert.deepEqual(bondFrame({ members: 1, minCount: 2 }), { key: 'bondBoardIcon/2_1', lit: false, progress: true, filled: 1, full: false });
-  assert.deepEqual(bondFrame({ members: 2, minCount: 3 }), { key: 'bondBoardIcon/3_2', lit: false, progress: true, filled: 2, full: false });
-  assert.deepEqual(bondFrame({ members: 0, minCount: 2 }), { key: 'bondBoardIcon/2_1', lit: false, progress: true, filled: 0, full: false });
-  assert.equal(bondFrame({ members: 3, minCount: 6 }).key, 'bondBoardIcon/4_3');
+  // before activation: k of N members (N = the first threshold, at most 4), full-size sprites with dimmed missing segments
+  assert.deepEqual(bondFrame({ members: 1, minCount: 2 }), { key: 'bondBoardIcon/2_2', lit: false, progress: true, filled: 1, full: false });
+  assert.deepEqual(bondFrame({ members: 2, minCount: 3 }), { key: 'bondBoardIcon/3_3', lit: false, progress: true, filled: 2, full: false });
+  assert.deepEqual(bondFrame({ members: 0, minCount: 2 }), { key: 'bondBoardIcon/2_2', lit: false, progress: true, filled: 0, full: false });
+  assert.equal(bondFrame({ members: 3, minCount: 6 }).key, 'bondBoardIcon/4_4');
   // a count at the threshold without activation draws N_N, the 77-unit sprite (sized as such)
   assert.deepEqual(bondFrame({ members: 3, minCount: 3 }), { key: 'bondBoardIcon/3_3', lit: false, progress: true, filled: 3, full: true });
   // disabled (本局禁用, a greyed core), or no count at all: the plain grey ring, in both versions
@@ -72,7 +72,7 @@ test('an active bond draws a full lit ring at every tier (规程 1_1, 盟约 and
     }
   }
   // the progress rings do not depend on the version
-  assert.equal(bondFrame({ members: 2, minCount: 3, phased: true }).key, 'bondBoardIcon/3_2');
+  assert.equal(bondFrame({ members: 2, minCount: 3, phased: true }).key, 'bondBoardIcon/3_3');
   // split (the popup's header disc): N_N by the first threshold whatever the version, clamped to 1..4 (不屈 [2,3] at 3
   // members → 2_2, 调和 [1] → 1_1); split false the unbroken 1_1; progress and disabled keep their rings
   for (const [members, minCount, key] of [[3, 2, '2_2'], [7, 3, '3_3'], [1, 1, '1_1'], [0, 0, '1_1'], [6, 6, '4_4']]) {
@@ -80,7 +80,7 @@ test('an active bond draws a full lit ring at every tier (规程 1_1, 盟约 and
       `${members}/${minCount}`);
   }
   assert.equal(bondFrame({ active: true, members: 7, minCount: 3, split: false }).key, 'bondBoardIcon/1_1');
-  assert.equal(bondFrame({ members: 1, minCount: 2, phased: true, split: true }).key, 'bondBoardIcon/2_1');
+  assert.equal(bondFrame({ members: 1, minCount: 2, phased: true, split: true }).key, 'bondBoardIcon/2_2');
   assert.equal(bondFrame({ active: true, disabled: true, members: 3, minCount: 2, phased: true, split: true }).key, 'bondBoardIcon/1_0');
 });
 
@@ -114,7 +114,7 @@ test('the bond strip (盟约): every active slot has the full ring\'s size and n
     assert.deepEqual([inSlot(id, 'BondDisc').props.minCount, inSlot(id, 'BondDisc').props.phased], [3, false], id);
     assert.equal(inSlot(id, 'BondStage').props.stage, 0, `${id}: no numeral in 盟约`);
   }
-  assert.equal(slot('sargonShip').props.style, part);
+  assert.equal(slot('sargonShip').props.style, full);
   assert.ok(!hasClass(slot('sargonShip'), 'is-full'));
   assert.equal(inSlot('sargonShip', 'BondStage').props.stage, 0);
   assert.deepEqual([inSlot('sargonShip', 'BondDisc').props.members, inSlot('sargonShip', 'BondDisc').props.minCount], [2, 3]);
@@ -141,7 +141,7 @@ test('the bond strip (规程): every active slot sits its stage numeral on the u
     assert.equal(inSlot(id, 'BondDisc').props.phased, true, id);
     assert.equal(inSlot(id, 'BondStage').props.stage, stage, id);
   }
-  assert.equal(slot('raidShip').props.style, `--bond-frame-size: .688rem; --bond-rim-top: ${8 / 65}`);
+  assert.equal(slot('raidShip').props.style, full);
   assert.equal(inSlot('raidShip', 'BondStage').props.stage, 0);
   // the strip's discs keep the version's ring (no split); the popup's header disc passes split, so it wears N_N
   assert.ok(['ursusShip', 'swiftShip', 'arcaneShip', 'raidShip'].every((id) => inSlot(id, 'BondDisc').props.split === undefined));
@@ -149,5 +149,5 @@ test('the bond strip (规程): every active slot sits its stage numeral on the u
   const indom = head({ bondId: 'indomShip', count: 3, tier: 2, active: true, layers: 26, thresholds: [2, 3] });
   assert.deepEqual([indom.props.phased, indom.props.split, indom.props.minCount], [true, true, 2]);
   assert.equal(bondFrame(indom.props).key, 'bondBoardIcon/2_2');
-  assert.equal(bondFrame(head(bonds[3]).props).key, 'bondBoardIcon/2_1', 'inactive: the member progress');
+  assert.equal(bondFrame(head(bonds[3]).props).key, 'bondBoardIcon/2_2', 'inactive: the member progress');
 }));

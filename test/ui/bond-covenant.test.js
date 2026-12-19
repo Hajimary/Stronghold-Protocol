@@ -74,6 +74,21 @@ function discVnode(props) {
   options.__r?.({ __c: { setState() {} } });
   return BondDisc(props);
 }
+test('partial rings keep the full canvas, dim only the missing members and never light the centre', () => {
+  for (const minCount of [1, 2, 3, 4]) {
+    for (let members = 0; members < minCount; members++) {
+      const idle = discVnode({ minCount, members });
+      const lit = discVnode({ minCount, members: minCount, active: true });
+      assert.ok(hasClass(idle, 'is-partial'));
+      assert.ok(!hasClass(idle, 'is-active'));
+      assert.equal(hasClass(idle, 'is-empty-progress'), members === 0);
+      assert.equal(idle.props.style.split('; --bond-dim:')[0], lit.props.style);
+      const dim = parseFloat(idle.props.style.split('--bond-dim:')[1]);
+      assert.ok(Math.abs(dim - 100 * (minCount - members) / minCount) < .001);
+    }
+  }
+});
+
 /** The bondBoardIcon key a disc vnode draws (its --bond-frame), and its stack count text (null: none). */
 function drawn(props) {
   const v = discVnode(props);
@@ -146,7 +161,7 @@ test('盟约 strip: 迅捷 85 layers — no numeral, the 2_2 ring (BV1X6wRzhEVU 
   for (const b of many) assert.equal(slotOf(many, b.bondId).stage, 0, b.bondId);
   assert.deepEqual(['yanShip', 'visiShip', 'investShip'].map((id) => slotOf(many, id).key), ['3_3', '2_2', '3_3']);
   // inactive: the grey progress arc, unchanged
-  assert.equal(slotOf(many, 'raidShip').key, '2_1');
+  assert.equal(slotOf(many, 'raidShip').key, '2_2');
 });
 
 test('盟约 no-stack bonds (调和, 协防干员, 独行, 绝技) draw no layer count on the disc or in the popup; 规程 likewise (绝技 in BV12ZWP6pE7m p1 340 s)', () => {
@@ -183,7 +198,7 @@ test('盟约 popup: 维多利亚 7/3 ✓, 层数 155, the 3_3 header disc, no �
     assert.deepEqual(popupOf('swiftShip', SWIFT), { population: '在场2/2', check: true, stages: [], inactive: false, layers: '层数85', ring: '2_2' }, v);
     // inactive (BV1yyC9BPEXV 1590 s: 远见 1/2 尚未激活): unchanged — the first threshold is the next one
     const idle = popupOf('visiShip', { bondId: 'visiShip', count: 1, tier: 0, active: false, layers: 43, thresholds: [2] });
-    assert.deepEqual([idle.population, idle.check, idle.inactive, idle.stages, idle.ring], ['在场1/2尚未激活', false, true, [], '2_1'], v);
+    assert.deepEqual([idle.population, idle.check, idle.inactive, idle.stages, idle.ring], ['在场1/2尚未激活', false, true, [], '2_2'], v);
     // 本局禁用 keeps its tag and no count
     const off = popupOf('miraShip', { bondId: 'miraShip', count: 2, tier: 0, active: false, layers: 120, thresholds: [2] }, { off: true });
     assert.deepEqual([off.population, off.stages, off.ring], [null, ['本局禁用'], '1_0'], v);
@@ -235,7 +250,7 @@ test('规程: 迅捷 85 still Ⅱ on the unbroken 1_1, the briefing\'s discs 1_1
   assert.equal(popupOf('maniShip', MANI).ring, '1_1', '调和 [1]: the unbroken ring there too');
   // inactive: the first threshold is the next one, and the member progress ring, as before; 本局禁用 the grey 1_0
   const arcane = popupOf('arcaneShip', { bondId: 'arcaneShip', count: 1, tier: 0, active: false, layers: 0, thresholds: [2, 3] });
-  assert.deepEqual([arcane.population, arcane.ring], ['在场1/2尚未激活', '2_1']);
+  assert.deepEqual([arcane.population, arcane.ring], ['在场1/2尚未激活', '2_2']);
   assert.equal(popupOf('arcaneShip', { bondId: 'arcaneShip', count: 2, tier: 0, active: false, layers: 0, thresholds: [2, 3] }, { off: true }).ring, '1_0');
   // the tooltip and the chip follow the popup (gameLogic bondCountCap)
   assert.equal(slotOf([indom], 'indomShip').disc.title, '不屈 3/2');
@@ -289,7 +304,7 @@ test('BondDisc reads the version from the loaded config when no `phased` is pass
   // `split` (the popup's header disc) picks N_N whatever the version; split false the unbroken 1_1
   assert.equal(withVersion('V3_1', () => drawn({ ...props, split: true }).key), '3_3');
   assert.equal(drawn({ ...props, split: false }).key, '1_1');
-  assert.equal(withVersion('V3_1', () => drawn({ ...props, active: false, members: 2, split: true }).key), '3_2', 'progress unchanged');
+  assert.equal(withVersion('V3_1', () => drawn({ ...props, active: false, members: 2, split: true }).key), '3_3', 'progress unchanged');
 });
 
 // 同盟盟约速查 (PR #922, §37.347) was written before §37.342 and merged after it: its discs passed no members / first
@@ -318,13 +333,13 @@ test('同盟盟约速查: a flyout disc draws what the strip draws — ring, sta
     return Object.fromEntries(fly.map((v) => [v.key, { ...drawn(v.props), title: v.props.title }]));
   };
   const v22 = check('V2_2');
-  // 维多利亚 [3,6] 4 members: the 3_3 ring, 150 + 5 temporary layers, 4/3; 迅捷 [2] 1 member: the 2_1 progress ring
+  // 维多利亚 [3,6] 4 members: the 3_3 ring, 150 + 5 temporary layers, 4/3; 迅捷 [2] 1 member: the half-lit 2_2 ring
   assert.deepEqual(v22.victoriaShip, { key: '3_3', count: '155', title: '维多利亚 4/3' });
   // the temporary part reads gold, as on the strip (game.css .team__fly-bonds .bond.has-temp-layers)
   assert.deepEqual(FlyBonds({ bonds: rows, ownerId: 'p_1' }).map((v) => [v.key, v.props.class]).filter(([, c]) => c),
     [['victoriaShip', 'has-temp-layers']]);
   assert.match(readFileSync(path.join(ROOT, 'public/css/screens/game.css'), 'utf8'), /\.team__fly-bonds \.bond\.has-temp-layers \.bond__count \{ color: var\(--gold-2\); \}/);
-  assert.deepEqual([v22.swiftShip.key, v22.swiftShip.count], ['2_1', '0']);
+  assert.deepEqual([v22.swiftShip.key, v22.swiftShip.count], ['2_2', '0']);
   assert.deepEqual([v22.maniShip.key, v22.maniShip.count], ['1_1', null]);
   for (const id of ['V1_1', 'V1_2', 'V2_1']) withVersion(id, () => check(id));
   // 规程: the strip's unbroken 1_1 (its numeral sits over the strip slot; the flyout row is icon only)

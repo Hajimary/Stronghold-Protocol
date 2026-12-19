@@ -357,6 +357,15 @@ button.bpop__harmony:hover { border-style: solid; color: #fff; }
 .bond.is-sprite.is-active:not(.is-disabled) .bond__core::before { background-color: var(--mint-400); }
 .bond.is-sprite .bond__core > .bond__icon, .bond.is-sprite .bond__core > .bond__glyph { position: relative; }
 
+/* Partial sprites can be cropped to the bright arc. Shade a complete ring instead, leaving the glyph,
+   counter and the inactive plate outside the mask. */
+.bond.is-sprite.is-partial .bond__disc::before {
+  --progress-mask: conic-gradient(rgba(0, 0, 0, .55) var(--bond-dim), #000 var(--bond-dim));
+  -webkit-mask-image: var(--progress-mask);
+  mask-image: var(--progress-mask);
+}
+.bond.is-sprite.is-partial .bond__core::before { background: #252c2c; }
+
 /* Fielded members glow; elite portraits retain their existing gold border. */
 .bpop__member.is-on .square-op-thumb__art { border-color: var(--mint-400); box-shadow: 0 0 .1rem rgba(23, 249, 183, .45); box-shadow: 0 0 .1rem color-mix(in srgb, var(--mint-glow) 45%, transparent); }
 .bpop__member.is-on .square-op-thumb.is-golden .square-op-thumb__art { border-color: var(--gold); }

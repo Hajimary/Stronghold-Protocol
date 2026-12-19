@@ -214,8 +214,7 @@ export function TierChip({ tier, golden = false, size = 'md', class: cls, overla
 }
 
 /**
- * The official bond board sprite a disc draws (`bondBoardIcon/<key>`), and whether it is one of the 77-unit sprites with
- * the glow (1_1 and the full N_N; the others are 65 units).
+ * The official bond board sprite a disc draws (`bondBoardIcon/<key>`) and the progress shown on it.
  * An active bond (not disabled) draws a full, lit ring at every tier; the disc never shows the tier. Which ring depends on
  * the version (`phased`: gameLogic bondPhased):
  * - 规程 (phased): the unbroken 1_1. In the official screenshot (PR #923 comment, round 11) the strip's 灵巧 Ⅱ, 精准 Ⅰ,
@@ -227,8 +226,8 @@ export function TierChip({ tier, golden = false, size = 'md', class: cls, overla
  * `split` overrides that choice for one disc: the bond popup's header disc passes true, so an active 规程 bond wears N_N
  * there too — in the same official 规程 screenshot the open 不屈 card ([2,3], 3 members) draws 2_2 while its strip disc is
  * unbroken (§37.342 review). The strip, the briefing and the banned groups keep the version's rule.
- * The segmented N_k rings are the member count toward activation (inactive progress: k of N members); disabled
- * (本局禁用) or no count → 1_0. N is at most 4 (the sprites stop at 4_4; no official bond starts higher).
+ * Some packs trim N_k to just the bright arc (e.g. 2_1 is 27×55). Use the complete N_N canvas and dim the missing
+ * segments, so the centre and diameter stay fixed. Disabled (本局禁用) or no count → 1_0. The sprites stop at 4_4.
  * @param {{ active?: boolean, disabled?: boolean, members?: number, minCount?: number, phased?: boolean, split?: boolean }} [props]
  *   split: the lit ring is N_N by the first threshold (default: a 盟约 period, !phased)
  * @returns {{ key: string, lit: boolean, progress: boolean, filled: number, full: boolean }}
@@ -236,10 +235,14 @@ export function TierChip({ tier, golden = false, size = 'md', class: cls, overla
 export function bondFrame({ active = false, disabled = false, members = 0, minCount = 0, phased = false, split = !phased } = {}) {
   const lit = !!active && !disabled;
   const progress = !active && !disabled && minCount > 0;
-  const n = Math.max(1, Math.min(4, minCount | 0 || 1));
+  const n = bondSegments(minCount);
   const filled = progress ? Math.max(0, Math.min(n, members | 0)) : 0;
-  const key = lit ? (split ? `${n}_${n}` : '1_1') : progress ? `${n}_${Math.max(1, filled)}` : '1_0';
+  const key = progress || (lit && split) ? `${n}_${n}` : lit ? '1_1' : '1_0';
   return { key: `bondBoardIcon/${key}`, lit, progress, filled, full: lit || (progress && filled === n) };
+}
+
+function bondSegments(minCount) {
+  return Math.max(1, Math.min(4, minCount | 0));
 }
 
 /**
@@ -269,13 +272,15 @@ export function BondDisc({
   const [badFrame, setBadFrame] = useState(null);
   const frameUrl = uiUrl(data.get('assets'), key);
   const frame = badFrame === frameUrl ? null : frameUrl;
-  // one sprite draws the ring and, enlarged (bond.css .bond__core::before), the centre plate: 1_1's centre is lit
-  const frameStyle = `--bond-frame: ${frame ? `url("${frame}")` : 'none'}; --bond-frame-size: calc(var(--disc) * ${full ? .815 / .52 : .688 / .52})`;
+  // Progress starts at twelve o’clock and fills anticlockwise. Keep the unfilled arc visible.
+  const partial = progress && !full;
+  const dim = partial ? `; --bond-dim: ${(1 - filled / bondSegments(minCount)) * 100}%` : '';
+  const frameStyle = `--bond-frame: ${frame ? `url("${frame}")` : 'none'}; --bond-frame-size: calc(var(--disc) * ${full || progress ? .815 / .52 : .688 / .52})${dim}`;
   const stack = layers ?? count;
   const glyph = (name || '?').trim().charAt(0) || '?';
   const Tag = onClick ? 'button' : 'div';
   return html`<${Tag} type=${onClick ? 'button' : undefined}
-      class=${cx('bond', 'is-sprite', !frame && 'is-frame-missing', full && 'is-full', progress && !filled && 'is-empty-progress', `bond--${size}`, active && 'is-active', disabled && 'is-disabled', layersDisabled && 'is-frozen', onClick && 'is-clickable', cls)}
+      class=${cx('bond', 'is-sprite', !frame && 'is-frame-missing', full && 'is-full', partial && 'is-partial', progress && !filled && 'is-empty-progress', `bond--${size}`, active && 'is-active', disabled && 'is-disabled', layersDisabled && 'is-frozen', onClick && 'is-clickable', cls)}
       style=${frameStyle} onClick=${onClick} title=${title || name} data-tier=${lit && tier > 0 ? tier : undefined}>
     <span class="bond__disc">
       ${frame ? html`<img src=${frame} alt="" hidden onError=${() => setBadFrame(frame)} />` : null}

@@ -83,7 +83,7 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
         ring: ring.backgroundImage, size: parseFloat(ring.width) / el.querySelector('.bond__disc').getBoundingClientRect().width,
         plate: getComputedStyle(el.querySelector('.bond__core'), '::before').backgroundImage,
         glyph: getComputedStyle(el.querySelector('.bond__glyph')).color, tier: el.dataset.tier ?? null,
-        empty: el.classList.contains('is-empty-progress'),
+        empty: el.classList.contains('is-empty-progress'), mask: ring.maskImage || ring.webkitMaskImage,
       };
     }));
     // every active tier: the same full ring (1_1) and lit centre, the 77-unit sprite's size; the tier stays on the element
@@ -95,10 +95,15 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
     });
     assert.deepEqual(discs.slice(0, 5).map((d) => d.tier), ['1', '1', '2', '2', '1']);
     // before activation: the member progress (k of N), the grey centre, no tier
-    assert.match(discs[5].ring, /bondBoardIcon\/2_1\.png/);
-    assert.match(discs[6].ring, /bondBoardIcon\/3_2\.png/);
-    assert.match(discs[7].ring, /bondBoardIcon\/2_1\.png/);
+    assert.match(discs[5].ring, /bondBoardIcon\/2_2\.png/);
+    assert.match(discs[6].ring, /bondBoardIcon\/3_3\.png/);
+    assert.match(discs[7].ring, /bondBoardIcon\/2_2\.png/);
     assert.equal(discs[7].empty, true);
+    for (const disc of discs.slice(5, 8)) {
+      assert.ok(Math.abs(disc.size - discs[0].size) < .02, 'progress ring uses the lit ring diameter');
+      assert.match(disc.mask, /conic-gradient/);
+      assert.equal(disc.plate, 'none', 'no cropped arc on the central plate');
+    }
     assert.match(discs[8].ring, /bondBoardIcon\/1_0\.png/);
     for (const disc of discs.slice(5, 9)) {
       assert.doesNotMatch(disc.plate, /1_1\.png/);
@@ -191,7 +196,7 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
       // the full ring's top sits in the slot's top padding (.18rem − its .147rem overhang ≈ 3 px), unclipped
       assert.ok(by[id].ringTop >= 0 && by[id].ringTop < 6 && !by[id].clipped, `${id}: ring top ${by[id].ringTop} px`);
     }
-    assert.match(by.sargonShip.ring, /bondBoardIcon\/3_2\.png/);
+    assert.match(by.sargonShip.ring, /bondBoardIcon\/3_3\.png/);
     // every disc on one line: no offset between the lit and the progress discs
     assert.ok(slots.every((x) => Math.abs(x.centre - slots[0].centre) < .5), JSON.stringify(slots.map((x) => x.centre)));
     await strip.screenshot({ path: `${OUT}/bond-strip-full-rings.png` });
@@ -202,7 +207,7 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
     assert.equal((await readPopup(strip, 'swiftShip')).ring, '2_2');
     // inactive: the member progress ring and the red plate's white count, unchanged
     const covIdle = await readPopup(strip, 'sargonShip');
-    assert.deepEqual([covIdle.ring, covIdle.tally, covIdle.count.color, covIdle.cap.color], ['3_2', '2/3', 'rgb(255, 255, 255)', 'rgb(242, 242, 242)']);
+    assert.deepEqual([covIdle.ring, covIdle.tally, covIdle.count.color, covIdle.cap.color], ['3_3', '2/3', 'rgb(255, 255, 255)', 'rgb(242, 242, 242)']);
 
     // the top bar in 规程 (unchanged): the unbroken 1_1 on every active disc, the numeral above it on the ring's rim
     const reg = await browser.newPage();
@@ -220,7 +225,7 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
       assert.match(regBy[id].ring, /bondBoardIcon\/1_1\.png/, id);
       assert.ok(Math.abs(regBy[id].rim) < 2, `${id}: the numeral ${regBy[id].rim} px off the rim`);
     }
-    assert.match(regBy.sargonShip.ring, /bondBoardIcon\/3_2\.png/);
+    assert.match(regBy.sargonShip.ring, /bondBoardIcon\/3_3\.png/);
     assert.equal(regBy.sargonShip.stage, null);
     await reg.screenshot({ path: `${OUT}/bond-strip-regulation.png` });
     // the 规程 popup: the header disc wears N_N by the first threshold while the strip keeps 1_1 (the official 规程
@@ -231,7 +236,7 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
     const regSwift = await readPopup(reg, 'swiftShip');
     assert.equal(regSwift.ring, '2_2');
     assertActiveCount(regSwift, '2/2', '规程 swiftShip');
-    assert.equal((await readPopup(reg, 'sargonShip')).ring, '3_2');
+    assert.equal((await readPopup(reg, 'sargonShip')).ring, '3_3');
     assert.match((await readSlots(reg)).find((x) => x.bond === 'kazimierzShip').ring, /bondBoardIcon\/1_1\.png/, 'the strip disc stays unbroken');
     await reg.click('.bslot[data-bond="swiftShip"] .bond');
     await reg.waitForSelector('.bpop', { visible: true });
