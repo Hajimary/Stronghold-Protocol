@@ -434,6 +434,17 @@ function kitSpider(ab) {
   ];
 }
 
+// 悲惨之雨 still chooses a board by population. Check protection on each unit as the rain falls.
+function protectedFromRain(u) {
+  const { camou, stealth } = u.s.flags;
+  return camou || stealth;
+}
+
+// Protection may start between pulses, while the previous attack-speed penalty is still active.
+function tickRainSlow({ battle, unit, buff }) {
+  if (protectedFromRain(unit)) battle.removeBuff(unit, buff);
+}
+
 function acidRain(b, e, sk) {
   const boards = new Map();
   for (const u of b.allies()) {
@@ -454,8 +465,8 @@ function acidRain(b, e, sk) {
   const handle = b.every(iv, () => {
     if (!e.alive) { handle.cancel(); return; }
     for (const u of b.allies()) {
-      if (!u.alive || String(u.ownerId ?? '') !== best) continue;
-      b.addBuff(u, { key: 'reg:acid', duration: iv + 0.15, refresh: 'replace', mods: { aspd } });
+      if (!u.alive || String(u.ownerId ?? '') !== best || protectedFromRain(u)) continue;
+      b.addBuff(u, { key: 'reg:acid', duration: iv + 0.15, refresh: 'replace', mods: { aspd }, onTick: tickRainSlow });
       hurt(b, e, u, dmg, 'true');
     }
   }, { owner: e });

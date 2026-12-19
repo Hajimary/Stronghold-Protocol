@@ -334,8 +334,10 @@ DESIGN §20 keeps the one-line flip (`Battle.blockedTargets` / `sortEnemyTargets
 ranking HP and applying the per-player / total caps. `unit.hidden` alone describes an off-field state and does not
 cover `s.flags.stealth` / `camou`; 裁度's six-member 叙拉古 replacement grants real stealth, with no boss-specific immunity.
 The official client `26-11-06-12-42-25-70182449` keeps Attack / Net selector `_ignoreTargetFree` and
-`_forceIgnoreCamouflage` at 0. AcidRain's damage / debuff options instead set `ignoreTargetFree:1`; its separate
-area effect and an already-applied poison tick remain unchanged (`test/sim/cocoon-targeting.test.js`).
+`_forceIgnoreCamouflage` at 0. AcidRain's damage / debuff options set `ignoreTargetFree:1`. For this server's
+悲惨之雨 rule (§37.468), keep the population-based board choice, then check `camou` and `stealth` on each pulse before
+applying either true damage or the attack-speed penalty. Gaining protection between pulses removes only
+`reg:acid` on the next buff update. Existing poison continues independently (`test/sim/cocoon-targeting.test.js`).
 
 The parasite 假想敌：淤困 is an exception to the ordinary contact position: when it attaches, it blinks from the contact
 point to its blocker's tile centre and holds 自缚 (`selfBound` / `noMove`) until that block ends (PRTS 假想敌：淤困).

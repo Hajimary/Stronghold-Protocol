@@ -13,13 +13,13 @@ const ids = Array.from({ length: 6 }, (_, i) => `test_siracusa_${i}`);
 const chess = Object.fromEntries([...ids, 'test_visible'].map(id => [id, chessRec({ id, profession: 'SNIPER',
   bonds: ids.includes(id) ? ['siracusaShip'] : [], rangeGrid: [[0, 0]], skill: null,
   stats: { maxHp: ids.includes(id) ? 1e7 : 1e6, atk: 0, def: 0, res: 0, blockCnt: 0 } })]));
-const data = new DataSource({ ...RAW, chess });
 const replacement = Object.assign({}, ...RAW.bands.band_siracusa.buffs
   .filter(b => b.key === 'auto_chess_effect_replace').map(b => b.bbStr));
 const at = (row, col) => ({ motion: 'WALK', start: [row, col], end: [row, col], steps: [{ t: 'wait', s: 99999 }] });
 
-function fight(t, { stealth = false, count = 5 } = {}) {
-  setGameData(RAW); t.after(() => setGameData(null));
+function fight(t, { stealth = false, count = 5, raw = RAW } = {}) {
+  setGameData(raw); t.after(() => setGameData(null));
+  const data = new DataSource({ ...raw, chess });
   const units = stealth ? ids.map((chessId, i) => ({ uid: i + 1, kind: 'chess', chessId, row: 10, col: i + 3 }))
     : Array.from({ length: count }, (_, i) => ({ uid: i + 1, kind: 'chess', chessId: 'test_visible', row: 10, col: i + 3 }));
   if (stealth) units.push({ uid: 7, kind: 'chess', chessId: 'test_visible', row: 10, col: 10 });
@@ -92,12 +92,51 @@ test('already-applied hidden-core poison keeps ticking after stealth starts', t 
   assert.equal(hp - u.hp, 50, 'an existing DoT is not a fresh target selection');
 });
 
-test('hidden-core acid rain retains its separate ignore-targetability area effect', t => {
-  const h = fight(t, { count: 1 }), u = h.unit(1);
-  h.b.addBuff(u, { key: 'test:stealth', persist: true, flags: { stealth: true } });
-  const hp = u.hp;
-  spawn(h, 'enemy_9035_acspider_2'); h.run(25.6);
-  assert.ok(u.s.flags.stealth);
-  assert.ok(u.findBuff('reg:acid'));
-  assert.equal(hp - u.hp, 75, 'do not replace damage resolution with a blanket stealth immunity');
-});
+for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
+  for (const flag of ['camou', 'stealth']) {
+    test(`${version}: 悲惨之雨 skips ${flag} but hits an exposed ally on the same board`, t => {
+      const stealth = flag === 'stealth';
+      const h = fight(t, { stealth, count: 2, raw: getVersionData(version) });
+      // 裁度 grants the six 叙拉古 operators real stealth. For camouflage use the status directly.
+      const protectedOps = stealth ? ids.map((_, i) => h.unit(i + 1)) : [h.unit(1)];
+      const exposed = h.unit(stealth ? 7 : 2);
+      if (!stealth) h.b.applyStatus(h.unit(1), 'camou', { duration: 30, source: h.unit(1) });
+      spawn(h, 'enemy_9035_acspider_2');
+      h.run(25.4);
+      const stats = u => [u.hp, u.s.aspd];
+      const before = protectedOps.map(stats), [hp, speed] = stats(exposed);
+      h.run(0.2); // first pulse at 25.5
+      assert.deepEqual(stats(exposed), [hp - 75, speed - 50]);
+      assert.ok(protectedOps.every(u => u.s.flags[flag] && !u.findBuff('reg:acid')));
+      assert.deepEqual(protectedOps.map(stats), before);
+    });
+  }
+}
+
+for (const status of ['camou', 'stealth']) {
+  test(`悲惨之雨: gaining ${status} clears only the rain slow, losing it restores rain on the next pulse`, t => {
+    const h = fight(t, { count: 1 }), u = h.unit(1);
+    // Keep ordinary attacks and poison out of the HP readings while the rain runs.
+    h.b.addBuff(u, { key: 'test:untargetable', flags: { untargetable: true } });
+    h.b.addBuff(u, { key: 'test:otherSlow', mods: { aspd: -10 } });
+    const hp = u.hp, speed = u.s.aspd;
+    spawn(h, 'enemy_9035_acspider_2');
+    h.run(25.6);
+    assert.equal(hp - u.hp, 75);
+    assert.equal(u.s.aspd, speed - 50);
+    h.b.applyStatus(u, status, { duration: 0.6, source: u });
+    h.step();
+    assert.ok(!u.findBuff('reg:acid'), 'the previous rain pulse must not linger until the next one');
+    assert.ok(u.findBuff('test:otherSlow'));
+    assert.equal(u.s.aspd, speed, 'only the rain slow was removed');
+    h.run(0.5);
+    assert.ok(u.s.flags[status]);
+    assert.equal(hp - u.hp, 75);
+    assert.equal(u.s.aspd, speed);
+    assert.ok(!u.findBuff('reg:acid'));
+    h.run(0.5);
+    assert.ok(!u.s.flags[status]);
+    assert.equal(hp - u.hp, 150);
+    assert.equal(u.s.aspd, speed - 50);
+  });
+}
