@@ -7,7 +7,8 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { installCompat } from '../../public/js/ui/compat.js';
-import { detectFeatures, featureClasses, fullscreen, fullscreenAction, fullscreenButtonView, fullscreenGuideDialog, installDeviceSupport, installScreenWakeLock, iosKind, isIOS, LONG_PRESS_MS, screenLandscape } from '../../public/js/ui/device.js';
+import { landscapeSize, requestLandscape } from '../../public/js/ui/landscape.js';
+import { clearLaunchParam, detectFeatures, featureClasses, fullscreen, fullscreenAction, fullscreenButtonView, fullscreenGuideDialog, installDeviceSupport, installScreenWakeLock, iosKind, isIOS, LONG_PRESS_MS, screenLandscape } from '../../public/js/ui/device.js';
 import { checkButtons } from '../../public/js/ui/hud.js';
 import { penPlacement, penZoneTiles, previewEnemyKey, PEN } from '../../public/js/ui/gameLogic.js';
 import { bannerVisible } from '../../public/js/ui/connBanner.js';
@@ -52,6 +53,59 @@ function fakeWindow({ media = {}, touchPoints = 0, fs = true } = {}) {
   });
   return { win, doc, classes, props };
 }
+
+describe('manual phone landscape', () => {
+  test('turns the viewport once and fits small screens to the minimum game layout', () => {
+    const wide = { width: 844, height: 390, scale: 1 };
+    assert.deepEqual(landscapeSize(390, 844, true), wide);
+    assert.deepEqual(landscapeSize(844, 390, false), wide);
+    for (const [w, h] of [[320, 568], [390, 480], [360, 780], [768, 1024]]) {
+      const box = landscapeSize(w, h, true);
+      assert.ok(box.width >= 640 && box.height >= 360);
+      assert.ok(Math.abs(box.width * box.scale - h) < 1);
+      assert.ok(Math.abs(box.height * box.scale - w) < 1);
+    }
+  });
+  test('requests native landscape from the tap and keeps an existing fullscreen session', async () => {
+    const { win, doc } = fakeWindow();
+    const calls = [];
+    win.screen.orientation = { lock: async (mode) => calls.push(mode) };
+    await requestLandscape(win);
+    assert.equal(doc.fullscreenElement, doc.documentElement);
+    await requestLandscape(win);
+    assert.deepEqual(calls, ['landscape', 'landscape']);
+    assert.equal(doc.fullscreenElement, doc.documentElement);
+    const child = { frameElement: { id: 'landscape-frame' }, parent: win };
+    assert.equal(fullscreen.active(child), true);
+    await fullscreen.toggle(child);
+    assert.equal(doc.fullscreenElement, null);
+  });
+  test('missing or rejected fullscreen and rotation APIs are optional', async () => {
+    const { win } = fakeWindow({ fs: false });
+    await requestLandscape(win);
+    const calls = [];
+    win.document.documentElement.requestFullscreen = async () => { calls.push('enter'); throw new Error('denied'); };
+    win.screen.orientation = { lock: () => { calls.push('lock'); throw new Error('unavailable'); } };
+    await requestLandscape(win);
+    assert.deepEqual(calls, ['enter', 'lock']);
+    win.navigator.standalone = true;
+    await requestLandscape(win);
+    assert.deepEqual(calls, ['enter', 'lock', 'lock']);
+  });
+  test('consumes only the requested launch parameter in both the game and address bar', () => {
+    const page = (href) => ({
+      location: { href },
+      history: { state: { keep: 1 }, replaceState(state, title, url) { this.state = state; this.url = url; } },
+    });
+    const parent = page('https://example.org/?room=ABCD&lang=en#game');
+    const child = Object.assign(page(parent.location.href), { frameElement: { id: 'landscape-frame' }, parent });
+    clearLaunchParam('lang', child);
+    for (const target of [parent, child]) {
+      assert.equal(target.history.url, '/?room=ABCD#game');
+      assert.deepEqual(target.history.state, { keep: 1 });
+    }
+  });
+});
 
 // ---- compat ------------------------------------------------------------------------------------------------------------
 

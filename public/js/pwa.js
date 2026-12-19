@@ -38,4 +38,6 @@ export function createPwaInstall(win) {
     },
   };
 }
-export const pwaInstall = createPwaInstall(globalThis.window);
+// The top-level page receives the one-use install prompt, even during manual landscape.
+export const pwaInstall = (globalThis.window?.frameElement?.id === 'landscape-frame' && globalThis.window.frameElement.spInstall)
+  || createPwaInstall(globalThis.window);

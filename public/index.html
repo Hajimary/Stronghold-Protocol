@@ -85,11 +85,17 @@
 
   <div class="rotate-hint" role="alert">
     <div class="rotate-hint__phone"></div>
-    <div class="rotate-hint__title">请将设备横屏</div>
-    <div>卫戍协议：盟约 需要横屏显示以获得完整体验</div>
+    <div class="rotate-hint__title" id="rotate-title">请将设备横屏</div>
+    <div id="rotate-help">如果屏幕没有自动旋转，点击下方按钮即可横屏游玩。</div>
+    <button type="button" class="btn btn--primary" id="rotate-enter">横屏进入</button>
     <button type="button" hidden class="btn btn--secondary btn--sm rotate-hint__pwa" id="rotate-hint-pwa">添加到桌面</button>
     <div class="rotate-hint__micro">ROTATE DEVICE</div>
   </div>
+  <details id="landscape-menu" hidden>
+    <summary aria-label="调整横屏方向">↻</summary>
+    <button type="button" id="rotate-flip">换个方向</button>
+    <button type="button" id="rotate-reset">恢复自动旋转</button>
+  </details>
 
   <noscript><p style="color:#c3cbc7;text-align:center;padding:40px">需要启用 JavaScript 才能运行本游戏。</p></noscript>
 

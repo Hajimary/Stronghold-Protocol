@@ -23,7 +23,7 @@ import { PACKS_URL, PACK_INDEX_FILE, readPackIndex, langMetaOf } from '../../../
 import { DEV_BUILD } from '../../../shared/constants.js';
 import { loadPref, savePref } from '../store.js';
 import { data } from '../data.js';
-import { updateRotateHintPwaI18n } from './device.js';
+import { clearLaunchParam, updateRotateHintPwaI18n } from './device.js';
 import { html } from './components.js';
 import { ComboBox } from './comboBox.js';
 
@@ -151,15 +151,6 @@ export function initialLang(search = globalThis.location?.search || '', load = l
   return { lang: stored || DEFAULT_LANG, fromUrl: false };
 }
 
-function stripLangParam() {
-  try {
-    const url = new URL(globalThis.location.href);
-    if (!url.searchParams.has('lang')) return;
-    url.searchParams.delete('lang');
-    globalThis.history?.replaceState(globalThis.history.state, '', url.pathname + (url.search || '') + url.hash);
-  } catch { /* ignore */ }
-}
-
 /** The `lang` attribute of a language: its code ('zh-CN' for the Chinese source). @param {string} code */
 export const htmlLang = (code) => (code === DEFAULT_LANG ? 'zh-CN' : code);
 
@@ -218,7 +209,7 @@ export async function initLang() {
   const boot = (async () => {
     const listed = await loadLangIndex();
     const { lang, fromUrl } = initialLang(undefined, undefined, { tentative: !listed });
-    if (fromUrl) stripLangParam();
+    if (fromUrl) clearLaunchParam('lang');
     if (request !== langRequest) return null;
     if (fromUrl) savePref(PREF_KEY, lang);
     if (lang === DEFAULT_LANG) return null;

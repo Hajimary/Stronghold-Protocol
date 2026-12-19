@@ -12,7 +12,7 @@
 //     button works with taps, two-tap buy works with taps, a long press on a shop card opens its detail (no purchase);
 //   * safe-area insets (a notch on the left) move the HUD, not the field;
 // plus graceful degradation: WebGL disabled → the DOM view with a notice, local-client art missing → CSS look-alikes,
-// portrait → the rotate hint.
+// portrait → manual landscape, flipping, physical rotation and reset without another game session.
 
 import { seedReleaseRead } from '../helpers/releaseNotes.js';
 import { test, describe, before, after } from 'node:test';
@@ -389,14 +389,58 @@ describe('multi-device (Chrome device emulation)', { skip: !ENABLED && 'set SP_E
     }
   });
 
-  test('portrait phone: the rotate hint covers the page', async () => {
+  test('portrait phone: enter landscape, flip, physically rotate and reset with one game document', async () => {
     const page = await browser.newPage();
-    await page.emulate({ viewport: { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, userAgent: IOS_UA });
+    const portrait = { ...DEVICES.iphone14.viewport, width: 390, height: 844, isLandscape: false };
+    await page.emulate({ viewport: portrait, userAgent: IOS_UA });
+    // The browser keeps its own UI upright. Chromium also exposes the old WebKit fullscreen API.
+    await page.evaluateOnNewDocument(() => {
+      for (const api of ['requestFullscreen', 'webkitRequestFullscreen']) {
+        Object.defineProperty(Element.prototype, api, { value: undefined, configurable: true });
+      }
+      Object.defineProperty(screen.orientation, 'lock', { value: undefined, configurable: true });
+    });
     await seedReleaseRead(page);
     await page.goto(`${base}/`, { waitUntil: 'networkidle0' });
-    await sleep(400);
+    await page.waitForFunction(() => !!document.getElementById('landscape-frame')?.contentWindow?.__SP__);
+    const game = await page.evaluateHandle(() => document.getElementById('landscape-frame').contentDocument);
+    assert.equal(await page.evaluate(() => !!globalThis.__SP__), false, 'the parent never boots a second client');
+    assert.equal(await page.$eval('#landscape-frame', (el) => el.inert), true);
     assert.equal(await page.$eval('.rotate-hint', (el) => getComputedStyle(el).display), 'grid');
     await page.screenshot({ path: path.join(OUT, 'device-portrait-rotate.png') });
+
+    // A real turn removes the CSS rotation. The game's viewport stays landscape throughout.
+    const checkTurn = async (turn) => {
+      await page.waitForFunction((expected) => {
+        const frame = document.getElementById('landscape-frame');
+        const view = frame.contentWindow;
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(frame).transform);
+        return Math.abs(matrix.b - expected) < .01 && !frame.inert &&
+          view.innerWidth === 844 && view.innerHeight === 390 &&
+          getComputedStyle(document.querySelector('.rotate-hint')).display === 'none' &&
+          document.getElementById('landscape-menu').hidden === (expected === 0);
+      }, {}, turn);
+      assert.equal(await page.evaluate((original) => document.getElementById('landscape-frame').contentDocument === original, game), true);
+    };
+    await page.tap('#rotate-enter');
+    await checkTurn(1);
+    await page.tap('#landscape-menu summary');
+    await page.tap('#rotate-flip');
+    await checkTurn(-1);
+    await page.setViewport(DEVICES.iphone14.viewport);
+    await checkTurn(0);
+    await page.setViewport(portrait);
+    await checkTurn(-1);
+    await page.tap('#landscape-menu summary');
+    await page.tap('#rotate-reset');
+    await page.waitForSelector('#rotate-enter', { visible: true });
+    assert.equal(await page.$eval('#landscape-frame', (el) => el.inert), true);
+    assert.equal(await page.evaluate((original) => {
+      const frame = document.getElementById('landscape-frame');
+      return !globalThis.__SP__ && frame.contentDocument === original && !!frame.contentWindow.__SP__ &&
+        document.querySelectorAll('#landscape-frame').length === 1 && !original.querySelector('#landscape-frame');
+    }, game), true, 'reset keeps the original game document with no nested wrapper');
+    await game.dispose();
     await page.close();
     // review regression: a narrow desktop window (half a 1080p screen, portrait monitor) cannot be "rotated" — no hint
     const desk = await browser.newPage();

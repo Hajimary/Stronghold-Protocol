@@ -833,8 +833,16 @@ browser has it. On iOS/iPadOS without element fullscreen, the same button opens 
 steps (Share → Add to Home Screen, including “Open as Web App” when that switch is shown). iPhone copy says to
 turn the phone sideways; iPad copy, including iPadOS desktop mode, is titled for iPad and does not say to turn
 a phone sideways. iOS Chrome and Firefox see the “open in Safari” step. An already standalone window without
-native fullscreen hides the control. Wake lock, the rotate hint and the `beforeinstallprompt` install button
-are unchanged. [ASSUMED] reusing the fullscreen control as the installation-guidance entry (issue #413).
+native fullscreen hides the control. The install offer still comes from the top-level page. [ASSUMED] reusing the fullscreen control as the installation-guidance entry (issue #413).
+
+On a portrait touch screen, **横屏进入** requests native landscape and immediately fits the game into a
+rotated viewport if the device stays upright. The display host (`ui/landscape.js`) starts one same-origin game
+frame before account lookup. Its own boot stops there. This keeps media queries, canvas input and drag coordinates
+in the same coordinate system. The host owns fullscreen, safe areas, the install prompt and the ↻ menu.
+A physical turn removes the transform without recreating the client. **换个方向** flips the view and
+**恢复自动旋转** returns control to the device. Desktop and landscape launches use the normal client.
+If such a client later gets stuck upright, tapping the button tries native rotation first, then reloads the
+same tab once for seat recovery if still upright after 1.2 seconds.
 
 `manifest.json` enables browser installation. The maintainer's revised decision of 2026-10-10 is to
 **沿用 0.2.x 的薄荷绿城堡并精修**: `public/icons/app.svg` keeps the existing three-battlement rook, inset tower

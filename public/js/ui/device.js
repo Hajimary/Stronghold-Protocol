@@ -204,10 +204,26 @@ export function useScreenWakeLock(active) {
 
 // ---- fullscreen ----------------------------------------------------------------------------------------------------
 
+/** Only the game's own same-origin viewport delegates fullscreen to the phone display. */
+const displayWindow = (win) => win.frameElement?.id === 'landscape-frame' ? win.parent : win;
+
+// Reading a launch parameter consumes it in the game and in the address bar of its host.
+export function clearLaunchParam(key, win = globalThis) {
+  for (const target of new Set([win, displayWindow(win)])) {
+    try {
+      const url = new URL(target.location.href);
+      if (!url.searchParams.has(key)) continue;
+      url.searchParams.delete(key);
+      target.history.replaceState(target.history.state, '', url.pathname + url.search + url.hash);
+    } catch { /* history can be unavailable in an embedded browser */ }
+  }
+}
+
 export const fullscreen = {
-  supported(win = globalThis) { return detectFeatures(win).fullscreen; },
-  active(win = globalThis) { const d = win.document; return !!(d && (d.fullscreenElement || d.webkitFullscreenElement)); },
+  supported(win = globalThis) { return detectFeatures(displayWindow(win)).fullscreen; },
+  active(win = globalThis) { const d = displayWindow(win).document; return !!(d && (d.fullscreenElement || d.webkitFullscreenElement)); },
   async enter(win = globalThis) {
+    win = displayWindow(win);
     const el = win.document?.documentElement;
     if (!el) return false;
     try {
@@ -220,6 +236,7 @@ export const fullscreen = {
     return true;
   },
   async exit(win = globalThis) {
+    win = displayWindow(win);
     const d = win.document;
     try {
       if (d?.fullscreenElement && typeof d.exitFullscreen === 'function') await d.exitFullscreen();
@@ -234,7 +251,7 @@ export const fullscreen = {
 export function useFullscreen() {
   const [on, setOn] = useState(() => fullscreen.active());
   useEffect(() => {
-    const d = globalThis.document;
+    const d = displayWindow(globalThis).document;
     if (!d) return undefined;
     const upd = () => setOn(fullscreen.active());
     d.addEventListener('fullscreenchange', upd);
@@ -269,7 +286,7 @@ export function iosKind(win = globalThis) {
  * @returns {'native'|'guide'|null}
  */
 export function fullscreenAction(win = globalThis) {
-  const features = detectFeatures(win);
+  const features = detectFeatures(displayWindow(win));
   if (features.fullscreen) return 'native';
   if (iosKind(win) && !features.standalone) return 'guide';
   return null;
@@ -356,8 +373,22 @@ export function PwaInstallButton({ class: cls = '', size = 'sm', square = false 
 }
 
 export function updateRotateHintPwaI18n(doc = globalThis.document) {
-  const btn = doc?.getElementById?.('rotate-hint-pwa');
-  if (btn) btn.textContent = t('添加到桌面');
+  const host = doc?.defaultView ? displayWindow(doc.defaultView).document : doc;
+  const set = (id, text) => {
+    const el = host?.getElementById?.(id);
+    if (el) el.textContent = text;
+  };
+  set('rotate-title', t('请将设备横屏'));
+  set('rotate-help', t('如果屏幕没有自动旋转，点击下方按钮即可横屏游玩。'));
+  set('rotate-enter', t('横屏进入'));
+  set('rotate-flip', t('换个方向'));
+  set('rotate-reset', t('恢复自动旋转'));
+  set('rotate-hint-pwa', t('添加到桌面'));
+  host?.querySelector?.('#landscape-menu summary')?.setAttribute('aria-label', t('调整横屏方向'));
+  if (host && host !== doc) {
+    host.title = doc.title;
+    host.documentElement.lang = doc.documentElement.lang;
+  }
 }
 
 // ---- boot-time installation ----------------------------------------------------------------------------------------

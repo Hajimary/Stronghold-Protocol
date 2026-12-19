@@ -195,3 +195,37 @@ html[data-fit] :is(.app-root, .st, .lo, .guide) {
 .set-fit__step { flex: none; width: .4rem; min-width: 28px; height: .34rem; min-height: 26px; padding: 0; border: 1px solid var(--line-2); background: rgba(0, 0, 0, .3);
   color: var(--text-hi); font-size: calc(.2 * var(--t)); line-height: 1; cursor: var(--sp-cursor-pointer, pointer); }
 .set-fit__step:disabled { opacity: .35; cursor: var(--sp-cursor-default, default); }
+
+/* A portrait phone can turn the game even if the browser keeps its own UI upright. */
+#rotate-help { max-width: 19em; line-height: 1.55; }
+#rotate-enter {
+  min-width: 184px; min-height: 48px; padding: 10px 24px;
+  font-size: 17px; font-weight: 700; pointer-events: auto;
+}
+.landscape-viewport {
+  position: fixed; inset: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l);
+  overflow: hidden; background: var(--bg-0);
+}
+#landscape-frame { position: absolute; left: 50%; top: 50%; border: 0; display: block; }
+.sp-rotatable.sp-manual-landscape .rotate-hint { display: none; }
+#landscape-menu {
+  position: fixed; z-index: var(--z-rotate);
+  left: 50%; top: calc(24px + var(--sa-t));
+  transform: translate(-50%, -50%) rotate(var(--turn));
+  font-size: 15px; color: var(--mint-500); text-align: center;
+}
+#landscape-menu[hidden] { display: none; }
+#landscape-menu summary, #landscape-menu button {
+  display: grid; place-items: center; min-width: 44px; min-height: 44px; cursor: pointer;
+  border: 1px solid var(--mint-700); background: rgba(10, 22, 22, .93); color: inherit;
+}
+#landscape-menu summary { list-style: none; font-size: 24px; border-radius: 50%; opacity: .72; }
+#landscape-menu summary::-webkit-details-marker { display: none; }
+#landscape-menu[open] summary { opacity: 1; }
+#landscape-menu button { position: absolute; top: 0; left: 49px; padding: 0 14px; white-space: nowrap; }
+#landscape-menu button + button { top: 46px; }
+#landscape-menu[data-reverse] button { left: auto; right: 49px; }
+@media (max-height: 510px) {
+  .rotate-hint { gap: 10px; }
+  .rotate-hint__phone, .rotate-hint__micro { display: none; }
+}
