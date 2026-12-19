@@ -6,6 +6,7 @@
 // 「装备定期存折的文案错误的把函数写进去了」).
 
 import { t } from '../../../shared/i18n.js';
+import { HAROLD_LAYERS, haroldBonuses, isHaroldGarrison } from '../../../shared/harold.js';
 
 const SHOW_TAG = /\{showtag_value_(\d+)\}/g;
 
@@ -46,11 +47,22 @@ export function garrisonShowStart(g) {
 export const itemText = (rec, piece = null) => fillShowTags(rec?.descRaw || rec?.desc || '', piece?.showTag, itemShowStart(rec));
 
 /** The text of a 特质 record. The protocol database uses plain text, cards use rich text. */
-export function garrisonText(g, piece = null, { plain = false } = {}) {
+export function garrisonText(g, piece = null, { plain = false, chess = null } = {}) {
   // §37.467: the local rule differs from the generated text in all six versions.
   if (g?.effectKey === 'SERVER_TRIGGER_FRONT_COUNT' && g.bbStr?.event === 'SERVER_GAIN' && g.bb?.count === 2) {
     return t('<进入休整期时>触发身前一格的其他干员的“获得时”类效果两次');
   }
   const text = plain ? g?.desc : g?.descRaw || g?.desc;
-  return fillShowTags(text, piece?.garrisonTags?.[g?.garrisonId], garrisonShowStart(g));
+  const base = fillShowTags(text, piece?.garrisonTags?.[g?.garrisonId], garrisonShowStart(g));
+  // Extend only Harold's season 3 primary 特质. His separate 获得时 record stays unchanged.
+  if (!isHaroldGarrison(chess) || chess.garrisonIds[0] !== g?.garrisonId) return base;
+  const { sp, atkPercent } = haroldBonuses(chess.isGolden);
+  const up = value => plain ? value : `<@ba.vup>${value}</>`;
+  return [base,
+    t('<战斗中>以下效果对攻击范围内的友方干员（含自身）生效，多名哈洛德只取最高值'),
+    t('【谢拉格】已激活且达到{layers}层时，【谢拉格】干员每次攻击后技力{sp}（含治疗，群攻和多段攻击只计一次）',
+      { layers: HAROLD_LAYERS, sp: up(`+${sp}`) }),
+    t('【维多利亚】已激活且达到{layers}层时，干员每装备一把维式重锤，攻击力额外{atk}（所有类型均可叠加）',
+      { layers: HAROLD_LAYERS, atk: up(`+${atkPercent}%`) }),
+  ].join('\n');
 }

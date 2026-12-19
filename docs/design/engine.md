@@ -527,6 +527,16 @@ The enemy-status garrison event reads `check_ab_flag`: 16 means freeze, 33 means
 `garrison_99_a/b` grants active Swift 4/8 layers on a new fear entry inside her attack range, capped at 20/40
 per battle. Refreshing an existing fear, freezing an enemy, or fearing an enemy outside her range grants nothing.
 
+### Harold's third-period garrison (§37.469)
+
+Both halves of 第三期 keep 哈洛德's original traits. Each deployed Harold tests his owner's active 谢拉格 and
+维多利亚 independently at 150 effective layers. The two effects use his live attack grid, including himself and
+allied players' operators. Each effect uses the strongest eligible source in range.
+
+谢拉格 operators recover 1 / 2 SP after an attack action, including a heal. Any operator gets +10% / +20% ATK
+per equipped 维式重锤, including advanced, duplicate and ultimate hammers. Borrowed and copied effects do not count.
+Normal / elite values depend on Harold. See `test/garrisons/harold.test.js`.
+
 ### Bonds without layers
 
 `DataSource.rawBond(id)` resolves the active content set’s bond metadata. In 规程 (`config.version.family ===

@@ -790,8 +790,8 @@
       "round": 10,
       "seed": 2638771664,
       "waveId": "act3autochess_h03",
-      "time": 75.87,
-      "ticks": 2276,
+      "time": 74.53,
+      "ticks": 2236,
       "reason": "cleared",
       "killed": 13,
       "total": 13,
@@ -803,11 +803,11 @@
       "units": [
         ["p1",1,"op","chess_char_1_06_b",1,"uniequip_002_yak",3744.4,1,4,0,0,0,0,0,0],
         ["p1",2,"op","chess_char_3_07_b",1,"uniequip_002_aurora",4446.2,1,5,0,0,0,0,0,0],
-        ["p1",3,"op","chess_char_5_13_b",1,"uniequip_002_demetr",2866.6,1,7,2,53256,0,0,36,2],
-        ["p1",4,"op","chess_char_5_14_b",2,"uniequip_002_siege2",3213.1,1,8,6,82510,0,0,30,1],
+        ["p1",3,"op","chess_char_5_13_b",1,"uniequip_002_demetr",2866.6,1,7,2,53370,0,0,36,2],
+        ["p1",4,"op","chess_char_5_14_b",2,"uniequip_002_siege2",3213.1,1,8,6,81481,0,0,29,1],
         ["p1",5,"op","chess_char_2_05_b",1,"uniequip_002_snhunt",1897.5,1,1,0,2770,0,0,2,1],
         ["p1",6,"op","chess_char_2_10_b",1,"uniequip_002_harold",1548.8,1,2,0,0,0,0,0,0],
-        ["p1",7,"op","chess_char_3_08_b",1,"uniequip_002_kjera",1595,1,6,5,36712,0,0,13,2],
+        ["p1",7,"op","chess_char_3_08_b",1,"uniequip_002_kjera",1595,1,6,5,37628,0,0,11,2],
         ["p1",8,"op","chess_char_3_09_b",1,"uniequip_002_slbell",1776.5,1,3,0,0,0,0,0,0],
         ["p1","~1","token","token_10040_siege2_vlion",null,null,4000,0,13,0,0,0,0,0,null],
         ["p1","~2","token","token_10040_siege2_vlion",null,null,4000,0,14,0,0,0,0,0,null],
@@ -818,10 +818,10 @@
         ["p1","~7","token","token_10040_siege2_vlion",null,null,4000,0,19,0,2850,0,0,6,null]
       ],
       "enemies": {"enemy_1045_hammer_2":[2,2,0,927,46080],"enemy_1061_zomshd":[11,11,0,235,134393],"trap_196_cnnon":[1,0,0,1903,0]},
-      "hooks": [1,28,2276,94,94,136,136,1151,13,20,6,5,0,5584,20,8,13,0,1,13,0,0,0],
-      "events": {"atk":118,"deploy":15,"die":20,"dmg":136,"engage":7,"fx":32,"rate":20,"skill":11,"spawn":29,"status":26},
-      "fx": {"coldWind":3,"drone":12,"saltCannonHit":4,"saltCannonShot":4,"strike":1,"summon":7,"volley":1},
-      "snaps": "bd7ae780 208a7adb 3090d19f 357f09b1 2bdc1cc7 e9eb08f4 b2b57ca6 36c8c9b3"
+      "hooks": [1,28,2236,91,91,134,134,1151,13,20,6,5,0,5185,19,8,13,0,1,13,0,0,0],
+      "events": {"atk":115,"deploy":15,"die":20,"dmg":134,"engage":7,"fx":31,"rate":19,"skill":11,"spawn":29,"status":23},
+      "fx": {"coldWind":2,"drone":12,"saltCannonHit":4,"saltCannonShot":4,"strike":1,"summon":7,"volley":1},
+      "snaps": "58d730d5 2bf0efd4 5d0e7928 eceb2cba 2d3a3a1e 68ce4b9f 2f231432 8ba521e2"
     },
     "bond-lethaniaShip-low": {
       "about": "莱塔尼亚 low: tier 1 layers 1; chess_char_3_10_a chess_char_3_07_a chess_char_3_11_a chess_char_1_19_a chess_char_2_01_a chess_char_2_07_a chess_char_3_08_a chess_char_3_09_a",

@@ -234,7 +234,7 @@ export function ModuleSection({ m, golden, moduleOptions, module, onPick, potent
 export function LoadoutGarrisons({ chess, m }) {
   const records = (chess?.garrisonIds || []).map((id) => data.lookup('garrisons', id)).filter(Boolean);
   return records.length ? html`<section class="lo-garrisons" data-variant=${chess.isGolden ? 'elite' : 'normal'}>
-    ${records.map((garrison) => html`<${GarrisonBlock} key=${garrison.garrisonId} garrison=${garrison} m=${m} />`)}
+    ${records.map((garrison) => html`<${GarrisonBlock} key=${garrison.garrisonId} garrison=${garrison} chess=${chess} m=${m} />`)}
   </section>` : null;
 }
 

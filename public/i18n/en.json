@@ -1,4 +1,7 @@
 {
+  "<战斗中>以下效果对攻击范围内的友方干员（含自身）生效，多名哈洛德只取最高值": "<In battle> Affects allied Operators in range, including Harold. Only the strongest bonus from multiple Harolds applies.",
+  "【谢拉格】已激活且达到{layers}层时，【谢拉格】干员每次攻击后技力{sp}（含治疗，群攻和多段攻击只计一次）": "When [Kjerag] is active with at least {layers} stacks, [Kjerag] Operators gain {sp} SP after each attack, including heals. Multi-target and multi-hit attacks count once.",
+  "【维多利亚】已激活且达到{layers}层时，干员每装备一把维式重锤，攻击力额外{atk}（所有类型均可叠加）": "When [Victoria] is active with at least {layers} stacks, Operators gain an additional {atk} ATK per Victorian Hammer equipped. All variants stack.",
   "<进入休整期时>触发身前一格的其他干员的“获得时”类效果两次": "<When entering Rest Phase> Trigger the 'When obtained' effects of the Operator one tile directly ahead twice.",
   "停止攻击，每{interval}秒消耗1发弹药锁定敌人。每发追踪目标，在锁定{delay}秒后轰击，造成攻击力{outer}的范围物理伤害，中心伤害提升至{inner}。目标死亡时轰击其最后位置。": "Stops attacking and spends 1 round every {interval}s to lock on to an enemy. Each round tracks its target and strikes {delay}s after lock-on, dealing {outer} of ATK as Physical damage in an area, increased to {inner} at the center. If the target dies, the strike hits its last position.",
   "装有{ammo}发弹药，打完后结束。技能结束或蕾缪安离场不影响已锁定的轰击。": "Holds {ammo} rounds. The skill ends when all rounds are spent. Locked shots still land if the skill ends or Lemuen leaves the field.",

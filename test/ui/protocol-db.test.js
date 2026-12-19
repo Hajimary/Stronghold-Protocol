@@ -225,6 +225,11 @@ test('调整 1.0.1 helpers: arrowParts marks ↗ / ↘ / ⇒; pairText puts the 
   assert.deepEqual(lines('角峰'), ['<获得时>【谢拉格】层数+1（每次触发后升级，至多叠加8层）'], 'the running number at its start, the elite\'s the same');
   assert.deepEqual(lines('诗怀雅'), ['<获得时>获得一枚“盟约之币”', '精锐 <获得时>获得两枚“盟约之币”'], 'as the data words it (PRTS: 1/2个)');
   assert.deepEqual(lines('铃兰'), ['<进入休整期时>触发身前一格的其他干员的“获得时”类效果', '精锐 <进入休整期时>触发身前一格的其他干员的“获得时”类效果两次']);
+  assert.deepEqual(lines('哈洛德').slice(-2), [
+    '【谢拉格】已激活且达到150层时，【谢拉格】干员每次攻击后技力+1 / +2（含治疗，群攻和多段攻击只计一次）',
+    '【维多利亚】已激活且达到150层时，干员每装备一把维式重锤，攻击力额外+10% / +20%（所有类型均可叠加）',
+  ]);
+  assert.deepEqual(lines('哈洛德', 'garrison_248_a'), ['<获得时>自身所属盟约层数+4 / +8（无需激活盟约）']);
   assert.deepEqual(lines('镜匠'), ['<休整期结束时>使已激活的附加盟约层数+1', '精锐 <休整期结束时>使已激活的附加盟约层数+1（此干员在整备区也生效）']);
   assert.deepEqual(lines('杰克', 'garrison_249_a'), ['<战斗中>攻击力和生命上限+25% / +50%'], 'the 特质 it gained');
   assert.deepEqual(lines('杰克', 'garrison_nope'), []);

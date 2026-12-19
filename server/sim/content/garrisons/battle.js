@@ -46,6 +46,7 @@ import * as S from '../support/index.js';
 import { mitigate, attackInput } from '../../attack.js';
 import { frontOf } from '../../dir.js';
 import { REGULATION_INSTALLERS, runChild, inGarrisonRange, grantBondRange } from './regulation.js';
+import { installHarold } from './harold.js';
 
 const ids = (s) => String(s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const EMPTY = Object.freeze([]);
@@ -557,6 +558,7 @@ function installReaders(battle, by) {
   const list = [];
   for (const key of READERS) for (const it of by.get(key) ?? EMPTY) list.push(it);
   if (!list.length) return;
+  for (const it of by.get('act1autochess_gar_eff_attrByBond') ?? EMPTY) installHarold(battle, it);
   const recompute = () => { for (const it of list) applyReader(battle, it); };
   recompute();
   let pending = false;

@@ -456,9 +456,6 @@ export function pairText(a, b) {
   return a.replace(NUM, (x) => { const y = nb[i++]; return x === y ? x : `${x} / ${y}`; });
 }
 
-/** A 特质's plain text, its running numbers at their start (ui/showTags.js). @param {any} g */
-const traitText = (g) => garrisonText(g, null, { plain: true });
-
 /**
  * An operator row's 特质 lines (garrisons.json): its `garrisonId` (else its first), with the elite's numbers after a
  * slash (pairText); where the elite's words differ, its text follows on lines of its own (`elite`).
@@ -472,8 +469,8 @@ export function traitLines(chess, L, garrisonId = null) {
   if (!g) return [];
   const golden = chess.goldenId ? L.chess(chess.goldenId) : null;
   const ge = Array.isArray(golden?.garrisonIds) && golden.garrisonIds[i] ? L.garrison(golden.garrisonIds[i]) : null;
-  const a = traitText(g);
-  const b = ge ? traitText(ge) : a;
+  const a = garrisonText(g, null, { plain: true, chess });
+  const b = ge ? garrisonText(ge, null, { plain: true, chess: golden }) : a;
   const both = pairText(a, b);
   const lines = (text, elite) => splitLines(text).map((x) => ({ text: x, elite }));
   return both != null ? lines(both, false) : [...lines(a, false), ...lines(b, true)];

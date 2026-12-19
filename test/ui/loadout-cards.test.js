@@ -45,6 +45,32 @@ const textOf = (v) => (v == null || typeof v === 'boolean' ? '' : typeof v !== '
 
 const card = (props) => DeckCard({ m: null, chess: get(INSIDE), golden: get(get(INSIDE).goldenId), entries: {}, ops: {}, onPick: () => {}, onChange: () => {}, onOps: () => {}, ...props });
 
+test('哈洛德: only the third-period primary trait gains both bonuses, on loadout and battle cards', async (t) => {
+  const { LoadoutGarrisons } = await import('../../public/js/screens/loadout.js');
+  const { GarrisonBlock, ChessDetail } = await import('../../public/js/ui/detailPanel.js');
+  const raw = (node) => find(GarrisonBlock(node.props), (v) => v.type?.name === 'RichText')[0].props.text;
+  t.after(() => data.setContent(null));
+  for (const { id, season, dir } of VERSIONS) {
+    const read = (key) => JSON.parse(readFileSync(path.join(ROOT, 'data', dir, `${key}.json`), 'utf8'));
+    const records = read('chess'), garrisons = read('garrisons');
+    data.setContent({ id, values: { chess: records, garrisons } });
+    const base = Object.values(records).find(c => c.name === '哈洛德' && !c.isGolden);
+    for (const chess of [base, records[base.goldenId]]) {
+      const cards = find(LoadoutGarrisons({ chess, m: null }), (v) => v.type === GarrisonBlock);
+      const battle = ChessDetail({ chess, bonds: [] }).find(v => v.type === GarrisonBlock);
+      const original = garrisons[chess.garrisonIds[0]].descRaw;
+      const text = raw(cards[0]);
+      assert.equal(raw(battle), text, id);
+      for (const other of cards.slice(1)) assert.equal(raw(other), other.props.garrison.descRaw, id);
+      if (season !== 'act3autochess') { assert.equal(text, original, id); continue; }
+      assert.ok(text.startsWith(original + '\n'), id);
+      assert.match(text, /含自身.*多名哈洛德只取最高值/);
+      assert.ok(text.includes(`【谢拉格】已激活且达到150层时，【谢拉格】干员每次攻击后技力<@ba.vup>+${chess.isGolden ? 2 : 1}</>`), id);
+      assert.ok(text.includes(`【维多利亚】已激活且达到150层时，干员每装备一把维式重锤，攻击力额外<@ba.vup>+${chess.isGolden ? 20 : 10}%</>`), id);
+    }
+  }
+});
+
 test('the view: the cards unless this browser chose the list; under 经典界面 the list; the order 按等阶 unless 按盟约 was chosen', () => {
   mem.clear();
   assert.equal(loadoutViewPref(false), 'deck', 'nothing stored: the cards (the official 物资调配处, 2026-11-30)');

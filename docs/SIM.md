@@ -1271,6 +1271,12 @@ and unhandled version-only keys must be empty. The earlier M0 inventory below is
 
 ### 7.2 Kits
 
+The extra third-period 哈洛德 traits (§37.469) belong to `content/garrisons/harold.js`, independent of the selected
+healing skill. The simulation and cards share `shared/harold.js`. Use the source owner's active bond and effective
+layers for each threshold, and take the strongest eligible Harold separately for each recipient and effect.
+The `attack` hook awards 谢拉格 SP once per action (including heals) through `gainSp`. 维多利亚 ATK counts slots
+by `itemEffectKey` on deployment and checks the live range, including when a source leaves or a temporary layer expires.
+
 引星棘刺 with ALC-Y reads the resolved trait's `atk_up` when creating each alchemical unit. S1/S2 use that
 ATK for `hpRegen`. S2/S3 settle the unit's pulses as precomputed Arts damage from the operator (the ATK of the
 throw; her damage-dealt multipliers and RES ignore still apply). Each ALC-Y S3 cast retains its own landing
