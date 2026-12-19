@@ -76,9 +76,10 @@ test('盟约·辅助干员 (elite): element damage vs elite enemies uses the mod
 
 /** 蕾缪安 S3 fx of the battle: [{ kind, x, y, ...extra }] for 'lock' / 'bombardShell' / 'bombard'. */
 const lemFx = (h, kind) => h.eventsOf('fx').filter((e) => e[1] === kind).map((e) => ({ x: e[2], y: e[3], ...e[4] }));
-const SHELL_IV = 0.3; // PRTS S3 note: "以0.3s为间隔" (not in the blackboard)
+const LOCK_TO_IMPACT = 1.5;
+const SHELL_FLIGHT = 0.3;
 
-test('蕾缪安: S3 locks 5 (+1 talent) targets every 0.5 s, then the shells land one by one every 0.3 s (360 % centre)', () => {
+test('蕾缪安: S3 locks 5 (+1 talent) times, each shell lands 1.5 s after its own lock across skill end', () => {
   const h = battle({
     units: [{ chessId: 'chess_char_6_01_a', row: 10, col: 3 }],
     enemies: [{ key: 'enemy_dummy', pos: [10, 5] }],
@@ -90,17 +91,21 @@ test('蕾缪安: S3 locks 5 (+1 talent) targets every 0.5 s, then the shells lan
   assert.ok(h.b.time >= t1.interval, 'talent 2 active (20 s on field) before the first cast');
   const start = h.b.time;
   assert.ok(u.findBuff('lemuen:extradition'), 'ATK +10 % after 20 s');
+  const hits = () => h.dmg.filter((d) => d.src === u.id && d.tags.includes('bombard'));
+  assert.ok(h.runUntil(() => hits().length > 0, 3), 'first shell lands');
+  assert.ok(u.skill.active && u.skill.ammoLeft > 0, 'already dealing damage while still locking');
   assert.ok(h.runUntil(() => !u.skill.active, 20));
   const end = h.b.time;
   const ammo = h.hooksOf('ammoUsed').filter((c) => c.unit === u);
   const n = bb['attack@trigger_time'] + t1.add_count;
   assert.equal(ammo.length, n);
-  assert.ok(Math.abs(end - start - (ammo.length - 1) * bb['attack@aim_interval']) < 0.1, 'one lock every 0.5 s');
-  assert.equal(lemFx(h, 'lock').length, n, 'one lock mark per bullet');
-  assert.equal(h.dmg.filter((d) => d.src === u.id && d.tags.includes('bombard')).length, 0, 'nothing lands all at once at the end');
+  assert.ok(near(ammo[0].t - h.hooksOf('skillStart')[0].t, h.TICK), 'first lock on the first skill tick');
+  for (let i = 1; i < n; i++) assert.ok(near(ammo[i].t - ammo[i - 1].t, bb['attack@aim_interval']), 'one lock every 0.5 s');
+  assert.deepEqual(lemFx(h, 'lock').map((l) => l.i), [...Array(n).keys()], 'one lock mark per bullet');
+  assert.ok(hits().length < n, 'the last locks still have their own timers at skill end');
   const atk = u.s.atk;
-  h.run(SHELL_IV * (n + 1));
-  // one shell every 0.3 s in lock order, each on a random point within ±emit_offset of its (stationary) target
+  h.run(LOCK_TO_IMPACT + 1);
+  // One shell per lock, each on a random point within ±emit_offset of its stationary target.
   const shells = lemFx(h, 'bombardShell');
   assert.deepEqual(shells.map((s) => s.i), [...Array(n).keys()], 'shells fired one by one, in lock order');
   const spread = bb['attack@emit_offset'] + 0.01;
@@ -108,77 +113,93 @@ test('蕾缪安: S3 locks 5 (+1 talent) targets every 0.5 s, then the shells lan
     assert.ok(Math.abs(s.x - 5) <= spread && Math.abs(s.y - 10) <= spread, `aimed within ±${bb['attack@emit_offset']} of the lock (${s.x}, ${s.y})`);
     assert.equal(s.id, u.id);
     assert.equal(s.r, bb['attack@dist_2']);
-    assert.ok(s.t > 0 && s.t <= SHELL_IV + 1e-9, `flight ${s.t} s`);
+    assert.equal(s.t, SHELL_FLIGHT);
   }
   assert.ok(new Set(shells.map((s) => `${s.x},${s.y}`)).size > 1, 'the aim points are spread (seeded rng)');
-  const bombs = h.dmg.filter((d) => d.src === u.id && d.tags.includes('bombard'));
+  const bombs = hits();
   assert.equal(bombs.length, n, 'one hit per shell on the single enemy (limited_hit_time 1)');
-  bombs.forEach((b, i) => assert.ok(Math.abs(b.t - end - SHELL_IV * (i + 1)) <= 2 / 30 + 1e-9, `shell ${i} lands at +${(b.t - end).toFixed(3)} s`));
-  assert.equal(lemFx(h, 'bombard').length, n, 'an explosion fx per shell');
-  for (const b of bombs) assert.ok(near(b.amount, atk * bb['attack@proj_atk_scale_1'], 1e-3), 'centre damage 360 % (the ATK when the skill ended)');
+  bombs.forEach((b, i) => assert.ok(near(b.t - ammo[i].t, LOCK_TO_IMPACT), `shell ${i} locked at ${ammo[i].t}, hit at ${b.t}`));
+  assert.deepEqual(lemFx(h, 'bombard').map((b) => b.i), shells.map((s) => s.i), 'an explosion fx per shell');
+  for (const b of bombs) assert.ok(near(b.amount, atk * bb['attack@proj_atk_scale_1'], 1e-3), 'centre damage 360 %');
   assert.equal(h.dmg.filter((d) => d.src === u.id && d.attack && d.t > start && d.t < end - 0.1).length, 0, 'no normal attacks while locking');
   checkInvariants(h.b);
 });
 
-test('蕾缪安: S3 lock marks follow a walking target and stay where it died; the outer ring deals 240 %', () => {
+test('蕾缪安: S3 tracks a walking target even in flight, keeps its death spot and splashes for 240 %', () => {
   const h = battle({
     units: [{ chessId: 'chess_char_6_01_a', row: 10, col: 3, carryState: { sp: 99 } }],
-    enemies: [{ key: 'enemy_walker', route: { motion: 'WALK', start: [9, 6], end: [9, 2], checkpoints: [] } }, { key: 'enemy_dummy', pos: [10, 6] }],
+    enemies: [{ key: 'enemy_walker', route: { motion: 'WALK', start: [9, 6], end: [9, 2], checkpoints: [] } }, { key: 'enemy_dummy', pos: [10, 4.5] }],
   });
   const u = h.unit('chess_char_6_01_a');
   const bb = u.def.skill.bb;
   assert.ok(h.runUntil(() => u.skill.active, 10));
-  assert.ok(h.runUntil(() => !u.skill.active, 10));
   const walker = enemyAt(h, 'enemy_walker'), dummyE = enemyAt(h, 'enemy_dummy');
-  const locks = lemFx(h, 'lock');
-  assert.deepEqual(locks.slice(0, 2).map((l) => l.id).sort(), [walker.id, dummyE.id].sort(), 'unlocked targets first, then a new round');
-  // the walker's shells aim at where it is when each is fired (it keeps walking), not where it was locked
-  const firstLock = locks.find((l) => l.id === walker.id);
-  const at0 = { x: walker.x, y: walker.y };
-  assert.ok(Math.abs(at0.x - firstLock.x) > 0.6, `the walker moved on since its lock (${firstLock.x} → ${at0.x})`);
-  const order = locks.map((l) => l.id);
-  const spread = bb['attack@emit_offset'] + 0.01;
-  const shell0 = lemFx(h, 'bombardShell')[0];
-  if (order[0] === walker.id) assert.ok(Math.abs(shell0.x - at0.x) <= spread && Math.abs(shell0.y - at0.y) <= spread, 'first shell on the walker\'s current spot');
-  // it dies before its later shells are fired: they fall where it died
-  h.b.kill(walker);
+  assert.ok(h.runUntil(() => lemFx(h, 'lock').length === 2, 1));
+  const firstPair = lemFx(h, 'lock');
+  assert.deepEqual(firstPair.map((l) => l.id).sort(), [walker.id, dummyE.id].sort(), 'unlocked targets first, then a new round');
+  const first = firstPair.find((l) => l.id === walker.id);
+  assert.ok(h.runUntil(() => lemFx(h, 'bombardShell').length > first.i, 2));
+  const shell = lemFx(h, 'bombardShell')[first.i];
+  assert.equal(shell.targetId, walker.id);
+  assert.ok(Math.abs(shell.x - first.x) > 0.35, 'the walker moved since its lock');
+  assert.ok(Math.abs(shell.ox) <= bb['attack@emit_offset'] && Math.abs(shell.oy) <= bb['attack@emit_offset']);
+  h.run(SHELL_FLIGHT - h.TICK);
+  assert.equal(lemFx(h, 'bombard').length, first.i, 'the shell has not landed yet');
+  const xAtImpact = walker.x, yAtImpact = walker.y;
+  h.step(); // The scheduled impact precedes the movement phase of this tick.
+  const impact = lemFx(h, 'bombard')[first.i];
+  assert.ok(shell.x - impact.x > 0.1, 'aim follows the walker through the last 0.3 s of movement');
+  assert.ok(Math.abs(impact.x - (xAtImpact + shell.ox)) <= 0.01 && Math.abs(impact.y - (yAtImpact + shell.oy)) <= 0.01);
   const died = { x: walker.x, y: walker.y };
-  h.run(SHELL_IV * (order.length + 1));
-  const shells = lemFx(h, 'bombardShell');
-  assert.equal(shells.length, order.length);
-  shells.forEach((s, i) => {
-    if (order[i] !== walker.id || i === 0) return;
-    assert.ok(Math.abs(s.x - died.x) <= spread && Math.abs(s.y - died.y) <= spread, `shell ${i} on the spot the walker left (${s.x}, ${s.y})`);
-  });
-  // the dummy one row below the walker's line: centre (≤ dist_1) or outer ring (≤ dist_2) damage per shell
+  h.b.kill(walker);
+  h.run(3);
+  const later = lemFx(h, 'lock').filter((l) => l.id === walker.id && l.i !== first.i);
+  assert.ok(later.length, 'a later lock still waits for this target');
+  for (const { i } of later) {
+    const { ox, oy, targetId } = lemFx(h, 'bombardShell')[i];
+    assert.equal(targetId, null);
+    const { x, y } = lemFx(h, 'bombard')[i];
+    assert.ok(Math.abs(x - (died.x + ox)) <= 0.01 && Math.abs(y - (died.y + oy)) <= 0.01, `shell ${i} on the death spot`);
+  }
   const onDummy = h.dmg.filter((d) => d.src === u.id && d.tgt === dummyE.id && d.tags.includes('bombard'));
-  assert.ok(onDummy.every((d) => near(d.amount, u.s.atk * bb['attack@proj_atk_scale_1'], 1e-3) || near(d.amount, u.s.atk * bb['attack@proj_atk_scale_2'], 1e-3)));
-  assert.ok(onDummy.some((d) => near(d.amount, u.s.atk * bb['attack@proj_atk_scale_2'], 1e-3)), 'a shell on the walker line reaches it with the outer ring (240 %)');
+  for (const ring of [1, 2]) assert.ok(onDummy.some((d) => near(d.amount, u.s.atk * bb[`attack@proj_atk_scale_${ring}`], 1e-3)), `ring ${ring}`);
   checkInvariants(h.b);
 });
 
-test('蕾缪安: knocked out after S3 ended, the shell in the air still lands and the rest are dropped', () => {
+for (const exit of ['knockout', 'retreat', 'stop']) test(`蕾缪安: all committed S3 locks survive ${exit} with their own ATK and deadlines`, () => {
   const h = battle({
     units: [{ chessId: 'chess_char_6_01_a', row: 10, col: 3, carryState: { sp: 99 } }],
     enemies: [{ key: 'enemy_dummy', pos: [10, 5] }],
+    hooks: ['ammoUsed'],
   });
   const u = h.unit('chess_char_6_01_a');
-  assert.ok(h.runUntil(() => u.skill.active, 10));
-  assert.ok(h.runUntil(() => !u.skill.active, 10));
-  assert.equal(lemFx(h, 'bombardShell').length, 1, 'the first shell is fired as the skill ends');
-  h.b.dealDamage(null, u, { amount: 1e9, type: 'true' });
-  assert.equal(u.alive, false);
+  const base = u.s.atk;
+  assert.ok(h.runUntil(() => h.hooksOf('ammoUsed').length === 1, 2));
+  h.b.addBuff(u, { key: 'test:boost', mods: { atkPct: 1 } });
+  assert.ok(h.runUntil(() => h.hooksOf('ammoUsed').length === 2, 1));
+  const boosted = u.s.atk;
+  assert.ok(boosted > base);
+  h.b.removeBuff(u, 'test:boost');
+  // Stop before launch, or leave with one airborne and two more shells not yet fired.
+  if (exit === 'stop') u.skill.stop();
+  else {
+    assert.ok(h.runUntil(() => lemFx(h, 'bombardShell').length === 1, 1));
+    if (exit === 'knockout') h.b.dealDamage(null, u, { amount: 1e9, type: 'true' });
+    else h.b.retreat(u);
+    assert.equal(u.alive, false);
+  }
+  assert.equal(u.skill.active, false);
   h.run(3);
-  assert.equal(lemFx(h, 'bombardShell').length, 1, 'no shell after she left the field');
-  assert.equal(h.dmg.filter((d) => d.src === u.id && d.tags.includes('bombard')).length, 1, 'the fired shell landed');
-  // knocked out while locking: no bombardment at all
-  const h2 = battle({ units: [{ chessId: 'chess_char_6_01_a', row: 10, col: 3, carryState: { sp: 99 } }], enemies: [{ key: 'enemy_dummy', pos: [10, 5] }] });
-  const u2 = h2.unit('chess_char_6_01_a');
-  assert.ok(h2.runUntil(() => u2.skill.active && lemFx(h2, 'lock').length >= 2, 10));
-  h2.b.dealDamage(null, u2, { amount: 1e9, type: 'true' });
-  h2.run(3);
-  assert.equal(lemFx(h2, 'bombardShell').length, 0);
-  assert.equal(h2.dmg.filter((d) => d.src === u2.id && d.tags.includes('bombard')).length, 0);
+  const ammo = h.hooksOf('ammoUsed');
+  const atk = exit === 'stop' ? [base, boosted] : [base, boosted, base];
+  assert.equal(ammo.length, atk.length, 'no further locks');
+  assert.equal(lemFx(h, 'bombardShell').length, ammo.length);
+  const hits = h.dmg.filter((d) => d.src === u.id && d.tags.includes('bombard'));
+  assert.equal(hits.length, ammo.length, 'one hit per committed lock, no end-of-skill replay');
+  hits.forEach((d, i) => {
+    assert.ok(near(d.t - ammo[i].t, LOCK_TO_IMPACT));
+    assert.ok(near(d.amount, atk[i] * u.def.skill.bb['attack@proj_atk_scale_1']), `shell ${i} uses ATK at lock`);
+  });
   checkInvariants(h.b);
 });
 

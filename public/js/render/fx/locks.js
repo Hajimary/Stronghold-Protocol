@@ -9,7 +9,7 @@ import { UF } from '../../../../shared/constants.js';
 /**
  * Lock reticle: how long (game s) a lock outlives the last sign of its shooter's S3 going on — its latest lock, shell or
  * bombard (a lock whose shell / shot never comes) — its fade-out (real s), and the most reticles kept at once (a long
- * S3: ammo grants / reloads lock far more than the 5 base shots, ≤ 33 shells).
+ * S3: ammo grants / reloads can grant more than the 5 base shots).
  */
 const LOCK_T = 5, LOCK_FADE = 0.2, MAX_LOCKS = 48;
 
@@ -19,11 +19,10 @@ export class FxLocks {
   /**
    * fx 'lock': a reticle on the locked enemy (following its view; at the last spot once it is gone) until its shell
    * lands (mortar / _landed) or the aimed shot fires ('crit' from the same shooter); at most LOCK_T game seconds after
-   * the shooter's last lock / shell / bombard (_touchLocks). A held lock (`hold`: 蕾缪安 S3, whose skill waits with its
-   * bullets and locks while nothing is in range) waits as long as its shooter's skill runs (the view's UF.SKILL), its
-   * LOCK_T counted from the skill's end.
+   * the shooter's last lock / shell / bombard (_touchLocks). An indexed S3 lock commits a shell immediately,
+   * even if the shooter leaves. Only legacy unnumbered locks wait on the shooter's skill.
    */
-  _lock(view, src, x, y, z, hold = false) {
+  _lock(view, src, x, y, z, hold = false, index = null) {
     let L = this.lockFree.pop();
     if (!L) {
       const P = this.P;
@@ -37,6 +36,7 @@ export class FxLocks {
       L = { ring, core };
     }
     L.view = view; L.id = view ? view.id : null; L.src = src ?? null; L.x = x; L.y = y; L.z = z;
+    L.index = index;
     L.t = 0; L.idle = 0; L.max = LOCK_T / this._ts(); L.out = -1; L.shell = false; L.sx = x; L.sy = y; L.hold = !!hold;
     L.ring.tint = L.core.tint = FX_KINDS.lock.c;
     L.ring.alpha = L.core.alpha = 0;
@@ -49,14 +49,18 @@ export class FxLocks {
   /** Shooter `src` is still at it (a new lock, a shell, a bombard): its live locks restart their LOCK_T wait. */
   _touchLocks(src) {
     if (src == null) return;
-    for (const L of this.locks) if (L.src === src) L.idle = 0;
+    for (const L of this.locks) if (L.src === src && L.index == null) L.idle = 0;
   }
 
   /** The live lock of shooter `src` nearest to (x, y) within `within` tiles (`free`: only one no shell took yet). */
-  _nearestLock(src, x, y, within, free) {
+  _nearestLock(src, x, y, within, free, index = null) {
     let best = null, bd = Infinity;
     for (const L of this.locks) {
       if (L.out >= 0 || (free && L.shell) || (src != null && L.src != null && L.src !== src)) continue;
+      if (L.index != null || index != null) {
+        if (L.index === index) return L;
+        continue;
+      }
       const d = Math.hypot(L.x - x, L.y - y);
       if (d < bd - 1e-9) { bd = d; best = L; }
     }
@@ -80,9 +84,8 @@ export class FxLocks {
       L.t += dt;
       L.idle += dt;
       if (L.out < 0 && L.idle >= L.max) L.out = 0;
-      // the shooter knocked out / withdrawn: the sim fires no more shells — only a shell already in the air still lands;
-      // a held lock waits while its shooter's skill runs (蕾缪安 S3 with nothing in range: its bullets and locks wait)
-      if (L.out < 0 && !L.shell && L.src != null && this.ctx.view) {
+      // Older recordings cancelled unlaunched shells on the shooter's departure.
+      if (L.index == null && L.out < 0 && !L.shell && L.src != null && this.ctx.view) {
         const sv = this._viewOf(L.src);
         if (!sv || sv.alive === false) L.out = 0;
         else if (L.hold && (sv.flags & UF.SKILL)) L.idle = 0;
@@ -90,6 +93,7 @@ export class FxLocks {
       if (L.out >= 0) { L.out += dt; if (L.out >= LOCK_FADE) { this._freeLock(L); continue; } }
       const v = L.view;
       if (v && !v.destroyed && v.alive !== false) { L.x = v.x; L.y = v.y; L.z = bodyZ(cam, v, SHOT_HEIGHT.aim); }
+      else if (L.index != null) L.view = null; // a revive must not take its old mark away
       const p = cam.project(L.x, L.y, L.z, this._p);
       const s = p.s;
       const out = L.out >= 0 ? L.out / LOCK_FADE : 0;

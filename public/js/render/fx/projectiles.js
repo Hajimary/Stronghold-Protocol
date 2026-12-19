@@ -299,6 +299,15 @@ export class FxProjectiles {
     pr.t += dt;
     const k = pr.t / pr.dur;
     if (k >= 1) return false;
+    // One point for the descending shell and both warning rings. A dead target leaves it behind.
+    if (pr.tgt) {
+      if (pr.tgt.destroyed || pr.tgt.alive === false) pr.tgt = null;
+      else {
+        pr.spot.x = pr.tx = pr.tgt.x + pr.ox;
+        pr.spot.y = pr.ty = pr.tgt.y + pr.oy;
+        pr.spot.z = pr.tz = this._groundZ(pr.tx, pr.ty);
+      }
+    }
     let x, y, z, zq;
     if (k < pr.rise) {
       const u = k / pr.rise, ub = Math.max(0, u - 0.25);
@@ -415,24 +424,29 @@ export class FxProjectiles {
    * brightening plus the blast radius throbbing until the impact. The shell takes the shooter's lock on that spot: the
    * lock ends with this shell's 'bombard' (_landed).
    */
-  mortar(src, x, y, r, flight) {
+  mortar(src, x, y, r, flight, ex = {}) {
     const pr = this._takeProj();
     const gz = this._groundZ(x, y);
-    pr.kind = 'bombardShell'; pr.spec = BOMBARD_SHELL; pr.src = src; pr.tgt = null;
+    pr.kind = 'bombardShell'; pr.spec = BOMBARD_SHELL; pr.src = src; pr.tgt = this._viewOf(ex.targetId);
+    pr.shooter = ex.id ?? ex.src ?? src?.id;
+    // Older recordings have an ordinal on the launch alone, with no targetId.
+    pr.index = ex.targetId !== undefined ? ex.i : null;
+    pr.ox = ex.ox ?? 0; pr.oy = ex.oy ?? 0;
+    pr.spot = pr.tgt || pr.index != null ? { x, y, z: gz } : null;
     pr.x0 = src ? src.x : x; pr.y0 = src ? src.y : y; pr.z0 = src ? bodyZ(this.ctx.cam(), src, SHOT_HEIGHT.launch) : gz + 0.5;
     pr.tx = x; pr.ty = y; pr.tz = gz;
     pr.t = 0; pr.dur = clamp(flight, 0.1, 4); pr.fade = 0; pr.hit = false; pr.emit = 0; pr.arc = 0; pr.ang = Math.PI / 2;
     pr.rise = pr.dur >= 0.45 ? SHELL_RISE : 0;
     pr.glow = BOMBARD_SHELL.glow; pr.trailTint = BOMBARD_SHELL.trail;
-    const L = this._nearestLock(src ? src.id : null, x, y, 3, true);
+    const L = this._nearestLock(pr.shooter, x, y, 3, true, pr.index);
     if (L) { L.shell = true; L.sx = x; L.sy = y; }
     this._dressProj(pr);
     pr.shadow.visible = false;
     this.projs.push(pr);
     const rr = Math.max(0.5, r);
-    this.ring(x, y, gz, rr, rr * 0.22, 0xff5a3a, pr.dur, 'shock', 'in');
-    this.ring(x, y, gz, rr * 0.96, rr, 0xff7a4a, pr.dur, 'ring', 'pulse');
-    if (src && this.rich) {
+    this.ring(x, y, gz, rr, rr * 0.22, 0xff5a3a, pr.dur, 'shock', 'in', 1, pr.spot);
+    this.ring(x, y, gz, rr * 0.96, rr, 0xff7a4a, pr.dur, 'ring', 'pulse', 1, pr.spot);
+    if (src && src.alive !== false && this.rich) {
       // the shot leaves her upwards: a muzzle flash and a streak climbing out of sight
       const p = this._bodyPt(src, SHOT_HEIGHT.launch, this._g);
       const s = p.s;
@@ -445,17 +459,24 @@ export class FxProjectiles {
 
   /**
    * fx 'bombard' (the impact) at (x, y) by shooter `src`: the shell falling there has landed (ended now if still in
-   * the air) and its lock goes — the lock that shell took, found by the landing point (the sim uses the same spot for
-   * both events); a sim without 'bombardShell' releases the shooter's lock nearest to the spot.
+   * the air) and its lock goes. Tracked shots use shooter + index because the impact can be far from the launch
+   * point. Older fixed shots still use the nearest spot.
    */
-  _landed(src, x, y, r) {
+  _landed(src, x, y, r, index = null) {
     for (const pr of this.projs) {
-      if (pr.spec !== BOMBARD_SHELL || (src != null && pr.src && pr.src.id !== src)) continue;
-      if (Math.hypot(pr.tx - x, pr.ty - y) < 0.05) pr.t = Math.max(pr.t, pr.dur);
+      if (pr.spec !== BOMBARD_SHELL || (src != null && pr.shooter !== src)) continue;
+      if (pr.index !== index) continue;
+      if (index == null && Math.hypot(pr.tx - x, pr.ty - y) >= 0.05) continue;
+      pr.t = Math.max(pr.t, pr.dur);
+      if (pr.spot) pr.spot.landed = true;
     }
     let best = null, bd = Infinity;
     for (const L of this.locks) {
       if (L.out >= 0 || (src != null && L.src != null && L.src !== src)) continue;
+      if (L.index != null || index != null) {
+        if (L.index === index) return this._releaseLock(L);
+        continue;
+      }
       const d = L.shell ? Math.hypot(L.sx - x, L.sy - y) : Math.hypot(L.x - x, L.y - y) + 0.5;
       if (d < bd) { bd = d; best = L; }
     }

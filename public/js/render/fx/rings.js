@@ -9,9 +9,9 @@ export class FxRings {
   /**
    * Ground ring going from r0 to r1 tiles over `dur` real seconds (easing out, fading). `mode` 'in': a warning closing
    * in — linear, brightening towards its end; 'pulse': throbbing at full size until its end. `a0`: the alpha it starts
-   * at (scales the whole fade).
+   * at (scales the whole fade). A moving shell shares its ground point (`spot`) with its warning rings.
    */
-  ring(x, y, z, r0, r1, tint, dur = 0.4, tex = 'ring', mode = null, a0 = 1) {
+  ring(x, y, z, r0, r1, tint, dur = 0.4, tex = 'ring', mode = null, a0 = 1, spot = null) {
     const P = this.P;
     let r = this.ringFree.pop();
     if (!r) {
@@ -28,6 +28,7 @@ export class FxRings {
     this._onGround(r.sp, y, z);
     r.x = x; r.y = y; r.z = z; r.r0 = r0; r.r1 = r1; r.t = 0; r.dur = Math.max(0.01, dur); r.mode = mode;
     r.a0 = Number.isFinite(a0) ? Math.max(0, Math.min(1, a0)) : 1;
+    r.spot = spot;
     this.rings.push(r);
     if (this.rings.length > 80) { const o = this.rings.shift(); o.sp.visible = false; this.ringFree.push(o); }
   }
@@ -38,7 +39,11 @@ export class FxRings {
     let w = 0;
     for (const r of this.rings) {
       r.t += dt;
-      if (r.t >= r.dur) { r.sp.visible = false; this.ringFree.push(r); continue; }
+      if (r.t >= r.dur || r.spot?.landed) { r.sp.visible = false; this.ringFree.push(r); continue; }
+      if (r.spot) {
+        r.x = r.spot.x; r.y = r.spot.y; r.z = r.spot.z;
+        this._onGround(r.sp, r.y, r.z);
+      }
       const u = r.t / r.dur;
       const k = r.mode === 'in' ? u : easeOut(u);
       const rad = r.r0 + (r.r1 - r.r0) * k;

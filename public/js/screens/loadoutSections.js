@@ -18,7 +18,7 @@ import { OperatorVoice } from '../ui/operatorVoice.js';
 import { SkinSection } from '../ui/skinPicker.js';
 import { data, localAsset } from '../data.js';
 import { t } from '../../../shared/i18n.js';
-import { MODULE_NONE, PROF_ORDER, PROF_NAME, skillLabel, moduleBadge, attrRows, skillTags, traitLines, moduleRecord } from '../ui/loadoutModel.js';
+import { MODULE_NONE, PROF_ORDER, PROF_NAME, skillLabel, moduleBadge, attrRows, skillTags, skillDescription, traitLines, moduleRecord } from '../ui/loadoutModel.js';
 import { atPotential } from '../../../shared/potential.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
@@ -133,7 +133,7 @@ export function SkillOption({ m, opt, on, level, onPick, locked = false }) {
         ${tags.duration ? html`<span class="lo-tag">${t('持续')} <b class="num">${tags.duration}</b></span>` : null}
         ${tags.charges ? html`<span class="lo-tag">${t('充能')} <b class="num">${tags.charges}</b></span>` : null}
       </span>
-      <${RichText} as="span" class="lo-skill__desc" text=${rec?.descRaw || rec?.desc || ''} />
+      <${RichText} as="span" class="lo-skill__desc" text=${skillDescription(rec)} />
     </span>
   </button>`;
 }

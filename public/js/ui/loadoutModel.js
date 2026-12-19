@@ -581,6 +581,22 @@ export function attrRows(attr) {
   return out;
 }
 
+/** The local S3 timing differs from the generated description. Use the selected form's damage and ammo. */
+export function skillDescription(rec) {
+  const bb = rec?.bb;
+  if (rec?.skillId !== 'skchr_lemuen_3' || !bb
+    || !['attack@aim_interval', 'attack@trigger_time', 'attack@proj_atk_scale_1', 'attack@proj_atk_scale_2']
+      .every((key) => Number.isFinite(bb[key]))) return rec?.descRaw || rec?.desc || '';
+  const highlight = (value) => `<@ba.vup>${value}</>`;
+  const percent = (scale) => highlight(`${Math.round(scale * 100)}%`);
+  const text = t('停止攻击，每{interval}秒消耗1发弹药锁定敌人。每发追踪目标，在锁定{delay}秒后轰击，造成攻击力{outer}的范围物理伤害，中心伤害提升至{inner}。目标死亡时轰击其最后位置。', {
+    interval: highlight(bb['attack@aim_interval']), delay: highlight(1.5),
+    outer: percent(bb['attack@proj_atk_scale_2']), inner: percent(bb['attack@proj_atk_scale_1']),
+  });
+  const ammo = t('装有{ammo}发弹药，打完后结束。技能结束或蕾缪安离场不影响已锁定的轰击。', { ammo: bb['attack@trigger_time'] });
+  return `${text}\n<@ba.rem>${ammo}</>`;
+}
+
 /**
  * Tags of a SkillRecord: SP recovery, SP numbers, duration / ammo, charges.
  * @returns {{ sp: string, spKind: 'time'|'atk'|'def'|'passive', init: number|null, cost: number|null, duration: string|null, charges: number|null, passive: boolean }}

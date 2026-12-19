@@ -1955,6 +1955,8 @@ export async function createFieldView(host, options = {}) {
         const custom = !(late > 0) && pluginFx.simFx(e[1], Number(e[2]), Number(e[3]), e[4]);
         const official = !(late > 0) && wiring.simFx(e[1], Number(e[2]), Number(e[3]), e[4]);
         if (!(late > 0) && !official && !officialForm && !custom) fx.simFx(e[1], Number(e[2]), Number(e[3]), e[4]);
+        // A drawn S3 explosion still ends the procedural falling shell and any fallback reticle.
+        else if ((official || custom) && e[1] === 'bombard' && e[4]?.i != null) fx._landed(e[4].id, e[2], e[3], e[4].r, e[4].i);
         break;
       }
       case 'layer': {

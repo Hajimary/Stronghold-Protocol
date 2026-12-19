@@ -266,12 +266,13 @@ test('回环射手 boomerang and 蕾缪安 S3 shells (user playtest #3 items 4�
   assert.ok(!/next attack waits for the boomerang \(2 × distance \/ 10 s\)/.test(SIM), 'SIM §8: the old lob rule is gone');
   assert.match(SIM, /`none\|arrow\|bolt\|bomb\|lob\|orb\|drone\|enemy\|boomerang\|droneBomb\|chain\|chainHeal`/);
   assert.match(DESIGN, /BOOMERANG_RETURN_SPEED/);
-  // 蕾缪安: one shell every 0.3 s after the skill (PRTS), fx 'bombardShell' then 'bombard' — the kit's constants
+  // 蕾缪安: the final 0.3 s of each lock's delay is the visible flight, not extra time.
   const kit = readFileSync(join(ROOT, 'server/sim/content/kits/ops/chess_char_6_01-lemuen.js'), 'utf8');
-  assert.match(kit, /const LEMUEN_SHELL_INTERVAL = 0\.3;/);
+  assert.match(kit, /const LEMUEN_LOCK_TO_IMPACT = 1\.5;/);
+  assert.match(kit, /const LEMUEN_SHELL_FLIGHT = 0\.3;/);
   assert.match(kit, /battle\.fx\('bombardShell'/);
   assert.match(DESIGN, /'bombardShell' \{x, y, id: shooter, r, t: flight game s, i\}/);
-  assert.match(DESIGN, /ONE shell every 0\.3 s in lock order/);
+  for (const doc of [DESIGN, SIM]) assert.match(doc, /each shell lands 1\.5 battle seconds after its own lock/i);
   assert.match(SIM, /S3 礼炮·强制追思/);
 });
 

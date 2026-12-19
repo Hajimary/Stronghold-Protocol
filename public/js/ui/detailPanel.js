@@ -48,7 +48,7 @@ import { data } from '../data.js';
 import { equipmentCapacity } from '../../../shared/itemRules.js';
 import { attackRangeGrid } from '../../../shared/loadoutRecord.js';
 import { SKILL_SUMMON_START_DEPLOY } from '../../../shared/constants.js';
-import { moduleBadge, fullTraitText } from './loadoutModel.js';
+import { moduleBadge, fullTraitText, skillDescription } from './loadoutModel.js';
 import { t, tc, N_ } from '../../../shared/i18n.js';
 import { morphSlotPolicy } from '../../../shared/plugins/rules.js';
 import { audio } from '../audio.js';
@@ -509,7 +509,7 @@ export function ChessDetail({ chess, piece, unit, snapHp, editable, onSell, bond
           <div class="dskill__tags">${skillTags(sk)}</div>
         </div>
       </div>
-      <${RichText} as="p" text=${sk.descRaw || sk.desc} class="dtext" />
+      <${RichText} as="p" text=${skillDescription(sk)} class="dtext" />
       ${skillTextNote(sk)}
     <//>` : null;
   blocks.module = golden && lo?.module ? html`<${Section} key="module" title=${t('模组')} micro="MODULE" class="dsec--module">

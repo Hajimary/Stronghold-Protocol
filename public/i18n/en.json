@@ -1,4 +1,6 @@
 {
+  "停止攻击，每{interval}秒消耗1发弹药锁定敌人。每发追踪目标，在锁定{delay}秒后轰击，造成攻击力{outer}的范围物理伤害，中心伤害提升至{inner}。目标死亡时轰击其最后位置。": "Stops attacking and spends 1 round every {interval}s to lock on to an enemy. Each round tracks its target and strikes {delay}s after lock-on, dealing {outer} of ATK as Physical damage in an area, increased to {inner} at the center. If the target dies, the strike hits its last position.",
+  "装有{ammo}发弹药，打完后结束。技能结束或蕾缪安离场不影响已锁定的轰击。": "Holds {ammo} rounds. The skill ends when all rounds are spent. Locked shots still land if the skill ends or Lemuen leaves the field.",
   "匹配队友": "Matchmake",
   "取消匹配": "Cancel",
   "匹配中": "Matching",

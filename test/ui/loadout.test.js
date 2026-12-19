@@ -12,7 +12,7 @@ import { checkLoadout, MODULE_NONE } from '../../shared/protocol.js';
 import { PHASE } from '../../shared/constants.js';
 import {
   parseStored, parseStoredByChar, toStored, toStoredV1, chessOptions, effectiveChoice, setChoice, resetChoice, sanitizeEntries, rosterOf, filterRoster,
-  changedCount, moduleBadge, attrRows, skillTags, skillLabel, selectedSkill, selectedModule, recordsOf,
+  changedCount, moduleBadge, attrRows, skillTags, skillDescription, skillLabel, selectedSkill, selectedModule, recordsOf,
   exportPayload, serializeExport, parseImport, LOADOUT_EXPORT_KIND, LOADOUT_VERSION, LOADOUT_IMPORT_MAX_BYTES,
 } from '../../public/js/ui/loadoutModel.js';
 import { installLoadoutSync, SYNC_DEBOUNCE_MS, RETRY_MS, applyLoadoutEntries, setEntries, loadoutStore } from '../../public/js/ui/loadoutSync.js';
@@ -29,6 +29,18 @@ const SWIRE = 'chess_char_3_04_a';
 const { base: IB, golden: IG } = recordsOf(INSIDE, get);
 const { base: SB, golden: SG } = recordsOf(SWIRE, get);
 const SWIRE_ALT = SG.modules.find((m) => !m.isDefault).uniEquipId;
+
+test('Lemuen S3 describes the individual follow-up on both cards, with the form’s own damage', () => {
+  for (const [id, outer, inner] of [['chess_char_6_01_a', '240%', '360%'], ['chess_char_6_01_b', '270%', '390%']]) {
+    const rec = get(id);
+    const text = skillDescription(rec.skill);
+    assert.equal(text, skillDescription(rec.skills[2]));
+    for (const part of ['0.5', '1.5', '追踪', '最后位置', outer, inner, '5发弹药', '离场']) assert.ok(text.includes(part), part);
+    assert.doesNotMatch(text, /技能结束时对|undefined|NaN/);
+    for (const sk of rec.skills.slice(0, 2)) assert.equal(skillDescription(sk), sk.descRaw);
+  }
+  assert.equal(skillDescription(null), '');
+});
 
 test('parseStored: tolerant of junk, keeps structurally valid entries; toStored round trip', () => {
   assert.deepEqual(parseStored(null), {});

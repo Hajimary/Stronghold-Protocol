@@ -13,7 +13,7 @@ import { FX_BINDINGS, FX_COVER, BOUND_BY_SKILL, coverOf, bindingEffects, binding
 const CROSSHAIR = ['lemuen_skill_03_crosshair_range', 'lemuen_skill_03_crosshair_02'];
 const LOOPING = new Set(['tinman_skill_01_range_01', 'tinman_skill_01_token_01', 'mostma_skill_02_buff', ...CROSSHAIR]);
 const KEYS = ['quiet_hit', 'silent_attack_01_trail', 'tinman_attack_hit_01', 'tinman_skill_01_start_03', 'tinman_skill_01_range_01', 'tinman_skill_01_token_01',
-  'tinman_skill_01_start_01', 'mostma_skill_02_buff', 'reed2_attack_hit', 'reed2_skill_02_hit', 'g_birth', 'tok_birth', 'g_hit', ...CROSSHAIR];
+  'tinman_skill_01_start_01', 'mostma_skill_02_buff', 'reed2_attack_hit', 'reed2_skill_02_hit', 'g_birth', 'tok_birth', 'g_hit', 'lemuen_skill_03_hit_01', ...CROSSHAIR];
 
 function makeIndex({ installed = KEYS } = {}) {
   const prefabs = Object.fromEntries(installed.map((k) => [k, { file: `prefabs/${k}.json`, looping: LOOPING.has(k) }]));
@@ -44,6 +44,7 @@ function makeIndex({ installed = KEYS } = {}) {
     projectiles: {
       projectile_chr_tinman_s1: { main: 'tinman_skill_01_trail_01', onReached: ['tinman_skill_01_range_01', 'tinman_skill_01_start_01', 'tinman_skill_01_token_01'], effects: [] },
       projectile_chr_reed2_fire: { main: null, onHit: ['reed2_skill_02_hit'], effects: [] },
+      projectile_chr_lemuen_s3_attack: { main: null, onReached: ['lemuen_skill_03_hit_01'], effects: [] },
     },
     skins: {},
     generic: { hit: { phys: 'g_hit', arts: 'g_hit', enemy: 'g_hit', heal: 'g_hit' }, die: {}, birth: { char: 'g_birth' }, status: {} },
@@ -264,7 +265,44 @@ describe('R11: FX_BINDINGS — the official prefab the client plays at the kit f
     assert.equal(on(b).length, 0, 'a shell that never comes: gone 5 s after the last sign of her S3');
   });
 
-  test('蕾缪安 S3: her knock-out drops the locks no shell took; a shell in the air keeps its lock', async () => {
+  test('蕾缪安 S3: a last lock survives withdrawal and lands with its own official effect after 1.5 s', async () => {
+    const { w, view, frame, handles } = await setup();
+    const lem = view(1, 'char_4193_lemuen', 3);
+    const a = view(2, 'enemy_1', 5);
+    const b = view(3, 'enemy_1', 5);
+    const on = (v) => handles.filter((h) => CROSSHAIR.includes(h.key) && h.alive && h.opts.owner === v).length;
+    frame();
+    w.skill(lem, true);
+    w.simFx('lock', 5, 10, { id: 2, src: 1, hold: 1, i: 0 });
+    w.skill(lem, false);
+    lem.alive = false;
+    for (let i = 0; i < 36; i++) frame();
+    assert.equal(on(a), 2, 'the pending strike remains even before its shell is drawn');
+    w.simFx('bombardShell', 5, 10, { id: 1, targetId: 2, i: 0, r: 1.5, t: 0.3 });
+    a.x = 12;
+    const cross = handles.find((h) => h.key === CROSSHAIR[0]);
+    const fx = { anchor: [0, 0, 0] };
+    cross.opts.track(fx);
+    const mark = [...fx.anchor];
+    a.alive = false;
+    cross.opts.track(fx);
+    a.alive = true; a.x = 17;
+    cross.opts.track(fx);
+    assert.deepEqual(fx.anchor, mark, 'a revived view cannot move the old crosshair');
+    for (let i = 0; i < 9; i++) frame();
+    assert.equal(w.simFx('bombard', 12, 10, { id: 1, r: 1.5, i: 0 }), true, 'past COVER_AFTER_S');
+    assert.equal(on(a), 0);
+    assert.equal(live(handles, 'lemuen_skill_03_hit_01').length, 1);
+    lem.alive = true;
+    w.skill(lem, true);
+    w.simFx('lock', 5, 10, { id: 3, src: 1, hold: 1, i: 1 });
+    w.simFx('bombard', 5, 10, { id: 1, r: 1.5, i: 0 });
+    assert.equal(on(b), 2, 'a stale impact cannot cancel the new cast');
+    w.simFx('bombard', 5, 10, { id: 1, r: 1.5, i: 1 });
+    assert.equal(on(b), 0);
+  });
+
+  test('蕾缪安 S3 legacy recording: her knock-out drops the locks no shell took; a shell in the air keeps its lock', async () => {
     const { w, view, frame, handles } = await setup();
     const lem = view(1, 'char_4193_lemuen', 3);
     const a = view(2, 'enemy_1', 5);

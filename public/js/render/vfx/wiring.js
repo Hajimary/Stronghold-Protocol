@@ -578,7 +578,8 @@ export class FxWiring {
    * Special points with the point's rotation; DESIGN §33.11). `follow`: a held effect (a status, an aura, a skill's or
    * a talent's loop) keeps to the unit — a FollowOwner / FollowTileHeight one to its feet, any other moves with it as
    * a `_holdByOwner` prefab does —; `stick`: the effect keeps to the view's spawn point while it lives (what a projectile
-   * places on its target); `strike`: the points as the attack clip poses them at its strike frame. A prefab not loaded
+   * places on its target); `freezeOnDeath`: leave its anchor behind even if that view revives. `strike`: the points
+   * as the attack clip poses them at its strike frame. A prefab not loaded
    * yet is placed by index.json's summary (`prefabs[key].spawn`, and `follow`: its FollowMountPoint's point, followed
    * from the first frame) and takes up its rotation, direction and pause behaviours once it has loaded (an idle loop
    * started in the battle's first frames used to sit at the HitPoint for good).
@@ -618,10 +619,11 @@ export class FxWiring {
     // one for them
     const stick = !!o.stick;
     if (!o.track && (P.follow || P.keep || stick || !def || def.direction || def.pause || def.onPlay?.length)) {
-      let d = def;
+      let d = def, frozen = false;
       const at0 = [pose.x, pose.y, pose.z], kept = new WeakMap(), chained = new Map();
       opts.track = (fx) => {
-        if (!v || v.destroyed) return;
+        if (!v || v.destroyed || frozen) return;
+        if (o.freezeOnDeath && v.alive === false) { frozen = true; return; }
         if (!d) {
           d = this.ofx.lib.def(k);
           if (d) {

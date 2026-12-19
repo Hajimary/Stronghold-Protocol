@@ -198,6 +198,12 @@ Auto-trigger rules (`skillTrigger.rule` in data — the official 技能策略, P
 塔露拉 S3 日冕重烈 (§37.461) casts at full SP (`SP_FULL`) even on an empty field. The operator kit overrides the
 自选 record's `DEFAULT` to match the 规程 slot. Her facing and the normal and overdrive lane widths still govern the volleys.
 
+蕾缪安 S3 礼炮·强制追思 (§37.466, server rule) spends one round per lock. With a target in range, she locks
+on the first active tick and then every 0.5 s. Each shell lands 1.5 battle seconds after its own lock, including
+the 0.3 s descent. It tracks the target until impact, or stays at the target's last position on removal, with the
+same random spread and inner/outer damage rings. A gap in targets pauses new locks without consuming ammunition.
+Skill end, knockout and retreat leave committed shells intact. [ASSUMED] Cache ATK per lock.
+
 琳琅诗怀雅 S3 千金一掷 (§34.32) is a permanent toggle with double attacks and coin gains from kills / 大买家
 payments up to blackboard `sp` (10). It never automatically closes, spends coins, bursts or pushes, even at the cap
 with an enemy in range. Sources: `skill_table skchr_swire2_3` (infinite duration, spending only on 主动关闭),

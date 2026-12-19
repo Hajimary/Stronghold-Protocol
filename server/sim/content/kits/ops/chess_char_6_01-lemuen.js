@@ -10,13 +10,8 @@ import { num, tbb, live, isElite, hasBond, ANY, bstate } from '../shared/tier6.j
 // ------------------------------------------------------------------------------------------------------------------
 // 蕾缪安 chess_char_6_01 (神射手) — S3 礼炮·强制追思; 跨境追缉许可; 逃犯引渡手续
 
-/** S3 bombardment: one shell every 0.3 s after the skill ends, for at most 10 s (PRTS S3 note, not in the data). */
-const LEMUEN_SHELL_INTERVAL = 0.3;
-const LEMUEN_SHELL_WINDOW = 10;
-/**
- * Shell flight time [ASSUMED]: the first bombardment lands one interval after the skill ends, so every shell of the
- * PRTS count (≤ 33 in the 10 s window) lands inside it; the renderer draws the shell over this time (fx bombardShell).
- */
+// Server rule (§37.466): each S3 lock includes the shell's final descent in its own battle-time delay.
+const LEMUEN_LOCK_TO_IMPACT = 1.5;
 const LEMUEN_SHELL_FLIGHT = 0.3;
 
 // The DEA-X talent detects the Laterano faction (PRTS 跨境追缉许可); regulation has no Laterano bond.
@@ -94,25 +89,15 @@ function lemuen(bb, chess, def) {
     if (!cands.length) cands = battle.allyTargetsInKeys(unit.rangeKeys, unit);
     if (!cands.length) return null;
     sortEnemyTargets(battle, unit, cands, 'lowDef');
-    const cnt = (e) => locks.reduce((n, L) => n + (L.e === e ? 1 : 0), 0);
+    const cnt = (e) => locks.reduce((n, L) => n + (L === e ? 1 : 0), 0);
     let best = null;
     for (const e of cands) if (!best || cnt(e) < cnt(best)) best = e;
     return best;
   };
-  // S3 bombardment (PRTS 蕾缪安 S3 note — the timing is not in the blackboard): after the skill ends ONE shell every
-  // LEMUEN_SHELL_INTERVAL s, in lock order, on a random point of the square of side 2 × emit_offset (PRTS "边长0.4",
-  // emit_offset 0.2) around its lock mark — the locked enemy while it is on the field ("持续追踪锁定目标"), else the spot
-  // it left ("锁定标记会留在原地") — landing LEMUEN_SHELL_FLIGHT s later; each shell hits every enemy within dist_2 once
-  // (limited_hit_time 1): proj_atk_scale_1 × ATK within dist_1 of its point, proj_atk_scale_2 × ATK beyond, all with the
-  // ATK cached when the skill ended ("缓存攻击力"); at most LEMUEN_SHELL_WINDOW s of shells ("最多产生33次轰炸").
+  // Keep the original spread and centre/outer damage rings. Each shell draws its offset once.
   const spread = Math.max(0, num(bb['attack@emit_offset'], 0.2));
-  const markOf = (L) => {
-    const e = L.e;
-    if (!L.gone && (!e.alive || !e.hidden)) { L.x = e.x; L.y = e.y; if (!e.alive) L.gone = true; }
-    return L;
-  };
-  const blast = (battle, unit, atk, x, y) => {
-    battle.fx('bombard', { x, y, id: unit.id, r: d2 });
+  const blast = (battle, unit, atk, x, y, i) => {
+    battle.fx('bombard', { x, y, id: unit.id, r: d2, i });
     for (const e of battle.foesInColliderRadius(x, y, d2)) {
       if (e.s.flags.untargetable) continue;
       const d = bodyDist(e, x, y);
@@ -123,22 +108,28 @@ function lemuen(bb, chess, def) {
       battle.dealDamage(unit, a, { amount: atk * s2, type: 'phys', isSkill: true, isSplash: true, tags: ['skill', 'bombard'] });
     }
   };
-  const bombard = (battle, unit, locks) => {
-    const atk = unit.s.atk;
-    const seq = unit.deploySeq;
-    const n = Math.min(locks.length, Math.floor(LEMUEN_SHELL_WINDOW / LEMUEN_SHELL_INTERVAL + 1e-9));
-    const fire = (i) => {
-      // knocked out / withdrawn after the skill ended: the shells not fired yet are dropped (those in the air land)
-      if (!(unit.alive && unit.deployed && unit.deploySeq === seq)) return;
-      const L = markOf(locks[i]);
-      // the random offset is drawn in her facing frame (the square turns onto itself): a turned board plays alike
-      const [oy, ox] = rotateOffset(battle.rng.range(-spread, spread), battle.rng.range(-spread, spread), unit.dir);
-      const x = L.x + ox, y = L.y + oy;
-      battle.fx('bombardShell', { x, y, id: unit.id, r: d2, t: LEMUEN_SHELL_FLIGHT, i });
-      battle.after(LEMUEN_SHELL_FLIGHT, () => blast(battle, unit, atk, x, y), { owner: unit });
-      if (i + 1 < n) battle.after(LEMUEN_SHELL_INTERVAL, () => fire(i + 1), { owner: unit });
-    };
-    if (n > 0) fire(0);
+  const lockShell = (battle, unit, enemy) => {
+    // [ASSUMED] Snapshot each shot at lock, since there is no longer a shared end-of-skill salvo.
+    const atk = unit.s.atk, dir = unit.dir;
+    const i = unit.mem.lemNextShell ?? 0;
+    unit.mem.lemNextShell = i + 1;
+    battle.fx('lock', { x: enemy.x, y: enemy.y, id: enemy.id, src: unit.id, hold: 1, i });
+
+    // A spent round survives the caster leaving. Follow the target even throughout the descent,
+    // freezing the coordinates on removal so a redeploy cannot drag an earlier mark elsewhere.
+    let point = enemy;
+    const removed = battle.on('death', ({ unit: dead }) => {
+      if (dead === point) point = { x: dead.x, y: dead.y };
+    }, { owner: enemy });
+    battle.after(LEMUEN_LOCK_TO_IMPACT - LEMUEN_SHELL_FLIGHT, () => {
+      const [oy, ox] = rotateOffset(battle.rng.range(-spread, spread), battle.rng.range(-spread, spread), dir);
+      battle.fx('bombardShell', { x: point.x + ox, y: point.y + oy, id: unit.id, r: d2, t: LEMUEN_SHELL_FLIGHT,
+        i, targetId: point === enemy ? enemy.id : null, ox, oy });
+      battle.after(LEMUEN_SHELL_FLIGHT, () => {
+        battle.off(removed);
+        blast(battle, unit, atk, point.x + ox, point.y + oy, i);
+      }, { owner: unit });
+    }, { owner: unit });
   };
   // S2 归乡邀约: aimed snipe at a wanted enemy — ATK scale ramps main → fin by ex every interval (at most trig_cnt
   // steps, aim_duration s), fired early once ATK × scale > the target's HP + DEF; ignores dodge; one bullet per aim
@@ -189,14 +180,8 @@ function lemuen(bb, chess, def) {
   };
   return {
     skills,
-    // S3 礼炮·强制追思, the lock phase: one lock every aim_interval s on an enemy in her range (the least locked first,
-    // then the lowest DEF), one bullet each; the skill ends when the bullets are spent, then bombard. With nothing in
-    // range it waits — bullets and locks kept (the marks follow their enemies / stay where they left) — and locks the
-    // next enemy that comes at once: an ammo skill has no time limit ("攻击装有5发弹药，打完后结束（可随时停止技能）"; in
-    // the client data her S3 lock needs a target and only the spent bullets end the skill buff lemuen_s_3) and the 卫戍协议
-    // automation never stops a skill (PRTS 卫戍协议/帮助 技能操作: "通常不会自动关闭技能"). Until 0.2.0 the skill ended at
-    // the first lock tick with nothing in range (community report: 「蕾缪安3技能范围里没人好像会自动结束」). Its fx 'lock'
-    // carries `hold`: the renderer keeps those reticles up while her skill runs (render/fx/locks.js).
+    // S3 spends a bullet per lock. Per-cast target history only balances successive locks
+    // (fewest first, then lowest DEF). An empty range pauses new locks, never earlier shots.
     skill: {
       kind: 'ammo',
       ammo: Math.max(1, Math.floor(num(bb['attack@trigger_time'], 5))),
@@ -206,25 +191,19 @@ function lemuen(bb, chess, def) {
       onTick({ battle, unit, skill, dt }) {
         const m = unit.mem;
         if (!m.lemLocks) return;
-        for (const L of m.lemLocks) markOf(L);
         if (!unit.canAct) return;
-        m.lemAcc += dt;
+        if (m.lemAcc < aim) m.lemAcc += dt;
         if (m.lemAcc + 1e-9 < aim) return;
         const e = pickLock(battle, unit, m.lemLocks);
         if (!e) { m.lemAcc = aim; return; }   // nothing to lock: wait, the next lock ready the moment an enemy comes
         m.lemAcc -= aim;
-        m.lemLocks.push({ e, x: e.x, y: e.y });
-        battle.fx('lock', { x: e.x, y: e.y, id: e.id, src: unit.id, hold: 1 });
+        m.lemLocks.push(e);
+        lockShell(battle, unit, e);
         skill.ammoLeft--;
         battle.emit('ammoUsed', { unit, left: skill.ammoLeft, skill });
         if (skill.active && skill.ammoLeft <= 0) skill.end('ammo');
       },
-      onEnd({ battle, unit, reason }) {
-        // the shells follow one by one after the end (bombard); knocked out / withdrawn mid-lock ('death'): none
-        const locks = unit.mem.lemLocks || [];
-        unit.mem.lemLocks = null;
-        if (reason !== 'death' && unit.alive) bombard(battle, unit, locks);
-      },
+      onEnd({ unit }) { unit.mem.lemLocks = null; },
     },
     // DEA-Y: "攻击的敌人未被击倒时自身额外获得1点技力"
     trait: num(tb.sp) > 0 ? {

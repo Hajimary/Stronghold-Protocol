@@ -314,7 +314,41 @@ describe('蕾缪安 S3: lock, bombardShell, bombard', () => {
     assert.ok(fx.locks[0].out >= 0, 'the snipe on the locked enemy ends the lock');
   });
 
-  test('the shooter knocked out: locks still waiting for a shell go, the one whose shell is in the air stays', () => {
+  test('tracked shots survive removal, follow through descent and release only their own reticle', () => {
+    const { fx, map, lem, e1, e2 } = setup();
+    fx.simFx('lock', e1.x, e1.y, { src: 1, id: e1.id, hold: 1, i: 0 });
+    fx.simFx('lock', e2.x, e2.y, { src: 1, id: e2.id, hold: 1, i: 1 });
+    const [first, second] = fx.locks;
+    lem.alive = false;
+    map.delete(lem.id);
+    run(fx, 1.2 / 2);
+    assert.deepEqual(fx.locks.map((l) => l.out), [-1, -1]);
+    fx.simFx('bombardShell', 8.1, 9.9, { id: 1, targetId: e1.id, ox: 0.1, oy: -0.1, r: 1.5, t: 0.3, i: 0 });
+    const shot = fx.projs[0];
+    assert.equal(shot.dur, 0.15, '2× flight');
+    e1.x = 13; e1.y = 12;
+    fx.update(DT);
+    assert.deepEqual([shot.tx, shot.ty], [13.1, 11.9]);
+    assert.deepEqual(fx.rings.map((r) => [r.x, r.y]), [[13.1, 11.9], [13.1, 11.9]]);
+    e1.alive = false;
+    fx.update(DT);
+    e1.alive = true; e1.x = 20;
+    fx.update(DT);
+    assert.equal(shot.tx, 13.1, 'a revived target leaves the old shell at its death point');
+    assert.equal(first.x, 13);
+    fx.simFx('bombard', 13.1, 11.9, { id: 1, i: 0, r: 1.5 });
+    assert.ok(first.out >= 0 && second.out < 0);
+    run(fx, 0.25);
+    assert.deepEqual(fx.locks, [second]);
+    e2.alive = false;
+    fx.simFx('bombardShell', 9.1, 11.6, { id: 1, targetId: null, ox: 0.1, oy: 0.1, r: 1.5, t: 0.3, i: 1 });
+    fx.update(DT);
+    assert.deepEqual([fx.projs[0].tx, fx.projs[0].ty], [9.1, 11.6]);
+    fx.simFx('bombard', 9.1, 11.6, { id: 1, i: 1, r: 1.5 });
+    assert.ok(second.out >= 0);
+  });
+
+  test('older recording: a departed shooter drops unlaunched locks', () => {
     const { fx, lem } = setup();
     fx.simFx('lock', 8, 10, { id: 21, src: 1 });
     fx.simFx('lock', 9, 11.5, { id: 23, src: 1 });
@@ -328,7 +362,7 @@ describe('蕾缪安 S3: lock, bombardShell, bombard', () => {
     assert.ok(L1.out >= 0);
   });
 
-  test('a long S3 (extra ammo, a stun mid-lock): every reticle stays until the bombard of its own shell', () => {
+  test('older recording with extra ammo: every reticle stays until the bombard of its own shell', () => {
     // 拉特兰 ammo grants / reloads give S3 more than its 5 shots: 20 locks 0.5 game s apart (a 3 game s stun in the
     // middle), then one shell every 0.3 game s landing 0.3 game s later — the first lock waits ≈ 16 game s for its shell
     const enemies = Array.from({ length: 4 }, (_, k) => unit(30 + k, 7 + k, 9 + (k % 2), { isEnemy: true }));
@@ -355,7 +389,7 @@ describe('蕾缪安 S3: lock, bombardShell, bombard', () => {
     assert.equal(fx.locks.length, 0);
   });
 
-  test('a held S3 lock (fx `hold`) waits as long as her skill runs with nothing in range, then LOCK_T after it ends; an unheld lock still times out', () => {
+  test('legacy held S3 locks wait for the skill to end before timing out', () => {
     // 0.2.0 community report: S3 no longer ends by itself with nothing in her range — it waits with its bullets and locks
     const { fx, lem } = setup();
     lem.flags = UF.SKILL;                               // her S3 runs (the snapshot's skill bit)

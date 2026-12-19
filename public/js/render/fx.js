@@ -17,12 +17,9 @@
 //                rising motes; while active a slowly turning hex with a soft glow under the unit (+ a few motes)
 //   blasts       explosions (fireball, flash, shockwave + coloured ground ring, sparks, smoke; heavy ones add debris
 //                and a scorch mark) for blast fx kinds and shell impacts
-//   bombard      蕾缪安 S3: fx 'lock' keeps a reticle on the locked enemy until the 'bombard' of the shell fired at it
-//                (or LOCK_T game s after the shooter's last lock / shell — a held S3 lock, `hold`, LOCK_T after her skill
-//                ends: it waits with its bullets while nothing is in range; the S2 aim lock until the snipe's 'crit'); 'bombardShell' = a shell fired now that
-//                lands on the spot after `t` game s — a launch streak leaves the shooter upwards and the shell drops out
-//                of the sky onto the spot (a long flight climbs out of her first), a closing warning ring marks the spot
-//                meanwhile; 'bombard' is the big explosion at the impact
+//   bombard      蕾缪安 S3: 'lock', 'bombardShell' and 'bombard' share a shot index. Each reticle survives its shooter
+//                until its own impact. The shell and warning rings follow the target through the descent and freeze on
+//                its last spot if it dies. S2 keeps its separate aim reticle until the snipe's 'crit'.
 //   deploy       drop-in ring + pillar; death dissolve embers; crate splinters; element bursts; leak vignette;
 //                bond-layer glyph pops and bounty coins (screen space, near the top of the field)
 // Sizes are in tiles × the camera's px per tile at the spot, so effects read alike at every resolution and zoom (3D

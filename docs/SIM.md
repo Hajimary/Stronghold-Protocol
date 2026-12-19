@@ -1603,30 +1603,17 @@ export function install(battle) {
 }
 ```
 
-**8. Timed follow-ups — 蕾缪安 `chess_char_6_01` S3 礼炮·强制追思** (user playtest #3; bb `attack@emit_offset 0.2`,
-`dist_1` / `dist_2`, `proj_atk_scale_1` / `_2`; PRTS S3 note: after the skill ends one bombardment every 0.3 s in lock
-order on a random point of the 0.4-side square around each lock mark, ATK cached at the end, ≤ 33 in 10 s). Content that
-unfolds over time chains `battle.after` callbacks owned by the unit (they run even if it dies later — check what the
-official text says and bail out yourself); random numbers come from `battle.rng`, drawn in the unit's facing frame
-(`dir.js rotateOffset`) so a turned board plays alike:
-```js
-const bombard = (battle, unit, locks) => {
-  const atk = unit.s.atk, seq = unit.deploySeq;                        // ATK cached at the skill's end
-  const n = Math.min(locks.length, Math.floor(10 / 0.3 + 1e-9));        // ≤ 33 shells
-  const fire = (i) => {
-    if (!(unit.alive && unit.deployed && unit.deploySeq === seq)) return;  // knocked out: no further shell
-    const L = markOf(locks[i]);                                         // follows the enemy / stays where it left
-    const [oy, ox] = rotateOffset(battle.rng.range(-spread, spread), battle.rng.range(-spread, spread), unit.dir);
-    const x = L.x + ox, y = L.y + oy;
-    battle.fx('bombardShell', { x, y, id: unit.id, r: d2, t: 0.3, i });  // the renderer drops a shell there
-    battle.after(0.3, () => blast(battle, unit, atk, x, y), { owner: unit });   // lands 0.3 s later [ASSUMED]
-    if (i + 1 < n) battle.after(0.3, () => fire(i + 1), { owner: unit });
-  };
-  if (n > 0) fire(0);
-};
-```
-(`blast` emits fx `'bombard'` at (x, y) and deals `proj_atk_scale_1` / `_2` × the cached ATK to every enemy within
-`dist_2`, once each; the full kit is `content/kits/ops/chess_char_6_01-lemuen.js`.)
+**8. Timed follow-ups — 蕾缪安 `chess_char_6_01` S3 礼炮·强制追思** (§37.466).
+
+Under this server's rule, each shell lands 1.5 battle seconds after its own lock. Schedule the visible descent
+1.2 s after locking, then the impact 0.3 s later. Both use single-shot `battle.after` timers, which survive the
+caster leaving. Each round takes its own ATK [ASSUMED] and facing at lock. The full kit lives in
+`content/kits/ops/chess_char_6_01-lemuen.js`.
+
+The shooter ID and a per-shooter sequence number `i` pair `lock`, `bombardShell` and `bombard` even across casts.
+The shell's `targetId` follows the enemy, with one offset (`ox`, `oy`) from `battle.rng` rotated into the shooter's
+frame. A death hook freezes the last position, including during flight. The impact event carries the actual centre.
+The blast hits each enemy within `dist_2` once at `proj_atk_scale_1` inside `dist_1` or `proj_atk_scale_2` outside.
 With DEA-X 胜算, the hit hook scales normal attacks, S1 shots, S2 snipes and each S3 shell hit after mitigation.
 It uses the distance from Lemuen to each enemy at impact. The module's `min_dist`, `max_dist` and `damage_scale`
 give a linear increase from ×1 at 1 tile to ×1.15 at 4.5 tiles, capped at both ends. The shell's own blast radius

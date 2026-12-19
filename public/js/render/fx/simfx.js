@@ -75,7 +75,7 @@ export class FxSim {
     switch (spec.a) {
       case 'blast': {
         if (r >= 12) { this.flashScreen(col, 0.5); break; }
-        if (kind === 'bombard') { this._touchLocks(ex.id ?? ex.src ?? null); this._landed(ex.id ?? ex.src ?? null, at.x, at.y, r); }
+        if (kind === 'bombard') { this._touchLocks(ex.id ?? ex.src ?? null); this._landed(ex.id ?? ex.src ?? null, at.x, at.y, r, ex.i); }
         this.explosion(at.x, at.y, at.z, r, col, { smoke: spec.smoke, heavy: !!spec.heavy, tiles: ex.tiles ? tilesAround(at.x, at.y, r, ex.tiles) : null });
         break;
       }
@@ -83,7 +83,7 @@ export class FxSim {
         // 蕾缪安 S3: a shell fired now by `id` that lands at (x, y) after `t` game seconds (its 'bombard' explodes there)
         const flight = num(ex.t ?? ex.flight ?? ex.dur ?? ex.duration, 1) / ts;
         this._touchLocks(ex.id ?? ex.src ?? null);
-        this.mortar(this._viewOf(ex.id ?? ex.src), at.x, at.y, r, flight);
+        this.mortar(this._viewOf(ex.id ?? ex.src), at.x, at.y, r, flight, ex);
         break;
       }
       // `key`: one zone the sim re-sends as it moves / grows (an update in place, never a second layer — zones.js)
@@ -230,10 +230,10 @@ export class FxSim {
       case 'mark': case 'reticle': {
         if (kind === 'lock') {
           // `id` is always the locked enemy: the reticle sticks to its view even a little off the event's spot
-          // (`hold`: 蕾缪安 S3 — the reticle waits while her skill runs, however long nothing is in range)
+          // Numbered 蕾缪安 S3 locks belong to their individual shells, even after her skill ends.
           const lv = at.v || this._viewOf(ex.id);
           this._touchLocks(ex.src ?? null);
-          this._lock(lv, ex.src ?? null, lv ? lv.x : at.x, lv ? lv.y : at.y, lv ? bodyZ(cam, lv, SHOT_HEIGHT.aim) : at.z + 0.55, !!ex.hold);
+          this._lock(lv, ex.src ?? null, lv ? lv.x : at.x, lv ? lv.y : at.y, lv ? bodyZ(cam, lv, SHOT_HEIGHT.aim) : at.z + 0.55, !!ex.hold, ex.i);
           break;
         }
         const v = at.v;

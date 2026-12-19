@@ -124,8 +124,7 @@ export const SKILL_CAST_S = 0.6;
 export const LATE_JOIN_S = 1;
 /**
  * Battle seconds after a skill's end in which a kit fx still belongs to it (FX_COVER, FX_BINDINGS `during`): an instant
- * skill's kit lands its blast or shells a moment after the 0 (蕾缪安 S3's last shells 0.3–0.7 s, 溯光星源 S2's link
- * 0.1 s in the audit) [ASSUMED].
+ * skill's kit lands its blast or shells a moment after the 0 (溯光星源 S2's link 0.1 s in the audit) [ASSUMED].
  */
 export const COVER_AFTER_S = 1;
 /**
@@ -1540,7 +1539,7 @@ export class SkillFx {
       if (drew && bind.fly) this._flyThrown(U, bind, x, y);
       return drew;
     }
-    if (bind.hold === 'lock') return this._lockOn(U, keys, at, tv, x, y);
+    if (bind.hold === 'lock') return this._lockOn(U, keys, at, tv, x, y, extra.i);
     if (bind.until === 'skill') {
       // a loop on the owner until the skill ends (号角's overload switch), not a timer
       let drew = false;
@@ -1985,27 +1984,26 @@ export class SkillFx {
 
   /**
    * A lock mark's crosshair (hold 'lock': 蕾缪安 S3): it keeps to the locked enemy while it stands and stays
-   * at its last spot once it is gone (the kit's markOf: the shell falls there), until the shell fired at it lands
-   * (_lockShell), else LOCK_T s after her skill and her last lock / shell; her knock-out takes the locks no shell took.
+   * at its last spot once it is gone (the kit's lockShell: the shell falls there), until the shell fired at it lands
+   * (_lockShell). Indexed S3 shots survive their shooter; LOCK_T only cleans up a lost impact event.
    */
-  _lockOn(U, keys, at, tv, x, y) {
+  _lockOn(U, keys, at, tv, x, y, index = null) {
     const hs = [];
     for (const k of keys) {
-      const h = this.w.playOn(k, at, { loop: true, important: true, stick: !!tv });
+      const h = this.w.playOn(k, at, { loop: true, important: true, stick: !!tv, freezeOnDeath: index != null });
       if (h) hs.push(h);
     }
     if (!hs.length) return false;
     const now = this.w.ofx.time;
-    for (const L of this.locks) if (L.src === U.id) L.idle = now;
-    this.locks.push({ src: U.id, tv, x, y, shell: null, idle: now, hs });
+    for (const L of this.locks) if (L.src === U.id && L.index == null) L.idle = now;
+    this.locks.push({ src: U.id, index, tv, x, y, shell: null, idle: now, hs });
     if (this.locks.length > MAX_LOCKS) this._endLock(this.locks.shift());
     return true;
   }
 
   /**
-   * fx 'bombardShell' / 'bombard' (id = the shooter): a shell takes her free lock nearest its spot (the sim's spot is
-   * the mark ± emit_offset); its landing ends the lock that shell took — the one nearest the spot, else a lock no shell
-   * took within its blast (render/fx/projectiles.js _landed).
+   * fx 'bombardShell' / 'bombard': the shooter and shot index identify the moving lock. Unnumbered locks in
+   * older recordings still pair by proximity (render/fx/projectiles.js _landed).
    */
   _lockShell(kind, x, y, extra) {
     const src = extra.id ?? extra.src;
@@ -2015,6 +2013,11 @@ export class SkillFx {
     for (let i = 0; i < this.locks.length; i++) {
       const L = this.locks[i];
       if (L.src !== src) continue;
+      if (L.index != null) {
+        if (kind === 'bombard' && L.index === extra.i) return this._endLock(this.locks.splice(i, 1)[0]);
+        continue;
+      }
+      if (kind === 'bombard' && extra.i != null) continue;
       L.idle = now;
       if (kind === 'bombardShell' && L.shell) continue;
       const d = L.shell ? Math.hypot(L.shell.x - x, L.shell.y - y) : Math.hypot(L.x - x, L.y - y) + (kind === 'bombard' ? 0.5 : 0);
@@ -2034,8 +2037,8 @@ export class SkillFx {
       if (tv && !tv.destroyed && tv.alive !== false) { L.x = tv.x; L.y = tv.y; }
       const U = this.units.get(L.src);
       const sv = U?.v;
-      if (U && this._on(U)) L.idle = now;
-      const gone = !L.shell && (!sv || sv.destroyed || sv.alive === false);
+      if (L.index == null && U && this._on(U)) L.idle = now;
+      const gone = L.index == null && !L.shell && (!sv || sv.destroyed || sv.alive === false);
       if (gone || now - L.idle >= LOCK_T || !L.hs.some((h) => h.alive)) { this._endLock(L); continue; }
       this.locks[w++] = L;
     }

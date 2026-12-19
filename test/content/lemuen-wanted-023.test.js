@@ -32,7 +32,8 @@ for (const elite of [false, true]) test(`rear player's 蕾缪安 S3 locks and sp
   h.step(); const u = h.unit(2), e = h.enemies()[0];
   assert.equal(u.ownerId, 'rear'); assert.equal(h.b.enemiesInKeys(u.baseRangeKeys, u, u.profile).length, 0);
   assert.ok(h.runUntil(() => h.hooksOf('ammoUsed').some(c => c.unit === u), 25));
-  assert.ok(e.findBuff('lemuen:wanted')); assert.ok(u.mem.lemLocks.some(l => l.e === e));
+  assert.ok(e.findBuff('lemuen:wanted'));
+  assert.ok(h.eventsOf('fx').some((fx) => fx[1] === 'lock' && fx[4].src === u.id && fx[4].id === e.id));
   assert.ok(u.skill.activations > 0); done(h);
 });
 

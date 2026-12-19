@@ -1591,10 +1591,11 @@ export const FX_BINDINGS = Object.freeze({
   // the enemy, at its last spot once it is gone — the shell still falls there —, until that shell's 'bombard'; the
   // fx's `hold` is a flag: read as a duration of 1 s, the crosshair went before its shell); a 'bombard' (id = her, its point)
   // is projectile_chr_lemuen_s3_attack's reached lemuen_skill_03_hit_01. The falling shell ('bombardShell': the attack
-  // projectile's flight, not flown here) stays procedural
+  // projectile's flight, not flown here) stays procedural. An impact can be 1.5 s after the last lock ended the
+  // skill, beyond the usual `during` window.
   skchr_lemuen_3: Object.freeze({
     lock: binding({ owner: 'src', keys: ['lemuen_skill_03_crosshair_range', 'lemuen_skill_03_crosshair_02'], hold: 'lock', during: true }),
-    bombard: binding({ owner: 'id', projectile: 'projectile_chr_lemuen_s3_attack', at: 'point', holdS: 2, during: true }),
+    bombard: binding({ owner: 'id', projectile: 'projectile_chr_lemuen_s3_attack', at: 'point', holdS: 2 }),
   }),
   // 涤火杰西卡 S3 (kits/ops/op-jesca2.js fireBomb / explode): a 'bombardShell' (id = her, the farthest tile ahead, `t` its
   // flight time) is her mode S3's ExtraBomb (ProjectileToTileAbility: cast jesca2_skill_03_start_02 / _down for her
