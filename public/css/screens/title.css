@@ -269,14 +269,14 @@
 .has-account .title-main > * { flex-shrink: 0; }
 .has-account .title-corner { z-index: 3; pointer-events: none; }
 .has-account .title-corner__tools { pointer-events: auto; }
-.has-account .title-login, .has-account .title-assets { width: min(94%, max(4.9rem, 294px)); }
+.has-account .title-login, .has-account .title-assets { width: min(94%, max(4.9rem, 32px, calc(294px * var(--sp-ui, 1)))); }
 .has-account .title-login { margin-top: .18rem; gap: .1rem; }
 .has-account .title-reg-gap { flex-shrink: 1; }
 .has-account .title-main--reg { flex: none; margin: 0 0 .85rem; }
 .has-account .title-tag { display: none; }
 .has-account .title-main--reg .title-login { margin-top: .06rem; }
 @media (max-width: 980px) {
-  .title-screen.has-account { padding-top: max(.58rem, 25px); }
+  .title-screen.has-account { padding-top: max(.58rem, calc(25px * var(--sp-ui, 1))); }
   .has-account .title-corner--tl, .has-account .title-corner--tr .micro { display: none; }
   .has-account .title-corner--tr { top: .08rem; right: .2rem; }
   .has-account .title-foot { max-height: .74rem; bottom: .06rem; overflow-y: auto; }
