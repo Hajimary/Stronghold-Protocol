@@ -4,7 +4,7 @@
 //   connection  – socket status + latency (fed by net.js via main.js)
 //   me          – { playerId, name, token } from `welcome`
 //   content     – `welcome.content`: the server's content identity { vanilla: <cs> } (DESIGN §32), or null
-//   session     – { entered } (the player pressed 开始 on the title screen in this tab)
+//   session     – { entered, user, guest } from the account endpoint
 //   room        – last `room.state` payload (without `t`) or null
 //   match       – { public, private, field, result } from the `m.*` pushes; `battle` = the local battle runner's
 //                 state (client-side combat, public/js/battle/runner.js): { battleId, fieldId, kind, authoritative,

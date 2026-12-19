@@ -8,7 +8,7 @@
 //   otherwise              → Lobby
 // Deep link `?room=CODE`: remembered at boot, auto-joined once the player has entered and the
 // session is online (after a short grace period in case the server restores a room on resume).
-// Reloading a tab that already passed the title re-enters automatically (sessionStorage flag) and
+// Reloading a tab with a valid account cookie re-enters automatically and
 // resumes the server session with the saved token; stale room/match state is dropped if the
 // server does not re-push it within RESTORE_GRACE_MS after `welcome`. Boot waits for
 // `identity.init()` (which token this tab may use without stealing another live tab's session)
@@ -45,7 +45,8 @@ import { useErrorBoundary } from '../vendor/hooks.module.js';
 import { html, UiHosts, Button, MicroLabel, closeAllDialogs } from './ui/components.js';
 import { ConnectionBanner } from './ui/connBanner.js';
 import { ToastHost, toast, toastError, describeError } from './ui/toasts.js';
-import { net, identity, NetError } from './net.js';
+import { net, identity, selectAccount, NetError } from './net.js';
+import { accountRequest } from './account.js';
 import { store, useStore, emptyMatch, selectRoute, sessionResetNotice, isSpectating } from './store.js';
 import { data } from './data.js';
 import { GAME_FILES } from './ui/gameComponents.js';
@@ -258,6 +259,7 @@ function wireNet() {
   });
   net.on('clock', (c) => store.set({ clock: { offset: c.offset, rtt: c.rtt, synced: c.synced } }));
   net.on('welcome', onWelcome);
+  net.on('signedOut', () => location.reload());
   net.on('helloError', (err) => {
     if (err.code === 'SESSION_IN_USE') identity.rejectToken();
     toastError(err);
@@ -454,15 +456,17 @@ async function boot() {
   void registerImportedAssetWorker();
   // A page restored from the back/forward cache has a dead socket and a stale token choice: start over.
   window.addEventListener('pageshow', (ev) => { if (ev.persisted) location.reload(); });
-  // Pick this tab's reconnect token (asks other live tabs; ≤150 ms) while fonts load.
+  // Never trust a remembered name, tab flag or seat token to grant access to the lobby.
+  const { user = null, guest = false } = await accountRequest('session').catch(() => ({}));
+  if (user) selectAccount(user.id);
   const identityReady = identity.init();
 
   const pendingJoin = parseRoomParam(location.search);
-  const savedName = sanitizeName(identity.loadName());
-  const entered = identity.wasEntered() && !!savedName;
+  const savedName = user?.name ?? sanitizeName(identity.loadName());
+  const entered = !!user || (guest === true && identity.wasEntered() && !!savedName);
   store.set((s) => ({
     me: { ...s.me, name: savedName },
-    session: { entered },
+    session: { entered, user, guest },
     ui: { ...s.ui, pendingJoin },
   }));
 
@@ -533,7 +537,7 @@ async function boot() {
   // past it before their first click: test/e2e/client.mjs passEntryFilm)
   const entryFilm = import('./ui/entryFilm.js')
     .then((m) => m.playEntryFilm({
-      skip: () => selectRoute(store.get()) === 'game',
+      skip: () => !!user || selectRoute(store.get()) === 'game',
       regulation: () => seasonOf(startupVersion(store.get())) === REGULATION_SEASON,
     }))
     .catch((err) => console.warn('[app] entry film unavailable', err));

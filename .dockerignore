@@ -32,3 +32,6 @@ scripts/service.env.cmd
 Thumbs.db
 .env
 .env.*
+
+# Private account records
+.accounts/

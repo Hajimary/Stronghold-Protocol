@@ -1,0 +1,151 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import WebSocket from 'ws';
+import { createAccounts } from '../server/accounts.js';
+import { createAccountApi } from '../server/http/accounts.js';
+import { createRequestHandler } from '../server/http/routes.js';
+import { createSessionStack, attachWebSocket } from '../server/http/websocket.js';
+import { createIdentity } from '../public/js/net.js';
+
+const password = 'example-password';
+const profile = { name: 'aki', email: 'aki@example.org', password };
+const log = { info() {}, warn() {}, error: console.error };
+
+async function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'sp-test-'));
+  const file = join(dir, 'users.json');
+  const owner = await createAccounts({ file }).register({ name: 'Owner', email: 'owner@example.org', password });
+  const accounts = createAccounts({ file, adminIds: [owner.id] });
+  const { network, lobby, registry } = createSessionStack({}, { data: {}, log });
+  network.accounts = createAccountApi({ accounts, network, lobby });
+  const server = createServer(createRequestHandler({ health: { network, lobby, registry }, log }));
+  const wss = attachWebSocket(server, { network, log });
+  t.after(async () => {
+    lobby.shutdown();
+    network.close();
+    wss.close();
+    await new Promise((resolve) => server.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  async function request(path, body, cookie = '', extra = {}) {
+    const response = await fetch(origin + '/api/account/' + path, {
+      method: body === null ? 'GET' : 'POST',
+      headers: { cookie, origin, 'Content-Type': 'application/json', ...extra },
+      body: body === null ? undefined : JSON.stringify(body),
+    });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const set = response.headers.get('set-cookie');
+    if (set) assert.match(set, /HttpOnly; SameSite=Strict/);
+    return { status: response.status, cookie: set?.split(';')[0], ...await response.json() };
+  }
+  const socket = async (cookie = '') => {
+    const ws = new WebSocket(origin.replace('http:', 'ws:') + '/ws', { origin, headers: { cookie } });
+    await once(ws, 'open');
+    return ws;
+  };
+  return { request, socket, owner, origin };
+}
+
+function send(ws, msg) {
+  ws.send(JSON.stringify(msg));
+}
+
+async function hello(ws, name, token) {
+  send(ws, { t: 'hello', name, token });
+  const [frame] = await once(ws, 'message');
+  const result = JSON.parse(frame);
+  assert.equal(result.t, 'welcome');
+  return result;
+}
+
+test('account routes reject cross-site requests and anonymous hello, allow same-account recovery only', async (t) => {
+  const { request, socket, origin } = await fixture(t);
+  assert.equal((await request('register', profile, '', { origin: 'https://elsewhere.example' })).status, 403);
+  assert.equal((await request('register', profile, '', { 'content-type': 'text/plain' })).status, 400);
+  assert.equal((await request('register', { payload: 'a'.repeat(5000) })).status, 413);
+  const cross = new WebSocket(origin.replace('http:', 'ws:') + '/ws', { origin: 'https://elsewhere.example' });
+  assert.match((await once(cross, 'error'))[0].message, /403/);
+  const before = await socket();
+  const { user, cookie } = await request('register', { ...profile, admin: true });
+  assert.equal(user.admin, false);
+  assert.deepEqual((await request('session', null, cookie)).user, user);
+  assert.equal((await request('session', null)).user, null);
+  send(before, { t: 'hello', name: profile.name });
+  assert.equal((await once(before, 'close'))[0], 4003);
+  const player = await socket(cookie);
+  const first = await hello(player, profile.name);
+  send(player, { t: 'hello', name: 'Owner' });
+  assert.equal((await once(player, 'close'))[0], 4003);
+  const second = await request('login', { identifier: 'owner', password });
+  const other = await hello(await socket(second.cookie), 'Owner', first.token);
+  assert.notEqual(other.playerId, first.playerId);
+  assert.equal(other.resumed, false);
+  const recovered = await socket(cookie);
+  assert.equal((await hello(recovered, profile.name, first.token)).resumed, true);
+  const closed = once(recovered, 'close');
+  assert.equal((await request('logout', {}, cookie)).status, 200);
+  assert.equal((await closed)[0], 4003);
+  assert.equal((await request('session', null, cookie)).user, null);
+});
+
+test('admin operations revoke all devices, protect admins and route room actions to the lobby', async (t) => {
+  const { request, socket, owner } = await fixture(t);
+  const { user, cookie } = await request('register', profile);
+  const admin = (await request('login', { identifier: owner.email, password })).cookie;
+  const target = { id: user.id };
+  assert.equal((await request('admin/users', null)).status, 401);
+  for (const action of ['users', 'rooms', 'ban', 'unban', 'disconnect', 'kick', 'disband']) {
+    assert.equal((await request('admin/' + action, ['users', 'rooms'].includes(action) ? null : target, cookie)).status, 403);
+  }
+  assert.equal((await request('admin/ban', { id: owner.id }, admin)).status, 403);
+  const player = await socket(cookie);
+  const { playerId } = await hello(player, user.name);
+  const directory = (await request('admin/users', null, admin)).users;
+  assert.deepEqual(directory.find((u) => u.id === user.id), { ...user, email: profile.email, banned: false, online: true });
+  send(player, { t: 'room.create', mode: 'coop' });
+  await once(player, 'message');
+  const [room] = (await request('admin/rooms', null, admin)).rooms;
+  assert.equal((await request('admin/disband', { code: room.code }, admin)).status, 404);
+  assert.equal((await request('admin/kick', { code: room.code, playerId }, admin)).status, 200);
+  assert.deepEqual((await request('admin/rooms', null, admin)).rooms, []);
+  const adminWs = await socket(admin);
+  await hello(adminWs, owner.name);
+  send(adminWs, { t: 'room.create', mode: 'solo' });
+  await once(adminWs, 'message');
+  const [solo] = (await request('admin/rooms', null, admin)).rooms;
+  assert.equal((await request('admin/disband', { code: solo.code, roomId: solo.roomId }, admin)).status, 200);
+  assert.deepEqual((await request('admin/rooms', null, admin)).rooms, []);
+  const credentials = { identifier: profile.email, password };
+  const another = await request('login', credentials);
+  const closed = once(player, 'close');
+  assert.equal((await request('admin/disconnect', target, admin)).status, 200);
+  assert.equal((await closed)[0], 4003);
+  for (const token of [cookie, another.cookie]) assert.equal((await request('session', null, token)).user, null);
+  const again = await request('login', credentials);
+  assert.equal(again.status, 200);
+  assert.equal((await request('admin/ban', target, admin)).status, 200);
+  assert.equal((await request('session', null, again.cookie)).user, null);
+  assert.equal((await request('login', credentials)).error, 'BANNED');
+  assert.equal((await request('admin/unban', target, admin)).status, 200);
+  assert.equal((await request('login', credentials)).status, 200);
+});
+
+test('browser seat caches are namespaced by account', async () => {
+  const values = new Map();
+  const storage = { getItem: (k) => values.get(k), setItem: (k, v) => values.set(k, v), removeItem: (k) => values.delete(k) };
+  const make = (accountId) => createIdentity({ local: storage, session: storage, channel: null, accountId });
+  const first = make('a');
+  first.saveToken('seat-token');
+  first.rememberMatch({ code: 'ABCD', name: 'user' });
+  assert.equal(await make('b').init(), null);
+  assert.deepEqual(make('b').recoverable(), []);
+  assert.equal(await make('a').init(), 'seat-token');
+});

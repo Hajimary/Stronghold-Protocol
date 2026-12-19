@@ -2,9 +2,8 @@
 // (中文 | English | every pack in public/i18n/, ui/lang.js; a title in an alphabetic script — English — is the big one and
 // the small wordmark above it hides).
 //
-// Pressing 开始 validates the nickname (1..NAME_MAX_LEN chars, no control characters), stores it,
-// marks this tab as "entered" (so reloads skip the title) and hands the name to net.js, which
-// sends `hello` (now, or as soon as the socket is open). The router then shows the lobby.
+// LoginForm authenticates over HTTP. Only a server that explicitly allows guests uses
+// enterSession to enter with just a nickname and recover a seat from the title.
 //
 // A 规程 start (versions.js startupVersion: a first start, or a lobby set to 规程) wears 规程: with 规程's opening extracted
 // (ui/regulationFilm.js, §37.147) the backdrop is that film's last frame — the season ground, key art, skyline and the
@@ -27,6 +26,7 @@
 
 import { ReleaseNotesButton } from '../ui/releaseNotes.js';
 import { ResumeMatchButton } from '../ui/resumeMatch.js';
+import { LoginForm } from '../ui/loginForm.js';
 import { ResourceManagerButton } from '../ui/resourceManager.js';
 import { useEffect, useMemo, useState } from '../../vendor/hooks.module.js';
 import { NAME_MAX_LEN, APP_VERSION, DEV_BUILD } from '../../../shared/constants.js';
@@ -55,11 +55,12 @@ import { uiUrl } from '../ui/assetUrls.js';
 export { stripLoneSurrogates, sanitizeName, isValidName } from '../ui/playerName.js';
 
 /**
- * Enter the game shell with a nickname (title → lobby).
+ * Enter a guest-enabled server with a nickname (title → lobby).
  * @param {string} rawName
- * @returns {boolean} false when the name is invalid
+ * @returns {boolean} false when guests are disabled or the name is invalid
  */
 export function enterSession(rawName) {
+  if (store.get().session.guest !== true) return false;
   const name = sanitizeName(rawName);
   if (!name) return false;
   identity.saveName(name);
@@ -189,6 +190,7 @@ const STATUS_TEXT = {
 export function TitleScreen() {
   const conn = useStore((s) => s.connection, shallowEqual);
   const pendingJoin = useStore((s) => s.ui.pendingJoin);
+  const guest = useStore((s) => s.session.guest === true);
   useLang(); // re-render on a language switch
   const currentName = useStore((s) => s.me.name);
   const [name, setName] = useState(() => currentName || identity.loadName() || '');
@@ -246,7 +248,7 @@ export function TitleScreen() {
   // a title in an alphabetic script (English, French …) is the big one in the display face and the wordmark above it
   // hides; a CJK / kana / Hangul title keeps the Chinese layout (shared/i18nPacks.js scriptOf — a pack needs no flag)
   const alphabetic = scriptOf(t('卫戍协议')) === 'alphabetic';
-  return html`<div class=${`screen title-screen${regStill ? ' is-reg-still' : ''}`}>
+  return html`<div class=${`screen title-screen${regStill ? ' is-reg-still' : ''}${guest ? '' : ' has-account'}`}>
     <div class=${`title-bg${bgLoaded || alliance || regStart ? ' has-art' : ''}${alliance ? ' has-alliance' : ''}${regStart ? ' has-reg' : ''}${ridgesLoaded ? ' has-ridges' : ''}`} aria-hidden="true">
       ${regStart ? html`<div class="title-reg" data-season=${REGULATION}>
         ${regStill ? html`<${RegulationStill} pack=${regPack} />` : regPack === null ? html`<${RegulationBackdrop} />` : null}
@@ -296,16 +298,18 @@ export function TitleScreen() {
       <div class="title-login">
         ${pendingJoin ? html`<div class="title-invite">
           <${Icon} name="key" />
-          <span>${t('收到同盟邀请')}</span><b class="num">${pendingJoin}</b><span class="t-lo">${t('· 输入代号后将自动加入')}</span>
+          <span>${t('收到同盟邀请')}</span><b class="num">${pendingJoin}</b><span class="t-lo">${guest ? t('· 输入代号后将自动加入') : t('· 登录后将自动加入')}</span>
         </div>` : null}
-        <${TextField} label=${t('博士代号')} micro="CALLSIGN" size="lg" icon="user" value=${name} maxLength=${NAME_MAX_LEN}
-          placeholder=${t('输入你的代号（最多 {NAME_MAX_LEN} 字）', { NAME_MAX_LEN })} autoFocus=${!touchUi}
-          onInput=${setName} onEnter=${start} />
-        <${Button} variant="primary" size="xl" block=${true} iconRight="chevrons" disabled=${!valid} onClick=${start}>${t('开始')}<//>
+        ${guest ? html`
+          <${TextField} label=${t('博士代号')} micro="CALLSIGN" size="lg" icon="user" value=${name} maxLength=${NAME_MAX_LEN}
+            placeholder=${t('输入你的代号（最多 {NAME_MAX_LEN} 字）', { NAME_MAX_LEN })} autoFocus=${!touchUi}
+            onInput=${setName} onEnter=${start} />
+          <${Button} variant="primary" size="xl" block=${true} iconRight="chevrons" disabled=${!valid} onClick=${start}>${t('开始')}<//>
+        ` : html`<${LoginForm} initialName=${name} autoFocus=${!touchUi} />`}
         <div class="title-conn">
           <span class=${`status-dot ${dotClass}`}></span>
           <span>${STATUS_TEXT[conn.status] ? t(STATUS_TEXT[conn.status]) : conn.status}</span>
-          ${conn.status === 'online' ? html`<${PingPill} ms=${conn.ping} />` : null}
+          ${online && Number.isFinite(conn.ping) ? html`<${PingPill} ms=${conn.ping} />` : null}
           <${GuideButton} class="title-guide" label=${t('玩法说明')} />
           <button type="button" class="title-settings fsbtn tapx" aria-label=${t('设置')} title=${t('设置')}
             onClick=${() => setSettingsOpen(true)}><${GIcon} name="gear" /></button>
@@ -321,7 +325,7 @@ export function TitleScreen() {
     ${Installed ? html`<${Installed} open=${true} onClose=${() => setInstalled(null)} />` : null}
 
     <footer class="title-foot">
-      <${ResumeMatchButton} />
+      ${guest ? html`<${ResumeMatchButton} />` : null}
       <${PwaInstallButton} />
       <${NoticesButton} />
       ${installed ? html`<button type="button" class="title-plugins" data-testid="title-plugins" onClick=${openPlugins}>

@@ -3,6 +3,37 @@
 目标：在一台家用 Windows 小主机上长期开服，让朋友通过局域网或公网来玩。macOS / Linux / Docker 放在后面。
 所有命令都在项目根目录执行。遇到问题先运行 `node tools/doctor.mjs`（只读诊断）。
 
+<a id="accounts"></a>
+## 账号与管理员
+
+通过 `npm start`、启动脚本或 Docker 开服时，玩家须登录才能进入大厅。首次使用点「注册账号」，填写本服唯一的博士代号、邮箱和密码。代号沿用 12 个 UTF-16 码元上限，不能含 `@`，密码 8 至 128 个 UTF-16 码元。代号与邮箱都不区分大小写。注册成功即登录。邮箱只检查格式与唯一性，不发验证邮件，也不能用来重置密码。原来浏览器里记住的昵称只用于预填，原有本机统计和偏好仍保存在浏览器，不会自动上传或按账号分开。
+
+### 指定管理员
+
+1. 服主先按普通流程注册，点击大厅左上角自己的博士代号，在「账号信息」中点「复制账号 ID」。只使用本人或可信管理员亲自确认的 ID。
+2. 安排停服后，在启动服务的环境中设置 `SP_ADMIN_IDS` 并重启。多个 ID 用英文逗号隔开。未设置时没有管理员，首个注册者也不会自动获得权限。
+3. 重新登录，点击大厅顶部「管理后台」。用户管理可按代号或邮箱搜索、查看在线状态、封禁、解封或强制所有设备下线。强制下线后可重新登录，封禁则须先解封。管理员不能在面板内封禁或强制下线其他管理员。房间管理可移除玩家或观战者、解散房间。踢出房主后由房间规则移交房主，解散会结束对局。
+
+将示例中的 `YOUR_ACCOUNT_ID` 换成复制的 ID。每次启动都要保留该变量。PowerShell 下运行
+
+```powershell
+$env:SP_ADMIN_IDS = "YOUR_ACCOUNT_ID"
+npm start
+```
+
+Linux 或 macOS 下运行
+
+```sh
+SP_ADMIN_IDS=YOUR_ACCOUNT_ID npm start
+```
+
+### 持久化与反向代理
+
+- 账号、邮箱、密码的盐和 scrypt 哈希、封禁状态保存在项目根目录的 `.accounts/users.json`。此目录须由服务进程独占读写，停服备份，切勿放入静态目录。仅支持单进程写入。Docker 请在首次注册前挂载持久卷 `-v sp-accounts:/app/.accounts`，同时用 `-e SP_ADMIN_IDS=YOUR_ACCOUNT_ID` 设置管理员。替换容器时复用同一卷。
+- 登录会话最长七天，服务重启后需重新登录。退出本次登录会一并断开共享该会话的标签页。账号只决定身份，恢复对局仍需原账号在原浏览器保存的席位令牌。
+- 公网请启用 HTTPS 和 WSS。反向代理须保留原始 Host（含非标准端口）、Origin 和 Cookie，转发 `/api/account/` 和 `/ws`，不缓存账号接口。登录和注册合计每个来源每分钟最多 20 次。开放注册不限制谁能注册，私人服仍建议限制网络访问。
+- 自行把服务器嵌入其他 Node 程序时，使用 `startServer({ accounts: {} })` 启用同样的账号检查。程序化调用省略 `accounts` 保留原协议的访客模式，供测试工具使用。命令行入口始终启用账号检查。
+
 ## 0. 资源需求
 
 | 项目 | 说明 |
@@ -197,7 +228,7 @@ cloudflared tunnel --url http://localhost:3000
 2. 路由器「虚拟服务器 / 端口转发」：外部端口 3000（或任意端口）→ 内部 `主机IP:3000`，TCP。
 3. 朋友访问 `http://<你的公网 IP>:外部端口`。
 
-注意：游戏没有账号系统，知道地址的人都能进来。服务器对来自互联网的连接有按网络的数量限制（每个网络最多 64 个连接，房间 / 对局数量也有上限），但仍建议不玩时关掉转发，或优先用 Tailscale。
+注意：知道地址的人都可注册账号。服务器对来自互联网的连接有按网络的数量限制（每个网络最多 64 个连接，房间 / 对局数量也有上限），但仍建议不玩时关掉转发，或优先用 Tailscale。
 
 ### 2.4 反向代理与 HTTPS（有域名时）
 
@@ -229,7 +260,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -286,7 +317,7 @@ docker run -d --name stronghold -p 3000:3000 --restart unless-stopped stronghold
 # B) 不把素材打进镜像：先在宿主机运行 node tools/setup.mjs，然后挂载
 docker build -t stronghold-protocol .
 docker run -d --name stronghold -p 3000:3000 --restart unless-stopped \
-  -v "$PWD/public/assets:/app/public/assets:ro" stronghold-protocol
+  -v sp-accounts:/app/.accounts -v "$PWD/public/assets:/app/public/assets:ro" stronghold-protocol
 ```
 
 镜像从源码（`git clone`）构建，Releases 的整合包不含 `Dockerfile`。镜像基于 `node:22-alpine`，多阶段构建，只含生产依赖（包括 `ses@2.3.0` 和 `acorn@8.18.0`）；`public/vendor`（含 `ses.umd.js` / `acorn.mjs`）在构建时生成。构建阶段会删掉外部 AI / 语言模型集成的文件并写入 `server/release-without-llm`，与发布包同一道门（§35.66）：镜像里的服务器忽略 `SP_BOT_STRATEGY=external` 及相关变量，用内置 AI。`node_modules` 是镜像安装目录里的实际文件，不是指向镜像外的符号链接，脚本沙箱子进程可以在 `--allow-fs-read` 范围内读取。`.dockerignore` 排除了 `public/assets`（不会把宿主机素材打进构建上下文）；`public/fonts`、`data/assets.json` 和 `data/local-assets.json` 若存在会被复制进去。镜像根目录带 `CHANGELOG.md`（游戏内的「更新说明」读它）和许可证与说明（`LICENSE`、`NOTICE.md`、`THIRD-PARTY-NOTICES.md`），与发布包相同。环境变量同 README（`-e SP_VERIFY=sample` 等）；README 表里没有、服主还会用到的变量见 §13。健康检查：`GET /healthz`。
@@ -316,8 +347,10 @@ services:
       # SP_PLUGIN_SCRIPTS: sandbox
     volumes:
       - stronghold-plugins:/app/plugins
+      - sp-accounts:/app/.accounts
 volumes:
   stronghold-plugins:
+  sp-accounts:
 ```
 
 ## 4. macOS / Linux 常驻

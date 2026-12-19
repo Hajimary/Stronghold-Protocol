@@ -323,6 +323,13 @@ export class Net {
     this._teardownSocket();
     this._failPending('DISCONNECTED', false);
     if (this._manualClose) { this._setStatus('closed'); return; }
+    if (ev?.code === 4003) {
+      this._manualClose = true;
+      this._failPending('CLOSED', true);
+      this._setStatus('closed');
+      this._emit('signedOut');
+      return;
+    }
     if (ev && ev.code === CLOSE_REPLACED) {
       // Another tab/socket took this session over: don't fight it; the user may reconnect manually.
       this._manualClose = true;
@@ -738,10 +745,6 @@ export class Net {
 // its own token (never another tab's), so it can't steal a live session either.
 
 const K_NAME = 'sp.name';
-const K_TOKEN = 'sp.token';      // sessionStorage: this tab's token
-const K_WELCOME = 'sp.tokenWelcome'; // sessionStorage: { hash, at } from the first welcome for this token
-const K_RECENT = 'sp.tokens';    // localStorage: this browser's recent tokens, most recent first
-const K_MATCHES = 'sp.matches'; // local metadata for explicit recovery of another closed tab's seat
 const K_ENTERED = 'sp.entered';  // sessionStorage: this tab passed the title screen
 const RECENT_MAX = 4;
 const TOKEN_MAX_LEN = 64;        // protocol limit for hello.token
@@ -793,12 +796,18 @@ function defaultChannel() {
 
 /**
  * Create the identity helper (nickname, "entered" flag and reconnect-token selection; see above).
- * @param {{ local?: Storage|null, session?: Storage|null, tabId?: string,
+ * @param {{ local?: Storage|null, session?: Storage|null, tabId?: string, accountId?: string,
  *           channel?: { postMessage: Function, addEventListener?: Function, onmessage?: any } | null,
  *           setTimeout?: (fn: Function, ms: number) => any, queryMs?: number, now?: () => number,
  *           onYield?: () => void }} [deps]
  */
 export function createIdentity(deps = {}) {
+  // Keep seat claims and closed-tab recovery metadata separate on shared browsers.
+  const scope = deps.accountId ? '.' + deps.accountId : '';
+  const K_TOKEN = 'sp.token' + scope;      // sessionStorage: this tab's token
+  const K_WELCOME = 'sp.tokenWelcome' + scope; // sessionStorage: { hash, at } from the first welcome for this token
+  const K_RECENT = 'sp.tokens' + scope;    // localStorage: this browser's recent tokens, most recent first
+  const K_MATCHES = 'sp.matches' + scope; // local metadata for explicit recovery of another closed tab's seat
   const local = deps.local !== undefined ? deps.local : safeStorage('localStorage');
   const session = deps.session !== undefined ? deps.session : safeStorage('sessionStorage');
   const tabId = deps.tabId || Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -1026,7 +1035,11 @@ export function createIdentity(deps = {}) {
 }
 
 /** Browser identity singleton (main.js awaits `identity.init()` before connecting). */
-export const identity = createIdentity({ onYield: () => net.reconnectNow(net.helloName || net.name) });
+const onYield = () => net.reconnectNow(net.helloName || net.name);
+export let identity = createIdentity({ onYield });
+export function selectAccount(accountId) {
+  identity = createIdentity({ accountId, onYield });
+}
 
 /** Browser connection singleton (created lazily-safe: nothing touches the network until connect()). */
 export const net = new Net({ getToken: () => identity.getToken(), getTokenClaim: () => identity.getTokenClaim() });

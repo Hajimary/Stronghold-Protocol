@@ -24,6 +24,7 @@
 // Close codes used by the server (clients should NOT auto-reconnect on 4001):
 //   4001 session replaced (the same token connected from another socket/tab)
 //   4002 hello timeout
+//   4003 login required, expired or revoked
 //   1008 abusive flooding (rate-limit drops > abuseDropsPerSec)
 //   1001 server shutdown
 //
@@ -596,6 +597,8 @@ export class Network {
   handleConnection(ws, req) {
     if (this.closed) { try { ws.close(CLOSE.SHUTDOWN, 'server shutdown'); } catch { /* ignore */ } return; }
     const conn = new Connection(ws, clientAddress(req, this.opts.trustProxy), this.now(), this.opts);
+    // Allow the title to measure latency before login. A new login opens a fresh socket with the cookie.
+    if (this.accounts) conn.login = this.accounts.sessionFor(req);
     this.conns.set(ws, conn);
     if (conn.key) this.connsPerKey.set(conn.key, (this.connsPerKey.get(conn.key) || 0) + 1);
     ws.on('message', (data, isBinary) => {
@@ -614,6 +617,10 @@ export class Network {
     // A socket we are closing (replaced by another tab, hello timeout, flooding, shutdown) may still have
     // frames in flight; acting on them could e.g. mint an orphan session from a late `hello`.
     if (conn.closing || this.closed) return;
+    if (conn.login && (conn.login.revoked || conn.login.expires <= Date.now())) {
+      conn.close(4003, 'login expired');
+      return;
+    }
     const now = this.now();
     conn.alive = true;
     if (conn.session && conn.session.ws === conn.ws) conn.session.lastSeen = now;
@@ -707,7 +714,12 @@ export class Network {
       this.reply(conn, errorMsg(ERR.BAD_MSG, rid, `version mismatch: server ${PROTOCOL_VERSION}`));
       return;
     }
-    const name = sanitizeName(msg.name);
+    const user = conn.login?.user;
+    if (this.accounts && (!user || conn.login.revoked || conn.login.expires <= Date.now() || msg.name !== user.name)) {
+      conn.close(4003, 'login required');
+      return;
+    }
+    const name = user?.name ?? sanitizeName(msg.name);
     if (!name) { this.reply(conn, errorMsg(ERR.BAD_MSG, rid, 'bad field name')); return; }
 
     let session = conn.session;
@@ -715,6 +727,8 @@ export class Network {
     const repeat = !!session;
     if (!session) {
       session = msg.token ? this.registry.byToken(msg.token) : null;
+      // A seat token can recover a seat only inside the original account.
+      if (session && user && session.accountId !== user.id) session = null;
       if (session) {
         if (session.connected && session.ws && session.ws !== conn.ws
           && (msg.noReplace || (Number.isFinite(msg.claimAt) && session.claimAt != null && msg.claimAt > session.claimAt))) {
@@ -738,6 +752,7 @@ export class Network {
         session = this.registry.create(name);
         if (!session) { this.reply(conn, errorMsg(ERR.INTERNAL, rid, 'server full')); return; }
       }
+      if (user) session.accountId = user.id;
       conn.session = session;
       session.ws = conn.ws;
       session.connected = true;
@@ -847,6 +862,7 @@ export class Network {
 
   /** Purge expired sessions and tell the handler. */
   sweep() {
+    this.accounts?.sweep();
     let expired;
     try { expired = this.registry.sweep(this.now()); } catch (e) { this.log.error('[net] sweep crashed', e); return; }
     for (const s of expired) {
