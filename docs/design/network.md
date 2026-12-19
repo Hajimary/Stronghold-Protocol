@@ -574,3 +574,22 @@ change no gameplay state and are absent from headless/golden observation. See [Â
 ### Dynamic display tags in scouting and battle metadata
 
 Preparation UnitInfo carries optional `garrisonTags: {garrisonId: number[]}` and item `showTag: number[]` using the ownerâ€™s existing showTags API. Battle input captures trait values at preparation end, clones them into UnitInfo, and keeps them out of logical snapshot tuples and RNG. Scouting details read these snapshots; shop and reward card descriptions retain their existing initial-value policy. No new upgrade formula or payout behavior.
+
+### Co-op matchmaking
+
+The host sends `room.matchmaking {enabled}` in a waiting co-op room. Only connected human teams with
+their data loaded can queue. Test rooms, plugins, AI seats, spectators and version votes are excluded.
+The lobby compares version, difficulty, mode, content identity and both AI options. It moves an entire
+compatible party into the oldest room that can fit it, keeping that room's host, code and queue position.
+Seats keep their loadout and content reports. The new `room.state` replaces the former room without
+sending the moving players a `room.closed`. A team cannot include two seats of one account.
+
+While queued, `room.state.matchmaking` contains `since` (server epoch milliseconds) and `vote`
+(null or `{by, until, yes}`, with the proposing player ID, deadline in milliseconds and consenting IDs).
+Four players start automatically. With fewer players anyone seated can propose `room.matchStart {agree:true}`.
+Other players respond with `room.matchStart {agree, until}` using that vote's exact deadline. The proposer
+counts as a yes. The server starts on unanimity with the current players and no bots. A rejection, 15 seconds
+without unanimity or a roster change clears the ballot. A departed team member frees space for a new merge.
+A disconnect stops the search while preserving the normal seat recovery window. Only the host may cancel
+search. Manual starts and configuration changes are locked during search. Once the search ends, the optional
+state field is absent and ordinary readiness rules apply again.

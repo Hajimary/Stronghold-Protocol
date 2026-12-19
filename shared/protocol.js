@@ -532,6 +532,10 @@ export const C2S = {
   'p2p.ready': { epoch: isId, ready: isBool, seq: (v) => Number.isSafeInteger(v) && v >= 0 },
   'room.leave': {},
   'room.ready': { ready: isBool },
+  // Queue a co-op party. An initial proposal omits until. A response names the displayed vote so
+  // a delayed ballot cannot silently start another vote or count towards its replacement.
+  'room.matchmaking': { enabled: isBool },
+  'room.matchStart': { agree: isBool, until: (v) => isInt(v, 1, Number.MAX_SAFE_INTEGER), $optional: ['until'] },
   'room.setDifficulty': { difficulty: (v) => DIFFICULTIES.includes(v) },
   // the co-op room option 「AI 队友最后选择」 (GitHub #338; host, before the match): the strategy and 机变 drafts order every
   // human seat before every AI seat (server/match/match/phases.js humansFirst); room.state.aiPicksLast

@@ -68,6 +68,7 @@ import { ThemeScreenHost } from './screens/themeScreen.js';
 import { StatsHost, useStatsOpen } from './screens/stats.js';
 import { LobbyPluginHost } from './ui/pluginTag.js';
 import { CoveredVersionVote } from './ui/versionVote.js';
+import { MatchStartVote } from './ui/matchmaking.js';
 import { installRehearsal } from './battle/rehearsal.js';
 import { recordResult, installStatsRecorder } from './ui/stats.js';
 import { installLoadoutSync, installOwnershipSync, installDiySync, installSkinsSync, installCardSync, installSettingsViews, loadoutStore } from './ui/loadoutSync.js';
@@ -396,6 +397,7 @@ function App() {
     <${StatsHost} />
     <${ThemeScreenHost} />
     <${VoteOverOverlays} />
+    <${MatchStartVote} />
   </div>`;
 }
 

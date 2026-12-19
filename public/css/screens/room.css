@@ -159,6 +159,69 @@
    wraps at 大 / 特大 in an 800–960 px window: the plate grows with it instead of cutting the second line */
 .rs-key--solo { height: auto; min-height: max(.56rem, 32px, calc(34px * var(--sp-ui, 1))); padding-block: 2px; }
 
+/* Equal side tracks keep the matchmaking switch on the room's centreline. */
+.rs .rs-top--coop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  padding-inline: .22rem;
+}
+.rs-top--coop .rs-top__right { justify-self: end; }
+.rs-search__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: max(.6rem, 32px, calc(40px * var(--sp-ui, 1)));
+  gap: max(.12rem, calc(7px * var(--sp-ui, 1)));
+  padding: 3px max(.22rem, calc(9px * var(--sp-ui, 1)));
+  border: 1px solid var(--line-2);
+  border-bottom: 2px solid var(--mint-400);
+  background: rgba(16, 20, 20, .92);
+  cursor: pointer;
+}
+.rs-search__toggle.is-on, .rs-search__toggle:not(.is-locked):hover { background: var(--mint-a20); border-color: var(--mint-400); }
+.rs-search__toggle.is-locked { cursor: default; }
+.rs-search__toggle.is-locked:not(.is-on) { opacity: .65; border-color: var(--line-2); }
+.rs-search__toggle input { margin: 0; width: max(.22rem, 16px); height: max(.22rem, 16px); accent-color: var(--mint-400); cursor: inherit; }
+.rs-search__text { display: grid; gap: 2px; line-height: 1.18; font-size: max(.19 * var(--t), 14px); }
+.rs-search__text small { color: #c1c6c4; font-size: max(.13 * var(--t), 11px); }
+.rs-search__timer { display: inline-flex; align-items: center; margin-inline-start: .3em; font-variant-numeric: tabular-nums; font-size: max(.2 * var(--t), 14px); color: var(--mint-400); }
+.rs-search__timer .icon { width: 1em; height: 1em; }
+.modal.rs-start-veil { z-index: calc(var(--z-modal) + 5); }
+.rs-start-vote.modal__box { width: min(max(6.6rem, 32px, calc(420px * var(--sp-ui, 1))), 92vw); overflow-wrap: anywhere; }
+.rs-start-vote .modal__body { font-size: max(.18 * var(--t), 14px); }
+.rs-start-vote .rs-search__timer { margin: .15rem 0 0; font-size: max(.26 * var(--t), 18px); }
+.rs-start-vote .btn { min-height: 40px; font-size: max(.18 * var(--t), 14px); }
+.rs-key button:disabled, .rs-pill__gear:disabled { opacity: .5; cursor: default; }
+@media (max-width: 1180px) {
+  .rs-top--coop .rs-key__k { display: none; }
+}
+@media (max-width: 960px) {
+  .rs-top--coop .rs-loadout .btn__label { display: none; }
+  .rs-top--coop .rs-clock > b { font-size: clamp(14px, calc(.2 * var(--t)), 16px); }
+  .rs-top--coop .rs-clock__ping { font-size: clamp(11px, calc(.16 * var(--t)), 13px); }
+  .rs-top--coop .rs-key__code { font-size: clamp(15px, calc(.26 * var(--t)), 20px); }
+  .rs-top--coop .rs-key__copy { font-size: clamp(12px, calc(.2 * var(--t)), 15px); padding-inline: 8px; }
+  .rs-search__text { font-size: 14px; }
+  .rs-search__text small { font-size: 11px; }
+  .rs-search__timer { font-size: 14px; }
+}
+@media (max-width: 740px) {
+  .rs-top--coop .rs-top__left { gap: 4px; }
+  .rs-top--coop .rs-clock > b { font-size: 14px; }
+  .rs-top--coop .plugtag { padding-inline: 4px; font-size: 10px; }
+  .rs-search__toggle { padding-inline: 7px; }
+}
+@media (max-width: 620px) {
+  .rs-top--coop .rs-key { gap: 3px; padding-inline: 3px; }
+  .rs-top--coop .rs-key__copy { padding-inline: 5px; font-size: 13px; }
+  .rs-top--coop .rs-loadout { padding-inline: 5px; }
+  .rs-search__toggle { gap: 5px; padding-inline: 5px; }
+}
+@media (max-width: 560px) {
+  .rs .rs-top--coop { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+  .rs-search { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
+}
+
 /* ---- seats: a tall card (strip, portrait, state) and the name plate under it ---------------------------------- */
 .rs-seats {
   flex: 1 1 auto;
