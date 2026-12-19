@@ -383,6 +383,8 @@ export async function createFieldView(host, options = {}) {
     myPlayerId: typeof opts.myPlayerId === 'string' ? opts.myPlayerId : null,
     cam: () => cam, heightAt,
     animRate: () => (mode === 'battle' ? interp.rate : 1),
+    // HUD seconds follow the nominal game speed, never the jitter buffer's catch-up rate.
+    countdownRate: () => (opts.playbackTime ? 1 : interp.defaultRate),
     timeScale: () => (opts.playbackTime ? 1 : mode === 'battle' ? interp.rate : 1),
     // (a chess fighting as its 补位 stand-in — `standInFor` — reads the stand-in's record: its attack interval)
     lookupDef: (info) => {

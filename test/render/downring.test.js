@@ -99,6 +99,35 @@ describe('knocked-down operator (UnitView.setDown)', () => {
     assert.equal(r.root.visible, false, 'ring gone');
   });
 
+  test('the countdown uses real seconds at the selected speed, independently of playback jitter', () => {
+    const v = view();
+    let speed = 1;
+    v.ctx.countdownRate = () => speed;
+    v.ctx.animRate = () => 2.4;
+    const count = (now, until = 55, state = DOWN_STATE.COUNTING) => {
+      v.setDown([1, until, until - 10, state], now);
+      frames(v, 1);
+      return v._downRing.label;
+    };
+    assert.equal(count(10), '45');
+    speed = 2;
+    assert.equal(count(10), '23');
+    assert.equal(count(11), '22');
+    assert.equal(count(12), '22');
+    frames(v, 90, 1 / 60, () => 12);
+    assert.equal(v._downRing.label, '22', 'paused game time stays frozen');
+    assert.equal(count(32.5), '12');
+    assert.equal(v._downRing.arc.texture, T.ringArc(.5));
+    assert.equal(count(32.5, 40), '4', 'a cooldown reduction updates the deadline');
+    assert.equal(count(39.99, 40), '1');
+    assert.equal(count(40, 40, DOWN_STATE.WAIT_DP), 'DP');
+    assert.equal(count(40, 40, DOWN_STATE.WAIT_TILE), '!');
+    v.onDeploy();
+    frames(v, 1);
+    assert.equal(v._downRing.root.visible, false);
+    v.destroy();
+  });
+
   test('rings showing the same label share one rasterised texture, drawn once (textures.js downLabel)', () => {
     const a = view({ id: 11 }), b = view({ id: 12 });
     frames(a, 2);

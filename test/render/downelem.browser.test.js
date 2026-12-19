@@ -102,7 +102,7 @@ describe('knocked-out operators and element gauges in headless Chrome', { skip }
       assert.equal(st[1].alive, false);
       assert.equal(st[1].down, 0, 'knocked down');
       assert.ok(st[1].ring, 'redeploy ring');
-      assert.equal(st[1].label, '16', 'seconds left');
+      assert.equal(st[1].label, '8', 'real seconds left at 2×');
       assert.equal(st[1].dieClip, 'Die', 'held Die pose');
       assert.ok(st[1].alpha > 0.8, `the model is drawn (${st[1].alpha})`);
       assert.equal(st[3], undefined, 'the summon vanished');

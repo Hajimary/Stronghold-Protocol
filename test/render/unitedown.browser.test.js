@@ -117,8 +117,8 @@ describe('联防: an operator knocked out in its own combat enters down (headles
       assert.equal(st[texas].down, 0, 'down, its timer counting');
       assert.ok(st[texas].ring, 'redeploy ring');
       const gt = await page.evaluate(() => window.__sim.battle.time);
-      const left = [6, 5, 4].map((k) => String(TEXAS.respawnTime - k));
-      assert.ok(gt > 5.9 && left.includes(st[texas].label), `its full ${TEXAS.respawnTime} s timer (${st[texas].label} s left at ${gt.toFixed(2)} s)`);
+      const left = [6, 5, 4].map((k) => String(Math.ceil((TEXAS.respawnTime - k) / 2)));
+      assert.ok(gt > 5.9 && left.includes(st[texas].label), `its full ${TEXAS.respawnTime} s timer (${st[texas].label} real s left at ${gt.toFixed(2)} s)`);
       assert.equal(st[texas].dieClip, 'Die', 'held Die pose');
       assert.ok(st[texas].alpha > 0.8, `drawn (alpha ${st[texas].alpha})`);
       assert.deepEqual([Math.round(st[texas].x), Math.round(st[texas].y)], [12, 10], 'on its own tile (board col 4 + 8)');

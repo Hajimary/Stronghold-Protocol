@@ -39,7 +39,7 @@
 // greyed — or, for a Die clip that fades the whole model out (暴躁铁皮's robot breaking apart, 魔王 dissolving), on its
 // last frame that still draws 90 % of the model (spine.js downHoldTime, SpineActor.holdDown; DESIGN §37.393) — with a
 // redeploy ring above its head:
-// a dark disc, a mint arc filling as the respawn timer runs and the seconds left; once the timer is done and it still
+// a dark disc, a mint arc filling as the respawn timer runs and the real seconds left; once the timer is done and it still
 // waits, a full amber ring with "DP" (not enough DP) or a red ring with "!" (its tile is taken). `onDeploy` (the
 // redeploy) plays the deploy clip and restores the normal look; `setDown(null)` on a dead view lets it fade out.
 // An operator that enters a battle already knocked out (联防, user playtest #5 item 2: sim 'die' reason 'forcedExit')
@@ -2589,7 +2589,8 @@ export class UnitView {
     r.arc.texture = ringArc(counting ? (dn.total > 0 ? clamp(1 - left / dn.total, 0, 1) : 1) : 1);
     const color = DOWN_LOOK.ring[dn.state] ?? DOWN_LOOK.ring[DOWN_STATE.COUNTING];
     r.arc.tint = color;
-    const label = counting ? String(Math.ceil(left - 1e-6)) : dn.state === DOWN_STATE.WAIT_DP ? 'DP' : '!';
+    const rate = this.ctx.countdownRate?.() ?? 1;
+    const label = counting ? String(Math.ceil(left / rate - 1e-6)) : dn.state === DOWN_STATE.WAIT_DP ? 'DP' : '!';
     const res = this.ctx.renderer?.resolution || 1;
     if (r.label !== label || r.res !== res) {
       r.label = label;
