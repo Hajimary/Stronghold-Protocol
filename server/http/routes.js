@@ -97,6 +97,13 @@ export function createRequestHandler({ serveStatic, health, log, trustProxy = 'a
     if (url.length > MAX_URL_LENGTH) { sendError(req, res, 414, '请求地址过长 · URI too long'); return; }
     const parts = splitUrl(url);
     if (!parts) { sendError(req, res, 400, '请求地址无效 · Bad request'); return; }
+    if (parts.rawPath.startsWith('/api/account/')) {
+      const api = health.network.accounts;
+      if (api) await api.handle(req, res, parts.rawPath);
+      else if (req.method === 'GET' && parts.rawPath === '/api/account/session') sendJson(req, res, 200, { guest: true });
+      else sendJson(req, res, 404, { error: 'NOT_FOUND' });
+      return;
+    }
     if (trustedRuntime && parts.rawPath.startsWith('/x/') && await trustedRuntime.route(req,res,parts.rawPath)) return;
     if (studio && studio.handles(parts.rawPath)) { await studio.handle(req, res, parts.rawPath, parts.query); return; }
     if (req.method !== 'GET' && req.method !== 'HEAD') {

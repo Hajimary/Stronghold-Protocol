@@ -48,6 +48,7 @@
 
 import { TestMark } from '../ui/testConsole.js';
 import { ResumeMatchButton } from '../ui/resumeMatch.js';
+import { AccountDialog, AdminPanel } from '../ui/adminPanel.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
 import { DIFFICULTIES, DIFFICULTY_NAMES, DIFFICULTY_COLORS, ROOM_CODE_LEN, MAX_SEATS, spectatorSeatLimit, modeIdFor, ERR } from '../../../shared/constants.js';
 import { html, confirmDialog, Button, Icon, MicroLabel, Modal, PingPill, Spinner, DifficultyIcon, TextField } from '../ui/components.js';
@@ -974,6 +975,8 @@ export function AllianceSelect({ onClose, onCreate, difficulty = 'FUNNY', code, 
 /** Lobby screen component. */
 export function LobbyScreen() {
   const conn = useStore((s) => s.connection, shallowEqual);
+  const user = useStore((s) => s.session.user);
+  const [accountView, setAccountView] = useState(null);
   useData('config', 'assets', 'local');
   const [difficulty, setDifficulty] = useState(() => {
     const d = loadPref('lobby.difficulty', 'FUNNY');
@@ -1115,10 +1118,14 @@ export function LobbyScreen() {
     <${HubBackdrop} season=${season} />
     <header class="topbar">
       <div class="topbar__left">
-        <${Button} variant="ghost" size="sm" icon="chevronLeft" onClick=${backToTitle} title=${t('返回标题')}>${t('返回')}<//>
+        ${user ? html`<${Button} class="hub-account" size="sm" icon="user" title=${t('账号信息')} aria-label=${t('账号信息')}
+          onClick=${() => setAccountView('account')}>${user.name}<//>`
+          : html`<${Button} variant="ghost" size="sm" icon="chevronLeft" onClick=${backToTitle} title=${t('返回标题')}>${t('返回')}<//>`}
         <${PingPill} ms=${conn.ping} online=${online} />
         <span class="topbar__sep" aria-hidden="true"></span>
         <div class="topbar__tools">
+          ${user?.admin ? html`<${Button} size="sm" icon="shield" class="hub-admin" title=${t('管理后台')} aria-label=${t('管理后台')}
+            onClick=${() => setAccountView('admin')}>${t('管理后台')}<//>` : null}
           <${NoticesButton} />
           <${SettingsButton} class="lobby-settings" variant="secondary" square=${true} />
           <${GuideButton} class="lobby-guide" variant="secondary" square=${true} />
@@ -1159,6 +1166,8 @@ export function LobbyScreen() {
       </section>`}
     </main>
 
+    ${user && accountView === 'account' ? html`<${AccountDialog} user=${user} onClose=${() => setAccountView(null)} />` : null}
+    ${user?.admin && accountView === 'admin' ? html`<${AdminPanel} onClose=${() => setAccountView(null)} />` : null}
     ${allyOpen ? html`<${AllianceSelect} onClose=${() => setAllyOpen(false)} onCreate=${() => create('coop')} difficulty=${shownCoop}
       code=${code} onCode=${(v) => setCode(normalizeCode(v))} codeOk=${codeOk} online=${online} busy=${busy}
       onJoin=${join} onSpectate=${spectate} recent=${recent} marks=${marks} focusKey=${!coarse}

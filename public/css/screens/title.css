@@ -239,6 +239,65 @@
   background: linear-gradient(90deg, var(--mint-500), transparent 60%);
 }
 .title-login .btn--xl { letter-spacing: .6em; padding-left: calc(.48rem + .3em); }
+.title-auth { display: flex; flex-direction: column; gap: .13rem; }
+.title-auth__account { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .07rem; align-items: center; }
+.title-auth__account .field { display: contents; }
+.title-auth__account .field__label { flex-wrap: wrap; row-gap: 0; }
+.title-auth__account .field__box { grid-column: 1 / -1; grid-row: 2; }
+.title-auth__switch {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--mint-500);
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: max(12px, calc(.15 * var(--t)));
+}
+.title-auth__switch:hover, .title-auth__switch:focus-visible { color: var(--mint-400); text-decoration: underline; }
+.title-auth__error { color: var(--amber); font-size: max(12px, calc(.16 * var(--t))); text-align: center; }
+.title-auth .field__input::placeholder { font-size: max(13px, calc(.18 * var(--t))); letter-spacing: normal; }
+/* Leave space for the footer. When the keyboard or large text leaves less, scroll only
+   the centre column, keeping all fields and the resource manager reachable. */
+.has-account .title-main {
+  width: 100%;
+  max-height: calc(100% - .85rem);
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin-top: -.56rem;
+  padding-bottom: 5px;
+}
+.has-account .title-main > * { flex-shrink: 0; }
+.has-account .title-corner { z-index: 3; pointer-events: none; }
+.has-account .title-corner__tools { pointer-events: auto; }
+.has-account .title-login, .has-account .title-assets { width: min(94%, max(4.9rem, 294px)); }
+.has-account .title-login { margin-top: .18rem; gap: .1rem; }
+.has-account .title-reg-gap { flex-shrink: 1; }
+.has-account .title-main--reg { flex: none; margin: 0 0 .85rem; }
+.has-account .title-tag { display: none; }
+.has-account .title-main--reg .title-login { margin-top: .06rem; }
+@media (max-width: 980px) {
+  .title-screen.has-account { padding-top: max(.58rem, 25px); }
+  .has-account .title-corner--tl, .has-account .title-corner--tr .micro { display: none; }
+  .has-account .title-corner--tr { top: .08rem; right: .2rem; }
+  .has-account .title-foot { max-height: .74rem; bottom: .06rem; overflow-y: auto; }
+}
+@media (max-height: 540px) {
+  .has-account .emblem, .has-account .title-en { display: none; }
+  .has-account .title-cn { font-size: .56rem; }
+  .has-account .title-cn--latin { font-size: .38rem; }
+  .has-account .title-login { margin-top: .1rem; padding: .12rem .2rem; }
+  .title-auth { gap: .1rem; }
+  .title-auth .field__input { font-size: max(16px, calc(.21 * var(--t))); }
+  .title-auth .field__label { font-size: max(11px, calc(.15 * var(--t))); }
+  .title-auth .btn--xl { letter-spacing: .2em; padding-inline: .2rem; font-size: max(16px, calc(.22 * var(--t))); }
+}
+@media (max-height: 375px) {
+  .has-account .title-cn { display: none; }
+  .has-account .title-login, .has-account .title-assets { width: min(94%, 380px); }
+  .has-account .title-auth .field__box { height: 32px; }
+  .has-account .title-invite { flex-wrap: wrap; row-gap: 0; }
+  .has-account .title-login { padding-block: .08rem; }
+}
 /* One entry opens the resource manager; section controls remain inside the modal. */
 .title-assets { width: 4.9rem; margin-top: .12rem; }
 .title-assets > .btn { width: 100%; height: auto; min-height: .36rem; padding-top: .04rem; padding-bottom: .04rem; white-space: normal; line-height: 1.15; }

@@ -42,6 +42,8 @@
 // The server only auto-listens when this file is the process entry point.
 
 import http from 'node:http';
+import { createAccounts } from './accounts.js';
+import { createAccountApi } from './http/accounts.js';
 import path from 'node:path';
 import { getData, loadData } from './data.js';
 import { getBotStrategy, getBotStrategySeats } from './match/botStrategies.js';
@@ -84,6 +86,7 @@ export {
  * Build and start the HTTP + WebSocket server.
  * @param {{
  *   port?: number, host?: string, quiet?: boolean, log?: object,
+ *   accounts?: { file?: string, adminIds?: string[] },
  *   publicDir?: string, dataDir?: string, sharedDir?: string, packsDir?: string, pluginsDir?: string,
  *   MatchClass?: Function, seedFn?: () => number,
  *   lobbyGraceMs?: number, reconnectWindowMs?: number, heartbeatMs?: number, helloTimeoutMs?: number,
@@ -133,6 +136,11 @@ export async function startServer(opts = {}) {
   const { port, host } = listenAddress(opts);
   const { publicDir, dataDir, sharedDir, packsDir, pluginsDir } = serveDirs(opts);
   const simDir = path.join(ROOT, 'server', 'sim');
+  // The executable always requires accounts. Embedded protocol fixtures can still run in memory without a user file.
+  const accounts = opts.accounts ? createAccounts({
+    file: opts.accounts.file ?? path.join(ROOT, '.accounts', 'users.json'),
+    adminIds: opts.accounts.adminIds ?? (process.env.SP_ADMIN_IDS || '').split(',').map((id) => id.trim()).filter(Boolean),
+  }) : null;
 
   // The process-wide singleton serves the default data dir; a custom dir (tests) gets its own copy.
   const data = opts.dataDir ? loadData(dataDir, { log }) : getData({ dir: dataDir, log });
@@ -200,6 +208,7 @@ export async function startServer(opts = {}) {
   resetBuildTag();
   buildTag(ROOT, { servedVersionDirs: versions.servedDirs() });
 
+  if (accounts) network.accounts = createAccountApi({ accounts, network, lobby });
   const traffic = createTrafficCounter();
   const server = http.createServer(createRequestHandler({ serveStatic, csp: process.env.SP_CSP === 'off' ? null : siteCsp(publicDir), health: { startedAt, network, registry, lobby, content, traffic, assetIndex, views, trusted:trustedRuntime?.health, versions, versionHosts }, log, trustProxy: network.opts.trustProxy, studio, trustedRuntime }));
   server.on('clientError', answerClientError);
@@ -318,4 +327,4 @@ export function roomCodeFromArgv(argv = process.argv.slice(2)) {
 }
 
 // `node server/index.js` / npm start: listen, print the banner, stop on SIGINT / SIGTERM (http/boot.js).
-if (isProcessEntry(import.meta.url)) runMain(() => startServer({ roomCode: roomCodeFromArgv() }));
+if (isProcessEntry(import.meta.url)) runMain(() => startServer({ roomCode: roomCodeFromArgv(), accounts: {} }));
