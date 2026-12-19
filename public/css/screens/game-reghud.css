@@ -381,7 +381,7 @@
 /* The right detail card ends above the 规程 shop: its top (剩余可放置角色 included) is 4.36rem up at the full 1.3×, 2.84rem on a
    short landscape phone (gameLogic/panel.js PANEL_RIGHT_BOTTOM_SHOP_REG / _SHORT). It used to stop at the 盟约 bar's 3.78rem, so the
    armed card's raised bar covered the card's stats and the 冻结 / 刷新 buttons sat on it. */
-.gm.gm--reg .dpanel--right.is-shop { --dp-b: 4.44rem; }
+.gm.gm--reg-shop .dpanel--right.is-shop { --dp-b: 4.44rem; }
 
 /* Bond discs under the middle of the top bar. The discs stay the hit targets. */
 .gm.gm--reg .gm__bonds {

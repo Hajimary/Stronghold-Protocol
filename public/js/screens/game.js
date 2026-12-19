@@ -92,7 +92,7 @@ import { TopBar, liveLp, ownLeaks, uniteRemaining, tempInfo, tempReadyReason } f
 import { BondStrip, BondPopup } from '../ui/bondStrip.js';
 import { TeamPanel, flyOpsFor, flyOpChessId, mergeFlyOps, bondPopupNav } from '../ui/teamPanel.js';
 import { ShopBar } from '../ui/shopBar.js';
-import { regLook } from '../ui/regHud.js';
+import { regLook, regShopLook } from '../ui/regHud.js';
 import { ShopCanvas, shopMountKey, shopStill, shopHotkeyBuyIndex } from '../ui/shop/ShopCanvas.js';
 import { shopWebglGate, shopCapability } from '../ui/shop/gate.js';
 import { failShopCanvasFonts, preloadShopRuntime, prepareShopRuntimePreload } from '../ui/shop/host.js';
@@ -291,7 +291,7 @@ function MatchScreen() {
   // §37.206 its round, result and 联防 banners too (ui/prefab/banners.js) — the 规程 themes in full on 盟约
   const themePf = usePrefabPack(data.get('local')?.groups, playerSettings.uiTheme);
   const pfPack = themePf;
-  // the 规程 look (its shop, layout and bond row under the top bar): 规程, or a theme with the 规程 interface (regLook)
+  // the 规程 look (layout and bond row under the top bar): 规程, or a theme with the 规程 interface (regLook)
   const regView = regLook(data.get('config'), data.get('local')?.groups, playerSettings.uiTheme);
   const pfBanners = packBanners(pfPack);
   const pfStill = playerSettings.themeMotion === false;
@@ -397,7 +397,9 @@ function MatchScreen() {
     read();
     return data.subscribe((name) => { if (name === 'local') read(); });
   }, []);
-  const shopWebglCapable = shopCapability(shopWebglGroups, playerSettings.uiTheme).ok;
+  const regShop = regShopLook(data.get('config'), shopWebglGroups, playerSettings.uiTheme);
+  const shopTheme = regShop ? playerSettings.uiTheme : null;
+  const shopWebglCapable = shopCapability(shopWebglGroups, shopTheme).ok;
   const cc = isClientCombat(pub);
   const battleState = useStore((s) => s.match.battle, shallowEqual); // local battle runner (client-side combat)
 
@@ -449,7 +451,7 @@ function MatchScreen() {
   // which shop renders here: the gate is fail-closed (official theme/pack capability, preloaded runtime);
   // stand-ins and DIY are resolved by the card model, a spectator has no shop to draw.
   const webglShopOn = shopWebglGate({
-    themeId: playerSettings.uiTheme,
+    themeId: shopTheme,
     groups: shopWebglGroups,
     runtime: webglShop.status,
   });
@@ -498,7 +500,7 @@ function MatchScreen() {
       // and a mount installs them again, so the sheet goes with the preload (idempotent: a host dispose is too).
       uninstallThemeFontFaces();
     };
-  }, [shopWebglCapable, seatHasShop, playerSettings.uiTheme]);
+  }, [shopWebglCapable, seatHasShop, shopTheme]);
   const layersDisabled = bondLayersFrozen(phase, data.get('config'));
   const sp = phase === PHASE.SP_DRAFT ? normalizeSp(pub?.sp, players) : null;
   const total = phaseTotalSeconds(pub, gd.config, myId);
@@ -2052,12 +2054,12 @@ function MatchScreen() {
   const dSide = (() => {
     if (ufShown) {
       const { rem, vp, k } = panelFrame();
-      return panelSide(underframeRect(ufGeo, rem), panelSlots(vp, rem, { shopOpen, reg: regView, k }));
+      return panelSide(underframeRect(ufGeo, rem), panelSlots(vp, rem, { shopOpen, reg: regShop, k }));
     }
     if (mergeGeo && resolved) {
       const { rem, vp, k } = panelFrame();
       const half = (mergeGeo.s > 0 ? mergeGeo.s : 64) * 1.05; // the tile diamond's box (underframeRect's)
-      return panelSide({ left: mergeGeo.x - half, right: mergeGeo.x + half, top: mergeGeo.y - half, bottom: mergeGeo.y + half }, panelSlots(vp, rem, { shopOpen, reg: regView, k }));
+      return panelSide({ left: mergeGeo.x - half, right: mergeGeo.x + half, top: mergeGeo.y - half, bottom: mergeGeo.y + half }, panelSlots(vp, rem, { shopOpen, reg: regShop, k }));
     }
     return 'left';
   })();
@@ -2114,7 +2116,7 @@ function MatchScreen() {
     bonds: data.list('bonds'), chess: (id) => data.lookup('chess', id), mode: getMode(pub?.modeId),
   }) : null;
 
-  return html`<div class=${cx('screen', 'gm', `gm--${mode}`, regView && 'gm--reg', isBossPhase(phase) && 'is-boss', drag && 'is-dragging', barCollapsed && 'is-collapsed', deployPartial && 'is-deploy-partial', (sp || hasPersonalChoice || offerBlocksPrep(pub?.offers)) && 'has-sp', sp && 'has-spdraft', pen && 'is-pen', readyWhy && 'has-readywhy')}
+  return html`<div class=${cx('screen', 'gm', `gm--${mode}`, regView && 'gm--reg', regShop && 'gm--reg-shop', isBossPhase(phase) && 'is-boss', drag && 'is-dragging', barCollapsed && 'is-collapsed', deployPartial && 'is-deploy-partial', (sp || hasPersonalChoice || offerBlocksPrep(pub?.offers)) && 'has-sp', sp && 'has-spdraft', pen && 'is-pen', readyWhy && 'has-readywhy')}
       data-camera=${pen ? 'pen' : camKind}>
     <div class="gm__field" ref=${hostRef} onContextMenu=${(e) => e.preventDefault()}></div>
     ${viewKind === 'loading' ? html`<div class="gm__loading"><${Spinner} label="LOADING FIELD" /></div>` : null}
@@ -2180,7 +2182,7 @@ function MatchScreen() {
           onRefuse=${(reason) => { toast(reason, 'warn'); audio.sfx('error', { volume: 0.5 }); }}
           onArm=${setArmedCard}
           onFail=${() => { failShopCanvasFonts(); setWebglShop({ status: 'failed', runtime: null }); }} />`
-        : html`<${ShopBar} priv=${priv} editable=${editable} collapsed=${barCollapsed} refreshBusy=${refreshBusy} onCollapse=${setCollapsed}
+        : html`<${ShopBar} reg=${regShop} priv=${priv} editable=${editable} collapsed=${barCollapsed} refreshBusy=${refreshBusy} onCollapse=${setCollapsed}
           barRef=${barRef} offBonds=${offBonds}
           onBuy=${buy} onLevel=${() => actions.levelUp()} onRefresh=${() => actions.refresh()} onFreeze=${() => actions.freeze()}
           onDetail=${(id, kind, hint) => setDetail({ kind: kind === 'item' ? 'item' : 'chess', id, hint: hint || null, tap: ++cardTap.current })}

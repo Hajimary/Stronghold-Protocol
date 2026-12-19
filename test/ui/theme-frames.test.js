@@ -166,15 +166,39 @@ test('the 规程 look in 盟约 too (§37.206): a 规程 version, or 乌萨斯�
   assert.equal(regLook(cov, groups, ''), false);
   assert.equal(regLook(reg, null, ''), true);
   assert.equal(regulationFamily(cov), false, 'the rules stay with the version');
-  // the switches read it: the shop and the layout; the HUD and the 轮到你选 banner load the pack in every version
-  assert.match(read('public/js/ui/shopBar.js'), /const reg = regLook\(data\.get\('config'\), data\.get\('local'\)\?\.groups, settings\?\.uiTheme\);/);
+  // Shop and panel offsets follow a single decision, independent of the rest of the HUD.
+  assert.match(read('public/js/ui/shopBar.js'), /export function ShopBar\(\{ reg = false,/);
   const game = read('public/js/screens/game.js');
   assert.match(game, /const regView = regLook\(data\.get\('config'\), data\.get\('local'\)\?\.groups, playerSettings\.uiTheme\);/);
   assert.match(game, /regView && 'gm--reg'/);
-  assert.equal((game.match(/panelSlots\(vp, rem, \{ shopOpen, reg: regView, k \}\)/g) || []).length, 2);
+  assert.equal((game.match(/panelSlots\(vp, rem, \{ shopOpen, reg: regShop, k \}\)/g) || []).length, 2);
   for (const f of ['public/js/ui/hud.js', 'public/js/ui/choiceOverlay.js']) {
     const src = read(f);
     assert.match(src, /const pack = usePrefabPack\(data\.get\('local'\)\?\.groups, settings\?\.uiTheme\);/, f);
     assert.doesNotMatch(src, /regulationFamily/, f);
   }
+});
+
+test('both third-season shops use the covenant bar even when a WebGL pack is installed', async () => {
+  const { regShopLook, regLook } = await import('../../public/js/ui/regHud.js');
+  const groups = { 'themes/ac_s_closur': { 'prefabs.json': 'p', 'card.json': 'c', 'shop.json': 's' },
+    'themes/ac_n_iron': { 'prefabs.json': 'p' } };
+  for (const slug of ['act3autochess-v3_1', 'act3autochess-v3_1_1']) {
+    const config = JSON.parse(read(`data/versions/${slug}/config.json`));
+    for (const theme of ['', 'ac_n_initial', 'ac_s_closur', 'ac_n_iron']) {
+      assert.equal(regLook(config, groups, theme), true, 'the rest of the HUD stays in regulation mode');
+      assert.equal(regShopLook(config, groups, theme), false);
+    }
+  }
+  const cov = { version: { family: 'covenant' } };
+  assert.equal(regShopLook(cov, groups, ''), false);
+  assert.equal(regShopLook(cov, groups, 'ac_s_closur'), true);
+  assert.equal(regShopLook(cov, groups, 'ac_n_iron'), true);
+  const game = read('public/js/screens/game.js');
+  assert.match(game, /const shopTheme = regShop \? playerSettings.uiTheme : null/);
+  assert.match(game, /shopCapability\(shopWebglGroups, shopTheme\)/);
+  assert.match(game, /shopWebglGate\(\{\s*themeId: shopTheme,/);
+  assert.ok(game.includes('<${ShopBar} reg=${regShop}'));
+  assert.match(game, /regShop && 'gm--reg-shop'/);
+  assert.match(read('public/css/screens/game-reghud.css'), /\.gm\.gm--reg-shop \.dpanel--right\.is-shop/);
 });

@@ -111,6 +111,9 @@ test('in-game canvas shop follows UI size and keeps its backdrop and targets', {
       await page.waitForFunction(() => document.documentElement.dataset.spTheme === 'ac_s_closur', { timeout: 60000 });
       await page.reload({ waitUntil: 'networkidle0', timeout: 60000 });
     }
+    await page.waitForSelector('.gm--reg .shopbar:not(.shopbar--reg) .toolbtn--ice', { timeout: 60000 });
+    assert.equal(await page.$('[data-shop-webgl]'), null);
+    await page.goto(`http://127.0.0.1:${server.port}/dev/game-mock.html?shot=1&render=fallback&phase=PREP`, { waitUntil: 'networkidle0', timeout: 60000 });
     await page.waitForSelector('.shop-webgl__slot', { timeout: 60000 });
     const width = () => page.$eval('.shop-webgl__slot:not([hidden])', (el) => el.getBoundingClientRect().width);
     const waitScale = () => page.waitForFunction(() => !!document.querySelector('.shop-webgl__stage')?.style.getPropertyValue('--shop-stage-scale'));

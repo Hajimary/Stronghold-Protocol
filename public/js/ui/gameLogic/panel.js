@@ -54,7 +54,7 @@ export const PHONE_PANEL_K = 1.3;
 export const PANEL_RIGHT_GAP = 0.9;
 export const PANEL_RIGHT_BOTTOM = 1.02;
 export const PANEL_RIGHT_BOTTOM_SHOP = 3.78;
-/** The same above the 规程 shop (css/screens/game-reghud.css .gm--reg .dpanel--right.is-shop), at every height: the
+/** The same above the 规程 shop (css/screens/game-reghud.css .gm--reg-shop .dpanel--right.is-shop), at every height: the
  *  shop keeps its desktop size on a short screen too (2026-11-29; it was 2.92 below 430 px with the shrunken cards). */
 export const PANEL_RIGHT_BOTTOM_SHOP_REG = 4.44;
 

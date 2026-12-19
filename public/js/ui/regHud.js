@@ -94,13 +94,20 @@ export function prefabTheme(groups, themeId) {
 }
 
 /**
- * The 规程 look — its shop, top bar, banners and layout: a 规程 version, or any version with such a theme (the owner,
+ * The 规程 look — top bar, banners and layout: a 规程 version, or any version with such a theme (the owner,
  * 2026-11-14: 「规程版本官方出的那几个主题全量覆盖到盟约版本」, §37.206). The rules stay with regulationFamily (the commands,
  * the core groups, the briefing, the sweep's fourth tab).
  * @param {any} config @param {Record<string, any>|null|undefined} groups @param {string|null|undefined} themeId
  */
 export function regLook(config, groups, themeId) {
   return regulationFamily(config) || prefabTheme(groups, themeId);
+}
+
+/** Keep the season-three shop on the covenant layout even with an installed prefab theme. */
+export function regShopLook(config, groups, themeId) {
+  const id = config?.version?.id;
+  if (id === 'act3autochess@V3_1' || id === 'act3autochess@V3_1_1') return false;
+  return regLook(config, groups, themeId);
 }
 
 /**
