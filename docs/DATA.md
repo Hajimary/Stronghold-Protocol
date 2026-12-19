@@ -1191,12 +1191,9 @@ The generator emits only non-default positive counts; other records inherit `eco
 `equipmentCapacity` is shared by placement, replacement, AI, invariants and own / spectated UI; morph occupancy remains separate.
 `equipSlotNum` and `recruitTierExempt` are chess identity fields when composing replacement records.
 
-The profile's `recruitTierExempt` explicitly marks only Ironhide. A first-bond communicator used on that special carrier
-can recruit its normal form above shop level without placing it in ordinary stock. Ordinary candidates keep their level,
-stock and ban gates; exact-tier draws and the paging module do not inherit the exception.
-[Official recording BV1FVWN6VEAr](https://www.bilibili.com/video/BV1FVWN6VEAr/?t=74), 01:15–01:19, confirms a normal
-communicator at shop II produces a new normal Ironhide while retaining the carrier. [ASSUMED] Advanced / elite carrier
-cases follow the same handler, and mixed-candidate weights reuse the existing copy model; the recording does not establish those.
+The profile's `recruitTierExempt` marks only Ironhide. The regulation communicator resolves the carrier's base ID
+before either grant. It uses that marked ID both as the only eligible recruit and as the shop-level exception.
+The hidden normal form stays outside the shop pool. See [special communicator recruitment](design/match.md#special-communicator-recruitment).
 
 ### Upgrade reward interpretation
 

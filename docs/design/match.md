@@ -485,12 +485,13 @@ Default legacy rules remain the baseline. See [BOT_STRATEGIES](../BOT_STRATEGIES
 
 ### Special communicator recruitment
 
-The profile's `recruitTierExempt` explicitly marks only Ironhide. A first-bond communicator used on that special carrier
-can recruit its normal form above shop level without placing it in ordinary stock. Ordinary candidates keep their level,
-stock and ban gates; exact-tier draws and the paging module do not inherit the exception.
-[Official recording BV1FVWN6VEAr](https://www.bilibili.com/video/BV1FVWN6VEAr/?t=74), 01:15–01:19, confirms a normal
-communicator at shop II produces a new normal Ironhide while retaining the carrier. [ASSUMED] Advanced / elite carrier
-cases follow the same handler, and mixed-candidate weights reuse the existing copy model; the recording does not establish those.
+The profile's `recruitTierExempt` marks only Ironhide. On this server a regulation communicator on either form
+recruits only normal Ironhide, one copy per grant (one for a regular communicator, two for an advanced one).
+The first grant can merge the carrier. Both grants still use the original base ID, even above shop level.
+Exclusion still blocks the grant, with no substitute. Ironhide stays out of ordinary shop stock.
+Other carriers use the first bond and the usual level, stock and ban checks. Paging and exact-tier draws are unchanged.
+[Official recording BV1FVWN6VEAr](https://www.bilibili.com/video/BV1FVWN6VEAr/?t=74), 01:15–01:19, shows a normal
+communicator at shop II producing a normal Ironhide while retaining the carrier. Exclusivity is the server owner's rule.
 
 ### Stainless upgraded-equipment return
 

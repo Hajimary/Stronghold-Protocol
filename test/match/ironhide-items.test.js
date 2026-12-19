@@ -7,6 +7,7 @@ import { equipmentCapacity } from '../../shared/itemRules.js';
 import { makeMatch, give, giveItem } from './harness.js';
 
 const V3 = getVersionData('act3autochess@V3_1');
+const V311 = getVersionData('act3autochess@V3_1_1');
 const NORMAL = 'chess_char_5_22_a', ELITE = 'chess_char_5_22_b';
 const PHONE = 'chess_item_2_06_e_a', GOLD_PHONE = 'chess_item_2_06_e_b';
 const equipment = Object.values(V3.items).filter(i => i.itemType === 'EQUIP' && !i.isGolden && !i.canFuse && !i.canGiveBond
@@ -14,10 +15,10 @@ const equipment = Object.values(V3.items).filter(i => i.itemType === 'EQUIP' && 
 const owned = ps => [...ps.board.values(), ...ps.hand, ...ps.temp].filter(p => p?.kind === 'chess');
 const copies = ps => owned(ps).filter(p => ps.gd.baseIdOf(p.id) === NORMAL).reduce((n, p) => n + (ps.gd.isGolden(p.id) ? 3 : 1), 0);
 
-function setup(t, rules = null) {
+function setup(t, rules = null, data = V3) {
   const registry = createRegistry({ builtins: false, content: false });
-  registerBuiltins(registry, V3);
-  const h = makeMatch({ data: V3, mode: 'solo', modeId: 'mode_single_1', seed: 41, fake: true, rules,
+  registerBuiltins(registry, data);
+  const h = makeMatch({ data, mode: 'solo', modeId: 'mode_single_1', seed: 41, fake: true, rules,
     registry }).start();
   t.after(() => h.m.dispose());
   h.toPrep(1, { band: 'band_amiya' });
@@ -44,6 +45,39 @@ for (const id of [NORMAL, ELITE]) for (const [phone, n] of [[PHONE, 1], [GOLD_PH
     h.invariants();
   });
 }
+
+for (const level of [2, 6]) for (const id of [NORMAL, ELITE]) for (const [phone, n] of [[PHONE, 1], [GOLD_PHONE, 2]]) {
+  test(`V3_1_1 shop ${level}: ${id} + ${phone} grants only Ironhide even with other recruits available`, t => {
+    const { h, m, ps, equip } = setup(t, null, V311);
+    ps.shop.level = level;
+    const target = give(m, ps, id);
+    if (id === NORMAL && n === 2) give(m, ps, NORMAL); // The first grant merges away the carrier.
+    const others = () => owned(ps).filter(p => ps.gd.baseIdOf(p.id) !== NORMAL).map(p => p.uid);
+    const before = copies(ps), rest = others();
+    const phoneItem = giveItem(m, ps, phone);
+    assert.deepEqual(equip(phoneItem, target), { ok: true });
+    assert.equal(ps.find(phoneItem.uid), null);
+    assert.equal(copies(ps), before + n);
+    assert.deepEqual(others(), rest);
+    if (id === NORMAL && n === 2) {
+      assert.equal(ps.find(target.uid), null);
+      assert.equal(owned(ps).filter(p => p.id === ELITE).length, 1);
+      assert.equal(owned(ps).filter(p => p.id === NORMAL).length, 1);
+    }
+    h.invariants();
+  });
+}
+
+test('a regular carrier sharing Ironhide’s first bond still recruits ordinary shop candidates', t => {
+  const { h, m, ps, equip } = setup(t, null, V311);
+  const target = give(m, ps, 'chess_char_5_20_a');
+  const count = owned(ps).length;
+  assert.deepEqual(equip(giveItem(m, ps, PHONE), target), { ok: true });
+  assert.equal(copies(ps), 0);
+  assert.equal(owned(ps).length, count + 1);
+  assert.ok(owned(ps).some(p => p.id === 'chess_char_1_20_a'));
+  h.invariants();
+});
 
 test('two normal communicators at shop II promote the strategy carrier and return both equipped items', t => {
   const { h, m, ps, equip } = setup(t);
@@ -79,7 +113,9 @@ test('only the marked carrier copy bypasses tier; regular recruits, paging and s
   assert.ok(!(calls.at(-1).extra || []).some(([, e]) => e.tierExempt), 'unmarked hidden operators do not inherit this exception');
   const candidate = [...m.pool.entries.keys()].find(id => ps.gd.tierOf(id) > 2 && ps.gd.chess(id).bonds.includes('emptyShip'));
   assert.ok(candidate && m.pool.left(candidate) > 0);
-  assert.equal(last.filter(candidate), true, 'same-bond normal candidates still share the original pool');
+  assert.equal(last.filter(candidate), false, 'even an otherwise eligible same-bond recruit cannot replace Ironhide');
+  assert.equal(roll(() => 0, { ...last, maxTier: 6 }), NORMAL);
+  assert.equal(roll(() => 0, { ...last, maxTier: 6, extra: [] }), null, 'no random fallback without Ironhide');
   assert.equal(roll(() => 0, { ...last, filter: id => id === candidate }), null, 'the normal tier-III candidate cannot leak into a tier-II draw');
   calls.length = 0;
   equip(giveItem(m, ps, 'chess_item_4_01_e_a'), target);

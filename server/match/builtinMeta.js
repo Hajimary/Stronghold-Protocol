@@ -355,15 +355,19 @@ const ITEM_HANDLERS = {
   use_equip_next_gold: {
     onEquip(ctx, ev) { ctx.addPendingFunds(int(paramsOf(ctx, ev.item).count, 2)); },
   },
-  // 简易通讯机 (规程): FIRST bond, tier ≤ shop level; an explicitly marked special carrier may recruit its own base form.
+  // 简易通讯机 (规程): first bond up to shop level, or exclusively normal Ironhide on either Ironhide form.
   equip_destory_first_bond_char: {
     onEquip(ctx, ev) {
       const n = Math.max(1, int(paramsOf(ctx, ev.item).count, 1));
+      // Resolve once: the first of two grants can merge away the carrier.
+      const base = ctx.gd.baseIdOf(ev.target.id);
+      const ironhide = ctx.chessRecord(base)?.recruitTierExempt === true;
       const first = ctx.pieceBonds(ev.target.uid)[0];
       let got = 0;
-      if (first) {
+      if (ironhide || first) {
+        const pool = ironhide ? { tierExemptChess: [base], filter: id => id === base } : { bond: first };
         for (let k = 0; k < n; k++) {
-          const id = ctx.rollChess({ bond: first, maxTier: ctx.shopLevel(), tierExemptChess: [ctx.gd.baseIdOf(ev.target.id)] });
+          const id = ctx.rollChess({ ...pool, maxTier: ctx.shopLevel() });
           if (id && ctx.grantChess(id)) got++;
         }
       }
