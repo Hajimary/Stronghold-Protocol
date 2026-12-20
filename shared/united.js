@@ -9,6 +9,11 @@ export function minerCount(lp) {
   return 5 + 3 * (UNITED_LP - life);
 }
 
+// Percentage points from the same preparation roster for the progress panel and battle input.
+export function minerBonuses(lowTier) {
+  return { atkPct: lowTier * 6, hpPct: lowTier * 10 };
+}
+
 export function unitedLowTier(ps) {
   let count = 0;
   for (const p of [...ps.board.values(), ...ps.hand]) {

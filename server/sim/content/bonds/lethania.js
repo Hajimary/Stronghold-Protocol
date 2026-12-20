@@ -146,30 +146,72 @@ function canAttackFromTile(battle, unit, enemy, r, c) {
   return inAttackRange(unit, enemy, x, y);
 }
 
-function findGroundRoute(battle, unit, goals, { idle = false } = {}) {
-  const startR = unit.tileR, startC = unit.tileC;
-  if (!battle.grid.groundPassable(startR, startC)) return null;
-  const start = startR * COLS + startC;
-  const prev = new Int16Array(ROWS * COLS).fill(-2);
+function nearestGoal(grid, start, goals, prev) {
   const queue = new Int16Array(ROWS * COLS);
   let head = 0, tail = 0;
-  prev[start] = -1;
   queue[tail++] = start;
-  let goal = -1;
 
   while (head < tail) { // loop-cap: each grid tile is enqueued at most once (ROWS * COLS)
     const key = queue[head++];
     const r = (key / COLS) | 0, c = key % COLS;
-    if (goals.has(key)) { goal = key; break; }
+    if (goals.has(key)) return key;
     for (const [dr, dc] of FOUR_WAYS) {
       const nr = r + dr, nc = c + dc;
-      if (!battle.grid.inRect(nr, nc)) continue;
+      if (!grid.inRect(nr, nc)) continue;
       const next = nr * COLS + nc;
-      if (prev[next] !== -2 || !battle.grid.groundPassable(nr, nc)) continue;
+      if (prev[next] !== -2 || !grid.groundPassable(nr, nc)) continue;
       prev[next] = key;
       queue[tail++] = next;
     }
   }
+  return -1;
+}
+
+// Optional lane preference for a marching column. Search only routes that reach a real attack
+// position. Costlier horizontal travel away from the assigned row separates paths even when
+// two arms of a fork meet again before the same enemy. A dead end cannot win this search.
+function laneGoal(grid, start, goals, prev, row) {
+  const dist = new Int32Array(ROWS * COLS).fill(-1);
+  dist[start] = 0;
+  const buckets = [[start]];
+  // Small positive integer weights allow a bucket queue. Each tile is expanded at most once.
+  for (let cost = 0; cost < buckets.length; cost++) {
+    if (!buckets[cost]) continue;
+    let best = -1;
+    for (const key of buckets[cost]) {
+      if (dist[key] !== cost) continue;
+      const r = (key / COLS) | 0, c = key % COLS;
+      if (goals.has(key)) {
+        // Break equal costs by lane (both gates on MAP06 tie via the shared corridor).
+        if (best < 0 || Math.abs(row - r) < Math.abs(row - ((best / COLS) | 0))) best = key;
+        continue;
+      }
+      if (best >= 0) continue;
+      for (const [dr, dc] of FOUR_WAYS) {
+        const nr = r + dr, nc = c + dc;
+        if (!grid.groundPassable(nr, nc)) continue;
+        const next = nr * COLS + nc;
+        // [ASSUMED] A step costs two, plus one per row off-lane on horizontal segments.
+        const score = cost + 2 + (dc ? Math.abs(r - row) : 0);
+        if (dist[next] !== -1 && dist[next] <= score) continue;
+        dist[next] = score;
+        prev[next] = key;
+        (buckets[score] ??= []).push(next);
+      }
+    }
+    if (best >= 0) return best;
+  }
+  return -1;
+}
+
+function findGroundRoute(battle, unit, goals, { idle = false, marchRow = null } = {}) {
+  const startR = unit.tileR, startC = unit.tileC;
+  if (!battle.grid.groundPassable(startR, startC)) return null;
+  const start = startR * COLS + startC;
+  const prev = new Int16Array(ROWS * COLS).fill(-2);
+  prev[start] = -1;
+  const goal = marchRow == null ? nearestGoal(battle.grid, start, goals, prev)
+    : laneGoal(battle.grid, start, goals, prev, marchRow);
   if (goal < 0) return null;
   const reversed = [];
   for (let k = goal; k >= 0; k = prev[k]) reversed.push([(k / COLS) | 0, k % COLS]);
@@ -182,7 +224,7 @@ function findGroundRoute(battle, unit, goals, { idle = false } = {}) {
     index: first ? 1 : 0, firstAxis };
 }
 
-function findAttackPosition(battle, unit, targets) {
+function findAttackPosition(battle, unit, targets, marchRow) {
   const goals = new Map();
   const R = battle.rect;
   for (const enemy of targets) {
@@ -199,7 +241,7 @@ function findAttackPosition(battle, unit, targets) {
       if (canAttackFromTile(battle, unit, enemy, r, c)) goals.set(r * COLS + c, enemy);
     }
   }
-  return goals.size ? findGroundRoute(battle, unit, goals) : null;
+  return goals.size ? findGroundRoute(battle, unit, goals, { marchRow }) : null;
 }
 
 function findIdleRoute(battle, unit, target) {
@@ -308,12 +350,12 @@ function walkPath(battle, unit, route, dt) {
   unit.moving = moved;
 }
 
-/** Four-way ground pursuit. Leithania summons and the 谢拉格 giant both call this. */
-export function pursueGroundEnemy(battle, unit, dt) {
-  moveTowardTarget(battle, unit, dt);
+/** Four-way ground pursuit. Only marching columns request a preferred row. */
+export function pursueGroundEnemy(battle, unit, dt, marchRow = null) {
+  moveTowardTarget(battle, unit, dt, marchRow);
 }
 
-function moveTowardTarget(battle, unit, dt) {
+function moveTowardTarget(battle, unit, dt, marchRow = null) {
   unit.moving = false;
   if (!unit.alive || !unit.deployed) return;
   // Record empty-field transitions before status / attack-animation gates, so a stun at that instant cannot defer
@@ -351,7 +393,7 @@ function moveTowardTarget(battle, unit, dt) {
     return;
   }
 
-  // [ASSUMED] Choose the shortest four-way ground path to any currently selectable enemy; normal target priority
+  // [ASSUMED] By default choose the shortest four-way ground path to a selectable enemy; normal target priority
   // applies once in range. Friendly units and other Leithania summons are not path obstacles.
   let route = unit.mem.lethaniaRoute;
   if (route && (route.idle || !targets.includes(route.target) || route.version !== battle.grid.version
@@ -360,7 +402,10 @@ function moveTowardTarget(battle, unit, dt) {
     const [nr, nc] = route.path[route.index] ?? [];
     if (nr != null && (nr !== unit.tileR || nc !== unit.tileC) && !canEnter(battle, nr, nc)) route = null;
   }
-  if (!route) route = findAttackPosition(battle, unit, targets);
+  // A second entrance can open while the column is still walking the shared corridor.
+  if (route && marchRow != null && targets.length > route.targetCount) route = null;
+  if (!route) route = findAttackPosition(battle, unit, targets, marchRow);
+  if (route && marchRow != null) route.targetCount = targets.length;
   unit.mem.lethaniaRoute = route;
   if (route) walkPath(battle, unit, route, dt);
 }

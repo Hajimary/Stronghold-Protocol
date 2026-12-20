@@ -15,6 +15,7 @@
 //   items = an ally operator's equipped item ids (absent without any).
 //   itemProgress? = [{uid,id,current,total}], display-only counters captured at prep end; not in b.snap tuples.
 //   garrisonTags? = {garrisonId: number[]}, same display-only prep snapshot.
+//   marchOrder? = signed departure number for KG01 (+ upper, - lower), including mid-battle views.
 // flags bits & anim codes come from shared/constants.js (UF / ANIM); an enemy's stealth bit = its 隐匿 is on (not while it
 // is blocked or revealed, nor in the seconds after a block before it hides again — targeting.js enemyStealthed), an
 // ally's = 隐匿 / 迷彩 whatever it blocks.
@@ -48,6 +49,7 @@ export function unitInfo(u) {
     // from the operator's base-record guess and swung in slow motion until two attacks had been measured.
     atkInterval,
     spine: d.spine ?? d.charId ?? u.defId,
+    ...(u.mem?.marchOrder ? { marchOrder: u.mem.marchOrder } : {}),
     // 皮肤 (docs/SKINS.md): the owning player's chosen skinId. `undefined` (not null) on purpose — JSON.stringify drops
     // it, so an install with no skins produces the exact same wire format as before and the §8.2 contract holds; the key
     // only appears where a skin is actually in play.

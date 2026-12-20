@@ -15,6 +15,7 @@ import { SnapshotBuffer } from '../../public/js/render/interp.js';
 import { unitTuple, animOf } from '../../server/sim/snapshot.js';
 import { ANIM } from '../../shared/constants.js';
 import { YOUNG, YOUNG_ELITE } from '../../shared/bellone.js';
+import { renderInfo } from '../../public/js/render/app/info.js';
 import { MINER } from '../../shared/united.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -97,7 +98,10 @@ test('KG01 marches facing its route, fans out without moving its simulation poin
   assets.spineEntry = () => entry;
   assets.spine.acquire = async () => ({ animations: Object.keys(entry.animations).map(name => ({ name })) });
   const camera = presetCamera('normal', { width: 1280, height: 720 });
-  const miners = [1, 2, 3, 4, 5].map(id => view({ id, kind: 'token', defId: MINER, spine: MINER, dir: 'RIGHT' }, {}, assets));
+  // Unrelated units can spawn in between. Every id here would use the same slot in the old formation.
+  const miners = [-1, 2, -3, 4, -5].map(marchOrder => view(renderInfo({
+    id: Math.abs(marchOrder) * 5, marchOrder, maxHp: 1000, kind: 'token', side: 'ally', defId: MINER, spine: MINER, dir: 'RIGHT',
+  }), {}, assets));
   const sample = { x: 5, y: 7, vx: -1, vy: 0, hp: 1000, anim: ANIM.MOVE };
   try {
     await tick();
@@ -111,6 +115,8 @@ test('KG01 marches facing its route, fans out without moving its simulation poin
       assert.ok(!v.facingArrow?.visible);
     }
     assert.equal(new Set(miners.map(v => [v.screen.x, v.screen.y].join(','))).size, 5);
+    assert.deepEqual(miners.map(v => Math.sign(v.squadY)), [-1, 1, -1, 1, -1]);
+    assert.ok(miners[0].squadX > miners[2].squadX && miners[2].squadX > miners[4].squadX);
     const v = miners[0];
     v.sync({ ...sample, vx: 0, hp: 600, anim: ANIM.IDLE }, 2); v.update(.2, camera, 2);
     assert.equal(v.actor.current, 'Idle');

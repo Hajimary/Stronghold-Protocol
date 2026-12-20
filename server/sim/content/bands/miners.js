@@ -2,9 +2,11 @@
 // piece or a wave spawn. The strategy gives it one block and makes it pursue instead of following
 // a stage script. No pollution, mine facility or breakable rock exists on these battlefields.
 import { MINER, UNITED, minerCount } from '../../../../shared/united.js';
+import { deriveSeed } from '../../rng.js';
 import { endFear, moveFeared, stampFear } from '../../fear.js';
 import { directMods, inRange, onField, passiveBuff } from '../support/index.js';
 import { pursueGroundEnemy } from '../bonds/lethania.js';
+import { SALT_CANNON } from '../saltCannon.js';
 
 const DEF = {
   name: '矿工游击队', profession: 'WARRIOR', attackKind: 'melee', dmgType: 'phys', canHitFly: false,
@@ -13,15 +15,25 @@ const DEF = {
   rangeGrid: [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]],
 };
 
-function kit(hpBonus) {
+function kit({ atkBonus = 0, hpBonus = 0 }, firstUpper) {
+  let sent = 0;
   return {
     trait: {
       attack: 'melee', projectile: 'none', dmgType: 'phys', canHitFly: false, groundOnly: true,
       attackRangeRadius: 1, noHeal: true, canAttack: (_battle, u) => !u.s.flags.fear,
+      skipEnemy: (e) => e.defId === SALT_CANNON,
     },
     install(battle, u) {
       u.motion = 'GROUND';
-      if (hpBonus > 0) passiveBuff(battle, u, 'band:united:hp', directMods({ hp: hpBonus }));
+      // One kit per squad. Use a signed departure number so a reconnect also sees the
+      // right side of the column, even when unrelated units spawn between miners.
+      const upper = (sent % 2 === 0) === firstUpper;
+      sent++;
+      u.mem.marchOrder = upper ? sent : -sent;
+      u.mem.marchRow = upper ? battle.rect.r1 : u.tileR;
+      if (atkBonus > 0 || hpBonus > 0) {
+        passiveBuff(battle, u, 'band:united:roster', directMods({ atk: atkBonus, hp: hpBonus }));
+      }
       // KG01 heals itself once per second per medic covering it, independently of their attacks.
       battle.every(1, () => {
         if (!onField(u) || u.hp >= u.maxHp) return;
@@ -52,7 +64,7 @@ function fear(battle, u, source) {
 function advance(battle, u, dt) {
   if (!u.s.flags.fear) {
     if (u.mem.fearMove) endFear(u);
-    pursueGroundEnemy(battle, u, dt);
+    pursueGroundEnemy(battle, u, dt, u.mem.marchRow);
     return;
   }
   u.mem.lethaniaRoute = null;
@@ -78,21 +90,22 @@ export function installMiners(battle, ps) {
   const [row, col] = home;
   let left = Math.min(minerCount(1), spec.count);
   const miners = new Set();
+  // [ASSUMED] Vary the leading side by battle without consuming the shared combat RNG.
+  const firstUpper = (deriveSeed(battle.seed, `united:${battle.round}:${ps.playerId}`) & 1) === 0;
   const opts = {
-    def: DEF, kit: kit(spec.hpBonus), stats: { moveSpeed: DEF.stats.moveSpeed },
+    def: DEF, kit: kit(spec, firstUpper), stats: { moveSpeed: DEF.stats.moveSpeed },
     lethaniaPursuit: true, position: { x: col, y: row },
   };
-  const send = (n) => {
-    for (let i = 0; i < n && left > 0; i++, left--) {
-      const u = battle.spawnToken(ps.playerId, MINER, row, col, opts);
-      if (u?.alive) miners.add(u);
-    }
+  const send = () => {
+    const u = battle.spawnToken(ps.playerId, MINER, row, col, opts);
+    if (u?.alive) miners.add(u);
+    left--;
   };
   battle.on('battleStart', () => {
-    send(5);
-    // [ASSUMED] Stagger the three reinforcements per lost LP by a quarter combat second per
-    // squad. Pending reinforcements have no holdsBattle flag and never postpone a victory.
-    if (left) battle.every(0.25, (_, timer) => { send(3); if (!left) timer.cancel(); });
+    send();
+    // Accumulate exact deadlines so the 30 Hz tick never rounds every interval up to 0.1 s.
+    // Pending miners do not hold the battle open.
+    if (left) battle.every(0.08, (_, timer) => { send(); if (!left) timer.cancel(); });
   });
   battle.on('elementHit', ({ target, dmg }) => { if (miners.has(target)) dmg.cancel = true; }, { priority: 1000 });
   battle.on('statusApplied', ({ target, status, source }) => {

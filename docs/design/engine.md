@@ -589,7 +589,16 @@ release are also [ASSUMED]. See the [source notes](../research/cannon-projectile
 
 [KG01](https://prts.wiki/w/矿工游击队) has 3000 HP, 500 ATK, 150 DEF, 0 RES, 0.7 move speed, radius 1
 and a 3 s physical ground attack. Friendly mobile tokens use the ground pursuit logic, block one by strategy
-rule and resume after the target falls. They receive the medic range recovery and fear penalty. The current
+rule and resume after the target falls. Each tier 1–3 card in the owner's hand or on the
+board at preparation end gives every miner +6% ATK and +10% HP, additive with Ursus. This also applies
+to late arrivals and the relief squad. They receive the medic range recovery and fear penalty. The current
 fields have no pollution, mining structures or destructible rock. The owner may deploy from the hand and
 recall deployed operators during combat. Knockout and recall release the tile and start the normal cooldown.
 The operator waits for manual deployment. Costs are zero and the ten slots count operators only.
+
+The gate releases one miner at battle start, then one every 0.08 combat seconds (§37.482). The miners
+follow the same road until a usable fork, then alternate upper and lower lanes. [ASSUMED] A seed derived
+from the battle, round and player selects the leading lane. Each ground step costs two in route selection,
+plus one per row from the assigned edge for horizontal travel. This affects path choice only. Movement
+speed, block and attack checks stay individual. A blocked road or a dead end cannot force a miner away
+from the only reachable route. Miners ignore 盐坨子炮 but can attack passengers once they land.

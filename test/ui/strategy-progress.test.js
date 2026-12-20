@@ -25,3 +25,15 @@ test('规程 counters use separate labels for purchased operators, discounts and
   assert.equal(progress('equipment-merge', 1, 1).badge, '本回合已用尽');
   assert.equal(strategyProgressModel({ progressType: 'special-refresh', remaining: 1 }).badge, '剩余 1 次');
 });
+
+test('团结一心 shows both squad bonuses for each low-tier card, independently of miner count', () => {
+  for (const [lowTier, miners] of [[0, 92], [1, 5], [3, 35], [11, 5]]) {
+    const progress = strategyProgressModel({ progressType: 'united', lowTier, miners, saved: false });
+    assert.deepEqual(progress.lines, [
+      ['矿工游击队', String(miners)],
+      ['矿工攻击力', '+' + lowTier * 6 + '%'],
+      ['矿工生命值', '+' + lowTier * 10 + '%'],
+      ['致命伤害保护', '可用'],
+    ]);
+  }
+});

@@ -1,5 +1,6 @@
 import { html } from './components.js';
 import { progressLabel } from '../itemProgress.js';
+import { minerBonuses } from '../../../shared/united.js';
 import { t, N_ } from '../../../shared/i18n.js';
 
 const LABELS = {
@@ -15,10 +16,12 @@ export function strategyProgressModel(effect) {
   if (!effect) return null;
   const type = effect.progressType || 'refresh';
   if (type === 'united') {
+    const { atkPct, hpPct } = minerBonuses(effect.lowTier);
     const badge = t('矿工 ×{n}', { n: effect.miners });
     return { badge, lines: [
       [t('矿工游击队'), String(effect.miners)],
-      [t('矿工生命值'), '+' + effect.lowTier * 10 + '%'],
+      [t('矿工攻击力'), '+' + atkPct + '%'],
+      [t('矿工生命值'), '+' + hpPct + '%'],
       [t('致命伤害保护'), effect.saved ? t('已消耗') : t('可用')],
     ] };
   }

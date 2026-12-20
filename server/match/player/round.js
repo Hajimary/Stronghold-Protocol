@@ -6,7 +6,7 @@
 // Installed on PlayerState.prototype by server/match/PlayerState.js (a method container: never instantiated; `this` is
 // the player state).
 
-import { UNITED } from '../../../shared/united.js';
+import { UNITED, minerBonuses } from '../../../shared/united.js';
 import { boardOrder, parseKey, pieceDir } from '../board.js';
 import { settlementSnapshot } from '../results.js';
 import { equippedItemProgress } from '../itemProgress.js';
@@ -221,7 +221,8 @@ export class PlayerRound {
     };
     // 规程 bench summons. Default tables have neither effect key, so the field is absent and the input stays as before.
     if (this.bandId === UNITED) {
-      input.miners = { count: bandProgress.miners, hpBonus: bandProgress.lowTier / 10 };
+      const { atkPct, hpPct } = minerBonuses(bandProgress.lowTier);
+      input.miners = { count: bandProgress.miners, atkBonus: atkPct / 100, hpBonus: hpPct / 100 };
       input.unitedTiles = Array.from(this.deployMap(), ([key, cls]) => [...parseKey(key), cls]);
     }
     const bench = regulationBench(this);

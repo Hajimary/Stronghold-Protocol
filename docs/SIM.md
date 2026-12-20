@@ -2073,10 +2073,17 @@ The personal hunt and death counts are part of the server's battle result, never
 
 ### United as One (§37.481)
 
-[miners.js](../server/sim/content/bands/miners.js) spawns KG01 as player-owned mobile tokens. The first five
-start at the blue gate. Each missing personal LP adds three at 0.25 combat-second intervals [ASSUMED].
+[miners.js](../server/sim/content/bands/miners.js) spawns KG01 as player-owned mobile tokens. The blue gate
+sends one immediately, then one every 0.08 combat seconds until all 5 + 3 per missing LP have entered.
+The signed `marchOrder` in `unitInfo` carries the departure number and side (+ upper, − lower) for both
+spawn events and reconnects. Only the first side depends on the battle seed. Each successive miner takes
+the opposite side. [lethania.js](../server/sim/content/bonds/lethania.js) uses the optional marching row
+to prefer different routes to reachable attack tiles. Other pursuers keep their shortest paths. KG01's
+`skipEnemy` excludes the salt cannon from both pursuit and attacks, including while it carries a passenger.
 The simulation never waits for pending reinforcements to resolve the wave. The whole group fills one
 Ursus slot. Each miner belongs to the active bond for stat scaling, mitigation and credited kills.
+The roster bonus applies once at spawn via `directMods`, using the same `atkBonus` and `hpBonus`
+for every miner in that wave. Each tier 1–3 card contributes +6% ATK and +10% HP.
 [unitedDeploy.js](../server/sim/unitedDeploy.js) handles live deployment using stable hand and board uids.
 It maps legal preparation tiles to the actual battlefield and rechecks occupancy, cooldown, facing and
 capacity on every order. A benched unit has no tile. Neither mining squads nor summons spend operator slots.

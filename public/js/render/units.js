@@ -103,9 +103,15 @@ import { FACE_MODES } from './faceModes.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const DIRS = ['UP', 'RIGHT', 'DOWN', 'LEFT'];
-// [ASSUMED] Spread the five KG01 allies on a road cell into two ranks and a centre. Only
-// the models, shadows and bars move. The sim still supplies the shared cell and attack origin.
-const MINER_FORMATION = [[0, 0], [0.34, -0.28], [-0.34, 0.28], [-0.34, -0.28], [0.34, 0.28]];
+// Keep the two files legible along their shared road. The signed order fixes the lane
+// and staggers consecutive pairs, independently of unrelated spawns and view recreation.
+function minerOffset(info) {
+  const id = (info.id >>> 0) || 1;
+  const order = info.marchOrder || (id % 2 ? id : -id);
+  const rank = Math.floor((Math.abs(order) - 1) / 2) % 3;
+  const forward = info.dir === 'LEFT' ? -1 : 1;
+  return [(1 - rank) * 0.31 * forward, Math.sign(order) * (rank === 1 ? 0.3 : 0.23)];
+}
 /** Deploy direction of an ally from a UnitInfo / piece: `dir` (any case), else the legacy `facing` sign. */
 export function unitDir(info) {
   const d = typeof info?.dir === 'string' ? info.dir.toUpperCase() : null;
@@ -702,7 +708,7 @@ export class UnitView {
     this.mirrorX = this.isEnemy && !!(def && def.mirrorX);
     this.isToken = info.kind === 'token';
     this.isMiner = this.isToken && !this.isEnemy && info.defId === MINER;
-    const slot = this.isMiner && MINER_FORMATION[(info.id >>> 0) % MINER_FORMATION.length];
+    const slot = this.isMiner && minerOffset(info);
     this.squadX = slot ? slot[0] : 0;
     this.squadY = slot ? slot[1] : 0;
     this.golden = !!info.golden;
