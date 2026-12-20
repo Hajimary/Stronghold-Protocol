@@ -216,12 +216,35 @@ function findGroundRoute(battle, unit, goals, { idle = false, marchRow = null } 
   const reversed = [];
   for (let k = goal; k >= 0; k = prev[k]) reversed.push([(k / COLS) | 0, k % COLS]);
   reversed.reverse();
-  const first = reversed[1];
+  return groundRoute(battle, startR, reversed, goals.get(goal), goal, idle);
+}
+
+function groundRoute(battle, startR, path, target, goal, idle) {
+  const first = path[1];
   const firstAxis = first ? (first[0] !== startR ? 'y' : 'x') : null;
-  return { path: reversed, target: goals.get(goal), goalKey: goal, idle, version: battle.grid.version,
+  return { path, target, goalKey: goal, idle, version: battle.grid.version,
     // A fractional current position moves along the first route segment before centering its cross-axis. This avoids
     // walking backward to the source-tile center before making any progress toward the target.
     index: first ? 1 : 0, firstAxis };
+}
+
+// An interceptor closes to contact even while in melee reach or beside unrelated
+// targets. Use the shared field's orthogonal parents, never its smoothed diagonals.
+// The ordinary enemy update owns block acquisition, weight and capacity.
+function intercept(battle, unit, dt, order) {
+  let route = unit.mem.lethaniaRoute;
+  if (route?.order !== order) {
+    const { field, target } = order;
+    const path = [];
+    for (let k = unit.tileR * COLS + unit.tileC; k >= 0 && path.length < ROWS * COLS; k = field.parent[k]) {
+      path.push([(k / COLS) | 0, k % COLS]);
+      if (k === field.dest) break;
+    }
+    route = groundRoute(battle, unit.tileR, path, target, field.dest, false);
+    route.order = order;
+    unit.mem.lethaniaRoute = route;
+  }
+  walkPath(battle, unit, route, dt);
 }
 
 function findAttackPosition(battle, unit, targets, marchRow) {
@@ -296,7 +319,7 @@ function walkPath(battle, unit, route, dt) {
   let guard = ROWS * COLS + 2;
   while (budget > EPS && guard-- > 0) { // loop-cap: ROWS * COLS route tiles plus at most 2 alignment/terminal steps
     if (route.index >= route.path.length) {
-      if (route.idle) break;
+      if (route.idle || route.order) break;
       if (!inAttackRange(unit, route.target, unit.x, unit.y)) {
         const [r, c] = route.path[route.path.length - 1];
         const [px, py] = attackPointInTile(unit, route.target, r, c);
@@ -367,11 +390,18 @@ function moveTowardTarget(battle, unit, dt, marchRow = null) {
     || unit.s.moveSpeed <= 0 || battle.time - unit.lastAttackAt < ATTACK_ANIM_TIME - EPS) return;
   if (birthLocal) { unit.mem.lethaniaRoute = null; return; }
 
-  const targets = targetableEnemies(battle, unit);
+  if (unit.mem.unitedDefense) return intercept(battle, unit, dt, unit.mem.unitedDefense);
+  if (unit.mem.lethaniaRoute?.order) unit.mem.lethaniaRoute = null;
+  let targets = targetableEnemies(battle, unit);
   if (targets.some((e) => inAttackRange(unit, e, unit.x, unit.y))) {
     unit.mem.lethaniaRoute = null;
     return;
   }
+
+  // Leave the blue-door threats to the assigned defenders when another front
+  // exists. Everyone can still attack on contact or converge on the last wave.
+  const reserve = unit.mem.unitedNearGate;
+  if (reserve?.size && targets.some((e) => !reserve.has(e))) targets = targets.filter((e) => !reserve.has(e));
 
   if (!targets.length) {
     // A living but currently unselectable enemy is still on the field; hold position rather than using the idle target.

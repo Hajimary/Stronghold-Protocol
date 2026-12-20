@@ -551,6 +551,7 @@ export class Match {
     this._uniteBounds = null;
     this.teamLp = null;
     this.bossPool = null;
+    this.unitedStand = null;
     this.hiddenLayerSum = 0;
     this.hiddenReached = false;
     this.outcome = null;

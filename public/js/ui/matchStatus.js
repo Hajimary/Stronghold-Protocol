@@ -29,6 +29,8 @@ export const OVERTIME_WARN_BEFORE = 30;
  */
 export function bossLevelSeconds(pub, config) {
   if (!isObj(pub) || !BOSS_PHASES.has(pub.phase)) return null;
+  const extra = pub.unitedStand?.duration;
+  if (Number.isFinite(extra) && extra > 0) return extra;
   const mode = isObj(config?.modes) ? config.modes[pub.modeId] : null;
   const v = mode?.rounds?.[String(pub.round)]?.levelMaxPlayTime;
   return Number.isFinite(v) && v > 0 ? v : BOSS_LEVEL_SECONDS;
@@ -51,7 +53,7 @@ export function overtimeDrainPerSec(config) {
  * @param {{ perSec?: number, warnBefore?: number }} [o]
  */
 export function overtimeState(pub, now, { perSec = 1, warnBefore = OVERTIME_WARN_BEFORE } = {}) {
-  if (!isObj(pub) || !BOSS_PHASES.has(pub.phase) || !Number.isFinite(now)) return null;
+  if (!isObj(pub) || !BOSS_PHASES.has(pub.phase) || pub.unitedStand || !Number.isFinite(now)) return null;
   const at = Number(pub.overtimeAt);
   if (!(Number.isFinite(at) && at > 0)) return null;
   if (now < at) {

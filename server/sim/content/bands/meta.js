@@ -43,6 +43,7 @@
 
 import { GEO, gateOf } from '../../../../shared/constants.js';
 import { HUNT_TAG } from '../../../../shared/belloneHunt.js';
+import { UNITED } from '../../../../shared/united.js';
 import { bbCap } from '../../../../shared/plugins/officialBounds.js';
 import { burstLimit } from '../../../../shared/plugins/steps.js';
 import { createRng } from '../../rng.js';
@@ -624,6 +625,15 @@ export function registerMeta(registry) {
     const h = bandMetaHandler(id);
     if (h) registry.band(id, h);
   }
+  // The process-wide registry can be built from a season without 团结一心. The band runs
+  // before 折桠 and 乌啾, leaving both operators the rest of the personal combat balance.
+  registry.band(UNITED, {
+    onPrepStart(ctx) {
+      const n = Math.floor(ctx.tempLayers('ursusShip') * 3 / 10);
+      const taken = ctx.convertTempLayers('ursusShip', n);
+      if (taken > 0) ctx.addLayers('ursusShip', taken);
+    },
+  });
   registry.global('bands_ducklord', duckGlobal);
   registry.global('bands_devices', {
     onRoundStart(ctx) {

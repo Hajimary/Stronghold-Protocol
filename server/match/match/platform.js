@@ -247,6 +247,7 @@ export class MatchPlatform {
       else if (!this.fields.length && this._follows(ps)) this._followScout(ps, { keep: true });
       else {
         let fid = this.watchers.get(playerId);
+        if (!fid && this.unitedStand) { fid = this.unitedStand.fieldId; this.watchers.set(playerId, fid); }
         if (!fid && ps.spectator && this.fields.length) { fid = (this._watchTargetField(ps, this.fields) || this.fields[0]).fieldId; this.watchers.set(playerId, fid); }
         if (fid) this._sendField(playerId, fid);
       }
@@ -273,6 +274,11 @@ export class MatchPlatform {
       // a rehearsal the departed seat was running falls back to the server (DESIGN §14; a no-op without tasks)
       this._rehearsalHostChanged();
       this.markPublic();
+      if (this.unitedStand?.playerId === playerId) {
+        // Only a permanent departure forfeits the remaining time. A disconnect can rejoin this field.
+        this.teamLp = 0;
+        this.runner.forceAll('forced');
+      }
       if (!this.order.some((p) => !p.isBot && !p.left)) {
         this.finish({ victory: false, reason: 'abandoned' });
         return;

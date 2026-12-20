@@ -623,4 +623,16 @@ no Elite operators. Equipment still combines. The blue gate sends 5 + 3 × missi
 on the board adds 6% base ATK and 10% base HP to each miner, including duplicates. The squad counts as one Ursus member, subject to the
 normal draw. Being chosen to help in 联防 also costs the player 1 LP per unsuccessful interception, subject
 to the ordinary per-round cap and personal rescue. Synthetic outcomes do not charge the helper.
-The shared final boss LP is unaffected. Normal preparation layout and inventory survive live actions.
+Normal preparation layout and inventory survive live actions.
+
+At the next preparation, convert floor(30% of personal combat's new temporary Ursus layers) to permanent
+layers before operator conversions. Relief grants none. The only advance hint of the following rule in
+the strategy description is 「如果并没有背水一战的话……」.
+
+In Final Assault or Hidden Core (§37.483) an unused rescue can instead save the shared pool at 1 when
+a leak or overtime would end the fight. Keep the defender's units, boss HP and previous damage. Stop
+the other fields and withdraw the partner. For 234 real seconds of unpaused play only the defender can
+fight. Further leaks cannot spend the last LP. Killing the boss ends the extension immediately, otherwise
+set LP to zero and settle the current boss fight. Every viewer including the defender is shown that
+player's half once at activation. Subsequent manual camera choices win. Music and the HUD follow the
+same server deadline, including reconnects. An admin replay resets the entire encounter to its opening.

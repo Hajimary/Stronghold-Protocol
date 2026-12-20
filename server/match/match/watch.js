@@ -28,6 +28,7 @@ export class MatchWatch {
     if (this.spectators.delete(playerId)) {
       this.watchers.delete(playerId);
       this.watchPref.delete(playerId);
+      this.unitedStand?.manual.delete(playerId);
     }
   }
 
@@ -58,6 +59,7 @@ export class MatchWatch {
     if (this.clientCombat && this.fields.length && this.fields.some((x) => x.cc)) return this._watchClient(ps, fieldId, playerId);
     const f = this.fields.find((x) => x.fieldId === fieldId);
     if (f) {
+      this.unitedStand?.manual.add(ps.playerId);
       this.watchers.set(ps.playerId, fieldId);
       this._watchPrefSet(ps, f, playerId);
       this._sendField(ps.playerId, fieldId);
@@ -224,7 +226,15 @@ export class MatchWatch {
       try { meta = f.battle.fieldMeta(); } catch (e) { this.reportError('fieldMeta', e); return; }
       // A streaming re-run reuses the field ID, but starts a new event timeline.
       if (this._adminRestarting && !f.battleId) f.battleId = this._adminRestarting + '-' + f.fieldId;
+      // A paired board needs a player, not just a field id, to select the right-hand camera.
+      // Follow once on entry / resync. A subsequent manual watch takes precedence.
+      const stand = this.unitedStand;
       this.sendTo(playerId, { t: 'm.field', ...meta, ...interactiveField(this, f, playerId),
+        ...(stand?.fieldId === fieldId ? {
+          players: f.players.slice(),
+          sides: Object.fromEntries(f.battle.players.map(p => [p.playerId, p.mirror ? 'R' : 'L'])),
+          ...(!stand.manual.has(playerId) ? { focusPlayerId: stand.playerId } : {}),
+        } : {}),
         fieldId: f.fieldId, kind: f.kind, live: !!f.live });
       try { this.sendTo(playerId, interactiveSnapshot(this, f, playerId, snapFrame(f.fieldId, f.battle.snapshot()))); } catch (e) { this.reportError('snapshot', e); }
       return;

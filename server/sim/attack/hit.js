@@ -27,6 +27,7 @@ export function officialDamageMark(finalAmount, expectedAmount) {
  */
 export function resolveDamage(battle, ctx) {
   const { source, credit, target, dmg } = ctx;
+  if (source?.unitedExit || credit?.unitedExit) return 0;
   if (!target || !target.alive || target.removed || target.hidden || !target.deployed) return 0;
   if (dmg.type === 'element') return applyElement(battle, ctx);
   // 无来源 (dmg.sourceless, element bursts): hooks see no source — nothing keyed on "damage dealt by X" (ATK-up vs a

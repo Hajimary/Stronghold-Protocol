@@ -11,6 +11,7 @@ const LIVE = new Set([PHASE.COMBAT, PHASE.UNITE, PHASE.FINAL_ASSAULT, PHASE.HIDD
 
 function controls(m, f, ps) {
   return ps?.alive && ps.connected && !ps.left && !ps.isBot
+    && (!m.unitedStand || m.unitedStand.playerId === ps.playerId)
     && f.players.includes(ps.playerId) && m.watchers.get(ps.playerId) === f.fieldId;
 }
 

@@ -2087,3 +2087,11 @@ for every miner in that wave. Each tier 1–3 card contributes +6% ATK and +10% 
 [unitedDeploy.js](../server/sim/unitedDeploy.js) handles live deployment using stable hand and board uids.
 It maps legal preparation tiles to the actual battlefield and rechecks occupancy, cooldown, facing and
 capacity on every order. A benched unit has no tile. Neither mining squads nor summons spend operator slots.
+
+[unitedDefense.js](../server/sim/content/bands/unitedDefense.js) assigns the free defensive group before
+movement. A boss field's first `unitedStand` event isolates the defender and starts replenishment.
+Subsequent events pass elapsed active real seconds from the match. Only departure pacing uses combat
+ticks. [unitedReinforcements.js](../server/sim/content/bands/unitedReinforcements.js) adapts the three
+season definitions into friendly tokens. Dead tokens leave active Ursus refreshes, retaining credit for
+shots in flight. [unitedSolo.js](../server/sim/content/bands/unitedSolo.js) releases partner-owned effects
+without changing the surviving field's simulation clock.

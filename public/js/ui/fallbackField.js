@@ -300,6 +300,7 @@ export function createFallbackView(host, opts = {}) {
     const s = st.snapUnits.get(id);
     if (!info || !s) return null;
     const [, x, y, hp, maxHp, sp, spMax, flags, anim] = s;
+    if (st.camera === 'boss' && (x < st.rect.c0 - 0.5 || x > st.rect.c1 + 0.5)) return null;
     const px = (x - st.rect.c0 + 0.5) * L.tile;
     const py = (st.rect.r1 - y + 0.5) * L.tile;
     const enemy = info.side === 'enemy';
@@ -466,7 +467,14 @@ export function createFallbackView(host, opts = {}) {
       st.deployField = kind === 'bossPrep' ? (o?.side === 'R' ? 'bossR' : 'bossL') : 'normal';
       if (kind === 'bossPrep') st.camera = 'prep';
       else if (kind === 'unite') st.rect = { ...GEO.UNITE_RECT };
-      else if (kind === 'boss') st.rect = { ...GEO.BOSS_RECT };
+      else if (kind === 'boss') {
+        st.rect = { ...(o?.rect ?? GEO.BOSS_RECT) };
+        if (o?.half) {
+          const mid = Math.floor((st.rect.c0 + st.rect.c1) / 2);
+          if (o.side === 'R') st.rect.c0 = mid;
+          else st.rect.c1 = mid;
+        }
+      }
       st.side = o?.side || 'L';
       schedule();
     },

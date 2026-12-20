@@ -89,7 +89,7 @@ import { progressLabel } from '../itemProgress.js';
 import { MoteRing } from './motes.js';
 import { UF, ANIM } from '../../../shared/constants.js';
 import { isYoung } from '../../../shared/bellone.js';
-import { MINER } from '../../../shared/united.js';
+import { isGuerrilla } from '../../../shared/united.js';
 import { SpineActor } from './spine.js';
 import { skillAttackMode } from './skillAttack.js';
 import { MANIFOLD, isManifold, manifoldCopyForm, manifoldAttackForm } from './manifold.js';
@@ -707,7 +707,7 @@ export class UnitView {
     this.modelKY = this.isEnemy ? enemyModelScaleY(def) : 1;
     this.mirrorX = this.isEnemy && !!(def && def.mirrorX);
     this.isToken = info.kind === 'token';
-    this.isMiner = this.isToken && !this.isEnemy && info.defId === MINER;
+    this.isMiner = this.isToken && !this.isEnemy && isGuerrilla(info.defId);
     const slot = this.isMiner && minerOffset(info);
     this.squadX = slot ? slot[0] : 0;
     this.squadY = slot ? slot[1] : 0;

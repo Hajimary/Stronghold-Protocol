@@ -155,7 +155,7 @@ import { net } from '../net.js';
 import { store, useStore, shallowEqual, serverNow, isSpectating } from '../store.js';
 import { battleRunner } from '../battle/runner.js';
 import '../ui/pluginFrame.js';
-import { isClientCombat, observeTarget, teammateProgress, cameraLayers, layerCamera, loneHalf, sidesOf, resumedWatch, followedScout } from '../battle/observe.js';
+import { isClientCombat, observeTarget, teammateProgress, cameraLayers, layerCamera, loneHalf, sidesOf, standFocus, resumedWatch, followedScout } from '../battle/observe.js';
 import { screenStrip, playerBonds, playerLayer, detailBondOwner, toggleBond, popupView } from '../ui/watchBonds.js';
 import { data, getMode } from '../data.js';
 import { audio, resultSpeakerOf, resultVoiceSlot } from '../audio.js';
@@ -328,6 +328,7 @@ function MatchScreen() {
   const { view, kind: viewKind } = useFieldView(hostRef);
 
   const [watching, setWatching] = useState(null);        // fieldId the player chose to watch (null = home)
+  const standFocusRef = useRef(null);
   const [watchWho, setWatchWho] = useState(null);        // { fieldId, playerId }: the teammate picked with 前往查看
   const [drawer, setDrawer] = useState(null);            // 'enemies' | 'info' | null
   const [bondOpen, setBondOpen] = useState(null);        // { id, ownerId, from }: the bond popup and whose bond it shows
@@ -797,7 +798,15 @@ function MatchScreen() {
     // local simulation (client-side combat) feeds a frame per animation frame: no network jitter buffer
     view.raw?.setLocalFeed?.({ on: !!field.local, speed: field.speed });
     // a lone 联防 helper starts on its own half with the ‹ › pill on that half (全景 stays one press away)
-    const helperHalf = field.prep ? null : loneHalf(field);
+    const focus = standFocus(field, standFocusRef.current);
+    if (focus) {
+      standFocusRef.current = focus;
+      setWatching(focus.fieldId);
+      setWatchWho({ fieldId: focus.fieldId, playerId: focus.playerId });
+    }
+    // A metadata refresh after the one-shot focus must keep a manual half / panorama.
+    const resumeHalf = sameBattle && field.focusPlayerId && layer !== 'ALL' ? layer : null;
+    const helperHalf = field.prep ? null : (focus?.side || resumeHalf || loneHalf(field));
     setLayer(helperHalf || 'ALL');
     // a lone player's boss field (solo modes, the odd player of a co-op Final Assault: the `_s` templates route every
     // enemy to the left objective) is framed on its own half like the ‹ › half view; pairs start on 全景
@@ -996,7 +1005,8 @@ function MatchScreen() {
   const whoAppliedRef = useRef({ who: null, field: null });
   useEffect(() => {
     const who = watchWho;
-    if (!view || !who || !field || field.fieldId !== who.fieldId || !field.local || !isCombatPhase(phase)) return;
+    if (!view || !who || !field || field.fieldId !== who.fieldId || !isCombatPhase(phase)) return;
+    if (!field.local && (!pub?.unitedStand || field.focusPlayerId)) return;
     const A = whoAppliedRef.current;
     if (A.who === who && A.field === field) return;
     whoAppliedRef.current = { who, field };
@@ -1070,7 +1080,8 @@ function MatchScreen() {
     // round start): resetting here would fly the camera home and back at every prep phase (item 56)
     const keepScout = (phase === PHASE.SP_DRAFT || phase === PHASE.PREP) && (!alive || spectator)
       && typeof live.current.watching === 'string' && live.current.watching.startsWith('n:');
-    if (!keepScout) {
+    if (!isBossPhase(phase)) standFocusRef.current = null;
+    if (!keepScout && !(isBossPhase(phase) && field?.focusPlayerId)) {
       setWatching(null);
       setWatchWho(null);
     }
@@ -1991,7 +2002,13 @@ function MatchScreen() {
   // (an eliminated player auto-observes a teammate's normal field — research 09 "keep-watching" — without asking)
   const watchedFid = watchingOther ? watching : (cc && combat && !alive && battleState && battleState.watch && battleState.kind === 'normal' ? battleState.fieldId : null);
   // the ‹ › pill: on the 联防 / 最终攻势 field on screen — also one watched with 前往查看 (a leaker, an eliminated spectator)
-  const layers = cc && combat && field && field.local && (!watchingOther || field.fieldId === watching) ? cameraLayers(field, pub, myId) : [];
+  const layers = combat && field && ((cc && field.local) || pub?.unitedStand) && (!watchingOther || field.fieldId === watching) ? cameraLayers(field, pub, myId) : [];
+  // Streaming fields have their initial camera set on entry. Only explicit arrow presses
+  // request another flight, so setting the initial layer cannot start a second one.
+  const selectStandLayer = (next) => {
+    setLayer(next);
+    setCam('boss', layerCamera(field, next, sidesOf(field)[myId] || 'L'));
+  };
   const progress = cc && phase === PHASE.COMBAT ? teammateProgress(pub, myId) : null;
   // the bond strip follows the player on screen (DESIGN §20.15, ui/watchBonds.js): a teammate's board / battle (前往查看,
   // an eliminated player's auto-observed field) → their bonds; a 联防 / 最终攻势 field → the player on the ‹ › half (全景:
@@ -2220,7 +2237,8 @@ function MatchScreen() {
 
       ${combat || mode === 'settle' ? html`<${CombatHud} pub=${pub} myId=${myId} watching=${watchingNow} hud=${hud} myDone=${!!myDone && alive}
         spectating=${!alive} spectator=${spectator} onWatch=${watchField} move=${belloneMove} united=${!!united}
-        client=${cc ? { progress, observing: observingName ? { name: observingName } : null, onBack: alive ? backHome : null, layers, layer, onLayer: setLayer } : null} />` : null}
+        client=${cc ? { progress, observing: observingName ? { name: observingName } : null, onBack: alive ? backHome : null, layers, layer, onLayer: setLayer }
+          : layers.length ? { layers, layer, onLayer: selectStandLayer } : null} />` : null}
 
       ${united ? html`<${UnitedBench} key=${united.battleId} state=${united} current=${currentUnited} view=${view}
         host=${hostRef.current} ownerId=${myId} shown=${ownShown} closePanels=${closePanels}

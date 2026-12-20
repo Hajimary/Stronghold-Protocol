@@ -1,8 +1,17 @@
-// Personal strategy state. No shared boss LP or simulated deaths can consume the one rescue.
+// Personal strategy state. The ordinary rescue and the last stand share a single use.
 export const UNITED = 'band_united';
 export const MINER = 'enemy_3010_mcreep';
+export const UNITED_GUARD = 'enemy_1081_sotisd';
+export const UNITED_ARTILLERY = 'enemy_10122_uacann_2';
+export const UNITED_DRONE = 'enemy_1112_emppnt_2';
+
+export function isGuerrilla(id) {
+  return id === MINER || id === UNITED_GUARD || id === UNITED_ARTILLERY || id === UNITED_DRONE;
+}
+
 export const UNITED_CAP = 10;
 export const UNITED_LP = 30;
+export const UNITED_STAND_SECONDS = 234;
 
 export function minerCount(lp) {
   const life = Math.max(1, Math.min(UNITED_LP, Math.trunc(lp)));

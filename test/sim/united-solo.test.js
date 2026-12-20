@@ -1,0 +1,157 @@
+// 团结一心: the last stand continues the same field, without the other player's combat effects.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { MINER, UNITED } from '../../shared/united.js';
+import { isolateUnited } from '../../server/sim/content/bands/unitedSolo.js';
+import { deployUnited } from '../../server/sim/unitedDeploy.js';
+import { chessRec, enemyRec, makeBattle } from '../helpers/battleHarness.js';
+
+const guard = chessRec({ id: 'guard', stats: { respawnTime: 1, cost: 0 } });
+const piece = (uid, col) => ({ uid, chessId: 'guard', row: 9, col });
+const token = { def: { name: 'test', stats: guard.stats } };
+
+function fixture(kind = 'boss', solo = false) {
+  const players = [{
+    playerId: 'p', side: 'R', bandId: UNITED, units: [piece(11, 4)],
+    bench: [{ kind: 'chess', chessId: 'guard', uid: 12 }], unitedTiles: [[10, 4, 'melee']],
+  }];
+  if (!solo) players.push({ playerId: 'q', side: 'L', units: [piece(21, 5), piece(22, 6)] });
+  const h = makeBattle({
+    kind, players, content: 'none', autoFinish: false,
+    defs: { chess: { guard }, enemies: { enemy_test: enemyRec({ speed: 0, hp: 100000 }) } },
+    sharedBoss: { maxHp: 100000, hp: 80000, damage(_pid, n) { this.hp -= n; } },
+  });
+  h.step();
+  return h;
+}
+
+for (const kind of ['boss', 'hidden']) test(kind + ' isolates only the partner, preserving the field, roster and prior contributions', () => {
+  const h = fixture(kind);
+  const b = h.b, p = h.unit(11), q = h.unit(21), down = h.unit(22);
+  const before = structuredClone(q.player.input);
+  const boss = h.spawn('enemy_test', { tag: 'boss', ownerPlayerId: 'q', pos: [2, 10] });
+  const enemy = h.spawn('enemy_test', { ownerPlayerId: 'q', pos: [q.tileR, q.tileC] });
+  b._checkBlock(enemy);
+  assert.equal(enemy.blockedBy?.id, q.id);
+  const mine = b.spawnToken(p, 'mine', 4, 13, token);
+  const theirs = b.spawnToken(q, 'theirs', 4, 4, token);
+  const neutral = b.spawnDevice('crate', 4, 8, { obstacle: true });
+  const turret = b.spawnDevice('turret', 3, 8, { obstacle: true });
+  turret.ownerId = 'q';
+  b.kill(down, enemy);
+  assert.ok(b.isDown(down));
+  b.dealDamage({ source: q, target: boss, amount: 1234, type: 'true' });
+  assert.equal(b.sharedBoss.hp, 78766);
+  let endings = 0;
+  q.skill.active = true;
+  q.skill.end = () => { endings++; };
+  b.on('death', () => { endings++; });
+  b.on('kill', () => { endings++; });
+  assert.equal(isolateUnited(b, 'q'), false);
+  assert.equal(isolateUnited(b, 'p'), true);
+  assert.equal(isolateUnited(b, 'p'), false);
+  assert.equal(b.unitedSoloId, 'p');
+  assert.equal(endings, 0);
+  assert.equal(enemy.blockedBy, null);
+  assert.equal(b.sharedBoss.hp, 78766);
+  assert.equal(b.grid.isObstacle(3, 8), false);
+  assert.ok(b.grid.isObstacle(4, 8));
+  for (const u of [q, down, theirs, turret]) {
+    assert.ok(u.removed && !u.alive && !u.deployed);
+    assert.equal(b.isReservedTile(u.tileR, u.tileC), false);
+    assert.equal(b.fieldMeta().units.some(x => x.id === u.id), false);
+    assert.equal(b.snapshot().units.some(x => x[0] === u.id), false);
+    assert.equal(b.redeploy(u), false);
+  }
+  assert.equal(b.snapshot().down, undefined);
+  for (const u of [p, mine, neutral, boss, enemy]) assert.ok(u.alive && u.deployed);
+  assert.equal(b.spawnToken(q, 'late', 4, 4, token), null);
+  assert.equal(b.spawnToken('q', 'late', 4, 4, token), null);
+  assert.equal(b.spawnOperator('q', 'guard', 4, 4), null);
+  assert.ok(deployUnited(b, 'p', { uid: 12, row: 3, col: 16, dir: 'LEFT' }));
+  h.run(2);
+  assert.equal(down.alive, false);
+  assert.deepEqual(q.player.input, before);
+  b.forceEnd('test');
+  const res = h.result().perPlayer.q;
+  assert.equal(res.deaths, 1);
+  assert.equal(res.bossDamage, 1234);
+  assert.equal(res.unitStats.find(x => x.uid === 21).dmg, 1234);
+  assert.equal(b.errorCount, 0);
+  h.invariants();
+});
+
+test('delayed damage, active effects and in-flight shells cannot carry the partner through the transition', () => {
+  const h = fixture();
+  const b = h.b, p = h.unit(11), q = h.unit(21);
+  const boss = h.spawn('enemy_test', { tag: 'boss', ownerPlayerId: 'q', pos: [2, 10] });
+  let other = 0, own = 0;
+  const removed = () => { other++; };
+  b.addBuff(boss, { key: 'partner', source: q, onTick: removed, onRemove: removed });
+  b.addBuff(boss, { key: 'own', source: p });
+  b.addBuff(p, { key: 'ally', source: q, onRemove: removed });
+  b.after(0.1, removed, { owner: q });
+  b.every(0.1, removed, { owner: q.player });
+  b.on('tick', removed, { owner: q });
+  b.addProjectile({ from: q, target: boss, onHit: removed });
+  b.addProjectile({ from: p, target: boss, onHit: () => { own++; } });
+  b.after(0.1, () => {
+    b.dealDamage({ source: q, target: boss, amount: 123, type: 'true' });
+    b.dealDamage({ source: null, credit: q, target: boss, amount: 123, type: 'true' });
+    b.dealHPLose({ source: q, target: boss, amount: 123 });
+    b.dealElementDamage({ source: q, target: boss, amount: 500, element: 'burn' });
+    b.applyStatus(boss, 'stun', { source: q, duration: 5 });
+    b.addProjectile({ from: q, target: boss, onHit: removed });
+    b.kill(boss, q);
+    b.heal({ source: q, target: p, amount: 5 });
+  });
+  assert.ok(isolateUnited(b, 'p'));
+  b.dealDamage({ source: boss, target: p, amount: 10, type: 'true' });
+  b.dealDamage({ source: p, target: boss, amount: 10, type: 'true' });
+  h.run(2);
+  assert.equal(other, 0);
+  assert.equal(own, 1);
+  assert.ok(!boss.hasBuff('partner') && !p.hasBuff('ally') && boss.hasBuff('own'));
+  assert.equal(boss.s.flags.stun, false);
+  assert.equal(boss.elem.burn, 0);
+  assert.equal(b.sharedBoss.hp, 79990);
+  assert.equal(p.hp, p.maxHp - 10);
+  assert.equal(b.errorCount, 0);
+  h.invariants();
+});
+
+test('a lone player still enters overtime and no non-boss field can enter it', () => {
+  const { b } = fixture('hidden', true);
+  assert.equal(isolateUnited(b, 'p'), true);
+  assert.equal(b.unitedSoloId, 'p');
+  assert.equal(b.allies('p').length, 1);
+  for (const kind of ['normal', 'unite']) {
+    const h = fixture(kind);
+    assert.equal(isolateUnited(h.b, 'p'), false);
+    assert.equal(h.b.unitedSoloId, undefined);
+    assert.ok(h.unit(21).alive);
+  }
+});
+
+test('only the matching stand pulse isolates a live field and the original miner continues marching', () => {
+  const h = makeBattle({
+    kind: 'hidden', defs: { chess: { guard } },
+    players: [
+      { playerId: 'q', side: 'L', units: [piece(21, 4)] },
+      { playerId: 'p', side: 'R', bandId: UNITED, units: [], miners: { count: 1 } },
+    ],
+  });
+  h.step();
+  const { b } = h;
+  const miner = h.unit(MINER);
+  b.emit('unitedStand', { playerId: 'q', elapsed: 0 });
+  assert.ok(h.unit(21).alive && miner.alive);
+  assert.equal(b.unitedSoloId, undefined);
+  b.emit('unitedStand', { playerId: 'p', elapsed: 0 });
+  h.run(0.5);
+  assert.equal(b.unitedSoloId, 'p');
+  assert.ok(!h.unit(21).alive && miner.alive);
+  assert.ok(h.allies().length > 1 && h.allies().every(u => u.ownerId === 'p'));
+  assert.equal(b.errorCount, 0);
+  h.invariants();
+});

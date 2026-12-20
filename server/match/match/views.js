@@ -12,7 +12,7 @@ import { boardOrder, pieceDir } from '../board.js';
 import { cardView } from '../choices.js';
 import { bountySpawns, personalAdditions, previewOf } from '../waves.js';
 import { normalWaveFor } from '../adminWave.js';
-import { UNITED, unitedLoss } from '../../../shared/united.js';
+import { UNITED, unitedLoss, UNITED_STAND_SECONDS } from '../../../shared/united.js';
 import { BELLONE, youngLoss } from '../../../shared/bellone.js';
 import { timelineAt } from '../fields.js';
 import { bossFieldPlacement } from '../finalAssault.js';
@@ -63,6 +63,7 @@ export class MatchViews {
         return this.sp && this.spTurn() === ps.playerId ? 'deciding' : 'acting';
       case PHASE.PREP: return ps.ready ? 'ready' : 'acting';
       case PHASE.COMBAT: case PHASE.FINAL_ASSAULT: case PHASE.HIDDEN_CORE: {
+        if (this.unitedStand && ps.playerId !== this.unitedStand.playerId) return 'done';
         const f = this.fields.find((x) => x.players.includes(ps.playerId));
         return f && f.live ? 'combat' : 'done';
       }
@@ -158,6 +159,7 @@ export class MatchViews {
     };
     if (this.offers.length) v.offers = this.offerViews();
     if (this.teamLp != null) v.teamLp = Math.max(0, Math.round(this.teamLp));
+    if (this.unitedStand) v.unitedStand = { playerId: this.unitedStand.playerId, duration: UNITED_STAND_SECONDS };
     // 最终攻势 / 隐秘核心: when the overtime drain starts (ms epoch; `deadline` is the level's 120 s countdown)
     if ((this.phase === PHASE.FINAL_ASSAULT || this.phase === PHASE.HIDDEN_CORE) && this.overtimeAt) v.overtimeAt = this.overtimeAt;
     if (this.bossPool) {

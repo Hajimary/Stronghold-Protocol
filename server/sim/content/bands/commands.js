@@ -77,6 +77,7 @@ function installChest(battle, ps, mark) {
     const hp = rec?.stats?.maxHp > 0 ? rec.stats.maxHp : 100;
     chest = battle.spawnDevice(CHEST_ENEMY, r, c, { hp, atk: 0, blockCnt: 0, name: rec?.name });
     if (!chest) return;
+    chest.mem.commandOwnerId = ps.playerId; // keep this a neutral device for targeting and credit
     spawned = true;
     battle.addBuff(chest, { key: 'command:chest', flags: { untargetable: true, invulnerable: true, noMove: true }, persist: true });
   });

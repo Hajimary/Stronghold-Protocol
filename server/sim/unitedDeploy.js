@@ -9,7 +9,7 @@ import { isDir } from './dir.js';
 
 function owner(battle, playerId) {
   const p = battle?.getPlayer?.(playerId);
-  return p?.bandId === UNITED && p.unitedReserves ? p : null;
+  return p?.bandId === UNITED && p.unitedReserves && !p.unitedExit ? p : null;
 }
 
 const active = u => u.alive && u.deployed;

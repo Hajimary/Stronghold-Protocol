@@ -99,7 +99,16 @@ export { VOICE_TREES } from './voicePrefs.js';
 import { downloadVoiceLanguages, voiceDownloadStore } from './voiceDownloads.js';
 import { PHASE } from '../../shared/constants.js';
 import { mediaUrl } from './media.js';
+import { serverNow } from './store.js';
 import { unhashedUrl } from '../../shared/assetPaths.js';
+
+const STAND_BGM = 'united-stand';
+const STAND_URL = '/assets/audio/bgm/united-stand.mp3';
+
+function bossBgmKey(pub) {
+  const id = (pub.phase === PHASE.HIDDEN_CORE && pub.hiddenBossId) || pub.bossId;
+  return id ? `boss:${id}` : 'boss';
+}
 
 const MAX_VOICES = 8;
 // [ASSUMED] Remake anti-spam intervals, retained at high game speeds; not official audio pool parameters (#680).
@@ -169,7 +178,7 @@ const SKILL_MODE_FILE = /_(d|h|s)\d*\.mp3$/i;
  * @param {any} pub m.public (may be null)
  * @param {0|1|null} [combatTrack] the round's own 开战 track index into `bgm.combatAlts` (combatTrackFor; omitted ⇒
  *   plain 'combat', i.e. the manifest's default combat track)
- * @returns {string|null} 'lobby' | 'prep' | 'combat' | 'combat:<i>' | 'unite' | 'boss' | 'boss:<bossId>' | null
+ * @returns {string|null} 'lobby' | 'prep' | 'combat' | 'combat:<i>' | 'unite' | 'boss' | 'boss:<bossId>' | 'united-stand' | null
  */
 export function bgmKeyFor(route, pub, combatTrack = null) {
   if (route !== 'game') return route === 'title' || route === 'lobby' || route === 'room' ? 'lobby' : null;
@@ -187,9 +196,11 @@ export function bgmKeyFor(route, pub, combatTrack = null) {
       // 开战 BGM: the round's own track — 骑士之日 / 无畏者 are fixed per round, not drawn (combatTrackFor)
       return combatTrack == null ? 'combat' : `combat:${combatTrack ? 1 : 0}`;
     case PHASE.FINAL_ASSAULT:
-      return pub.bossId ? `boss:${pub.bossId}` : 'boss';
     case PHASE.HIDDEN_CORE:
-      return pub.hiddenBossId ? `boss:${pub.hiddenBossId}` : pub.bossId ? `boss:${pub.bossId}` : 'boss';
+      // The final public update clears the deadline before the result screen arrives. Don't restart a boss intro.
+      if (pub.deadline === 0 && (pub.bossHp?.hp === 0 || pub.teamLp === 0)) return null;
+      if (pub.unitedStand) return pub.paused || !(pub.deadline > 0) ? null : STAND_BGM;
+      return bossBgmKey(pub);
     default:
       return 'prep';
   }
@@ -301,6 +312,7 @@ function seasonBgm(audio, key, season) {
  * @returns {{ intro: string|null, loop: string }|null}
  */
 export function resolveBgm(manifest, key, season = null) {
+  if (key === STAND_BGM) return { intro: null, loop: STAND_URL };
   const audio = manifest?.audio;
   if (!audio || !key) return null;
   const own = seasonBgm(audio, key, season);
@@ -804,6 +816,7 @@ export class AudioManager {
     this.bgm = null;          // { key, loopUrl, nodes: [{src, gain}], gain }
     this.bgmToken = 0;
     this.bgmStarting = null;  // { url, token } of the loop _startBgm is loading (kept by _trimBuffers while the token holds)
+    this.standClock = null;   // the server deadline and duration of the one-shot boss track
     this.lobbyTrack = null;   // 自定义大厅音乐: { id, read } of the player's own file (setLobbyTrack), else null
     this.onLobbyTrackFailed = null; // called when that file would not decode (the official track plays instead)
     this.units = new Map();   // battle unit id → defId
@@ -867,6 +880,11 @@ export class AudioManager {
         this.ctx.addEventListener?.('statechange', () => {
           const s = this.ctx?.state;
           if (s && s !== 'running' && s !== 'closed' && !this.win?.document?.hidden) this._armUnlock();
+          // While hidden/interrupted the context clock stops but the room clock can keep moving.
+          if (this.lastBgmKey === STAND_BGM) {
+            if (s === 'running') this.refreshBgm();
+            else { ++this.bgmToken; this._fadeOutBgm(); }
+          }
         });
       } catch { /* ignore */ }
       this._applyVolumes();
@@ -1165,7 +1183,7 @@ export class AudioManager {
       // once the manifest arrives (installAudio runs before data.load('assets')).
       const playKey = playingKey(key, this.getManifest(), this.season, this.combatTrack);
       if (!this.ctx) { this.wantBgm = key; return; }
-      if (this.bgmSilent) {
+      if (this.bgmSilent || (key === STAND_BGM && this.ctx.state && this.ctx.state !== 'running')) {
         this.wantBgm = key;
         const silentTrack = this._bgmTrack(playKey);
         if (this.bgm && silentTrack && this.bgm.loopUrl === silentTrack.loop) { this.bgm.key = playKey; return; }
@@ -1176,7 +1194,8 @@ export class AudioManager {
       this.wantBgm = null;
       const track = this._bgmTrack(playKey);
       if (this.bgm && track && this.bgm.loopUrl === track.loop) { this.bgm.key = playKey; return; }
-      if (!track && !this.bgm) return;
+      // Even a silent transition must invalidate a pending decode (e.g. pausing during the download).
+      if (!track && !this.bgm && this.bgmStarting?.token !== this.bgmToken) return;
       const token = ++this.bgmToken;
       this._fadeOutBgm();
       if (!track) return;
@@ -1238,6 +1257,11 @@ export class AudioManager {
     this.bgmStarting = { url: track.loop, token };
     const [intro, loop] = await Promise.all([track.intro ? this._buffer(track.intro) : null, this._buffer(track.loop)]);
     if (token !== this.bgmToken || !this.ctx) return;
+    if (!loop && key === STAND_BGM && this.standClock) {
+      this.standClock.failed = true;
+      this.playBgm(this.standClock.fallback);
+      return;
+    }
     // the player's own lobby track that would not load (its file gone or no longer decodable): the official track, and
     // ui/lobbyMedia.js is told (onLobbyTrackFailed) so the switch shows it off
     if (!loop && this.lobbyTrack && track.loop === LOCAL_BGM + this.lobbyTrack.id) {
@@ -1256,9 +1280,14 @@ export class AudioManager {
     if (!loop) return;
     try {
       const ctx = this.ctx;
+      // Seek *after* decoding: first gesture, reconnect, download and pause all use the same real-time clock.
+      const clock = key === STAND_BGM ? this.standClock : null;
+      const remaining = clock ? Math.min(clock.duration, (clock.deadline - serverNow()) / 1000) : 0;
+      const offset = clock ? clock.duration - remaining : 0;
+      if (key === STAND_BGM && (!(remaining > 0) || offset >= loop.duration)) return;
       const gain = ctx.createGain();
       gain.connect(this.bgmGain);
-      const t0 = ctx.currentTime + 0.05;
+      const t0 = ctx.currentTime + (clock ? 0 : 0.05);
       gain.gain.setValueAtTime(0, t0);
       gain.gain.linearRampToValueAtTime(1, t0 + FADE_S);
       const nodes = [];
@@ -1278,14 +1307,15 @@ export class AudioManager {
       }
       const s = ctx.createBufferSource();
       s.buffer = loop;
-      s.loop = true;
+      s.loop = !clock;
       const g = ctx.createGain();
       s.connect(g); g.connect(gain);
       if (intro) {
         g.gain.setValueAtTime(0, loopAt);
         g.gain.linearRampToValueAtTime(1, loopAt + Math.min(XFADE_S, intro.duration / 2));
       }
-      s.start(loopAt);
+      if (clock) s.start(loopAt, offset, remaining);
+      else s.start(loopAt);
       nodes.push({ src: s, gain: g });
       this.bgm = { key, loopUrl: track.loop, nodes, gain };
     } catch (err) { this._warn('bgm-start', err); }
@@ -1296,6 +1326,11 @@ export class AudioManager {
     this.bgm = null;
     if (!cur || !this.ctx) return;
     try {
+      if (cur.key === STAND_BGM) {
+        cur.gain.disconnect();
+        for (const n of cur.nodes) n.src.stop();
+        return;
+      }
       const t = this.ctx.currentTime;
       cur.gain.gain.cancelScheduledValues(t);
       cur.gain.gain.setValueAtTime(cur.gain.gain.value, t);
@@ -2043,7 +2078,13 @@ export function installAudio(deps) {
           const track = combatTrackFor(pub?.round);
           audio.combatTrack = track;
           audio.setSeason(seasonAt(s), { replay: false });
-          audio.playBgm(bgmKeyFor(deps.selectRoute(s), pub, track));
+          const key = bgmKeyFor(deps.selectRoute(s), pub, track);
+          if (key !== STAND_BGM) audio.standClock = null;
+          else if (audio.standClock?.deadline !== pub.deadline) {
+            if (audio.standClock) audio.playBgm(null);
+            audio.standClock = { deadline: pub.deadline, duration: pub.unitedStand.duration, fallback: bossBgmKey(pub) };
+          }
+          audio.playBgm(audio.standClock?.failed ? audio.standClock.fallback : key);
         } catch { /* ignore */ }
       };
       sync(deps.getState());
@@ -2066,7 +2107,10 @@ export function installAudio(deps) {
         // A manifest that arrives with no route change makes both seasonAt calls read the new table, so they stay
         // equal. Comparing the stored season picks up a version-id table once assets have loaded (main.js also
         // setSeason when that file arrives).
-        if (s.match?.public?.phase !== prev?.match?.public?.phase || s.room !== prev?.room || s.session !== prev?.session
+        const pub = s.match?.public, before = prev?.match?.public;
+        const standChanged = !!pub?.unitedStand !== !!before?.unitedStand
+          || (pub?.unitedStand && (pub.deadline !== before?.deadline || pub.paused !== before?.paused));
+        if (standChanged || pub?.phase !== before?.phase || s.room !== prev?.room || s.session !== prev?.session
           || s.match?.public?.bossId !== prev?.match?.public?.bossId
           || (seasonOf && (seasonAt(s) !== seasonAt(prev) || seasonAt(s) !== audio.season))) sync(s);
       });

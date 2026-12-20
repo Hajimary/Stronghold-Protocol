@@ -748,6 +748,11 @@ function installEgir2(battle, pid, effectId, members) {
 
 function installUrsus(battle, pid, effectId, members) {
   const bb = bbOf('ursusShip', effectId, K.ursus);
+  // Operators can redeploy, but each guerrilla replacement is a new token. Keep only
+  // current tokens in the refresh and periodic damage loops, even in a long last stand.
+  const recipients = new Set(members);
+  const squad = battle.getPlayer(pid)?.input?.miners;
+  const ownsGuerrilla = (u) => squad && u.ownerId === pid && S.isMiner(u);
   const bonuses = () => {
     const L = S.bondLayers(battle, pid, 'ursusShip');
     return S.directMods({
@@ -757,21 +762,18 @@ function installUrsus(battle, pid, effectId, members) {
   };
   const apply = () => {
     const mods = bonuses();
-    for (const u of members) S.passiveBuff(battle, u, 'bond:ursus', mods);
+    for (const u of recipients) S.passiveBuff(battle, u, 'bond:ursus', mods);
   };
   apply();
   onLayers(battle, pid, 'ursusShip', apply);
-  const set = new Set(members);
-  // 团结一心 sends its units after bond installation, including reinforcements mid-wave.
-  // Keep them on the same live membership list used by both tiers and by layer refreshes.
-  if (battle.getPlayer(pid)?.input?.miners) battle.on('deploy', ({ unit }) => {
-    if (unit.ownerId !== pid || !S.isMiner(unit) || set.has(unit)) return;
-    members.push(unit);
-    set.add(unit);
+  if (squad) battle.on('deploy', ({ unit }) => {
+    if (!ownsGuerrilla(unit) || !S.onField(unit) || recipients.has(unit)) return;
+    recipients.add(unit);
     S.passiveBuff(battle, unit, 'bond:ursus', bonuses());
   });
   const six = reached(battle, pid, 'ursusShip', bb.power_bond_char_cnt);
   battle.on('death', (c) => {
+    if (c.unit?.kind === 'token') recipients.delete(c.unit);
     // act3autochess_bond_eff_ursus ON_TARGET_KILLED has no side, faction or unit-type filter.
     // The bond text 「击倒其他单位」 excludes the credited member's own finish. The template node
     // itself has no self-exclusion node; that reading is the published description.
@@ -779,14 +781,15 @@ function installUrsus(battle, pid, effectId, members) {
     const dead = c.unit;
     const killer = c.killer;
     const who = killer?.kind === 'token' && !S.isMiner(killer) ? killer.ownerUnit : killer;
-    if (!who || who === dead || !set.has(who)) return;
+    // Delayed shells and burns still belong to their shooter after it leaves the field.
+    if (!who || who === dead || (!recipients.has(who) && !ownsGuerrilla(who))) return;
     const n = six ? num(bb['temp_bond_stack_cnt[power]'], 4) : num(bb.temp_bond_stack_cnt, 2);
     const extra = ursusTempExtra(battle, pid);
     addTemp(battle, pid, 'ursusShip', n + (extra > 0 ? extra : 0));
   });
   battle.on('hit', (c) => {
     const u = c.target, dmg = c.dmg;
-    if (!set.has(u) || !dmg || dmg.type === 'true' || tagged(dmg, 'bond:ursus')) return;
+    if (!recipients.has(u) || !dmg || dmg.type === 'true' || tagged(dmg, 'bond:ursus')) return;
     const L = S.bondLayers(battle, pid, 'ursusShip');
     const r = scaled(bb, 'damage_one_minus_base', 'damage_one_minus_per_stack', L, 'damage_one_minus_max');
     const cut = Math.max(0, Math.min(num(bb.damage_one_minus_max, 1), r));
@@ -810,7 +813,7 @@ function installUrsus(battle, pid, effectId, members) {
     const L = S.bondLayers(battle, pid, 'ursusShip');
     const scale = num(bb.atk_scale_base) + num(bb.atk_scale_per_stack) * L;
     if (!(scale > 0)) return;
-    for (const m of members) {
+    for (const m of recipients) {
       if (!S.onField(m) || !m.blocking || !m.blocking.length) continue;
       const amount = scale * num(m.s.atk);
       for (const e of m.blocking) {

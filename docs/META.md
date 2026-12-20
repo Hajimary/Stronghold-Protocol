@@ -1595,5 +1595,12 @@ The progress panel and battle input use the same percentages.
 `bench` carries hand operators with the same loadouts as the board. `unitedTiles` carries the owner's
 deploy classes. No action mutates the preparation inventory. A complete squad joins a participating helper.
 Only charge the same unresolved, billable enemies attributed to leakers, capped once for the helper.
-[united.js](../shared/united.js) shares a pure preview with settlement. Only settlement consumes protection,
-including when a charge at 1 LP costs 0. The boss pool, exits and test commands stay independent.
+[united.js](../shared/united.js) shares a pure preview with settlement. Regular combat consumes protection at settlement,
+including when a charge at 1 LP costs 0. Exits and test commands stay independent.
+
+`onPrepStart` converts 30% of new personal temporary Ursus layers, rounded down, before other consumers.
+In a server-run final or hidden fight, the same unused rescue can be spent when shared LP reaches zero.
+While active, `m.public.unitedStand` carries `playerId` and `duration`. `deadline` is the shared end
+timestamp for music and countdown. `m.field.focusPlayerId` selects the initial half for all viewers,
+including spectators. Repeated snapshots carry no camera commands. The audio file is installed separately
+as `public/assets/audio/bgm/united-stand.mp3` on the game server.

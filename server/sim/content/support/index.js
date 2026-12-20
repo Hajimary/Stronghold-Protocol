@@ -18,7 +18,7 @@
 //     `PlayerBattleInput.contentInfo`, written by the `global:contentb_info` meta handler (support/meta.js).
 
 import { getData } from '../../../data.js';
-import { MINER } from '../../../../shared/united.js';
+import { isGuerrilla } from '../../../../shared/united.js';
 import { grantedBondsByMorph } from '../../../../shared/plugins/rules.js';
 import { RECORD_MAPS } from '../../../../shared/plugins/dataUtils.js';
 import { COLS, DIRECT_BONUS_STACKING } from '../../constants.js';
@@ -259,7 +259,7 @@ export const goldenItemCount = (u) => itemsOf(u).filter(isGoldenId).length;
 
 const BONDS = new WeakMap();
 const MINER_BONDS = Object.freeze(['ursusShip']);
-export const isMiner = (u) => u?.kind === 'token' && u.defId === MINER;
+export const isMiner = (u) => u?.kind === 'token' && isGuerrilla(u.defId);
 /**
  * A unit's own bonds: the chess's data bonds + bonds granted by 变形同构体 (an item with `canGiveBond` worn together
  * with an item that has a `giveBondId`; same rule as server/match/bondsMeta.js pieceBonds). Only KG01 has its own

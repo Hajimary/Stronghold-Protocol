@@ -395,21 +395,27 @@ export function secondsLeft(deadline) {
   return Math.max(0, Math.ceil((deadline - serverNow()) / 1000));
 }
 
+export function countdownText(remain, minutes = false) {
+  if (remain == null) return '--';
+  if (minutes) return `${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, '0')}`;
+  return String(Math.min(999, remain)).padStart(2, '0');
+}
+
 /**
  * 7-segment countdown with "COUNTDOWN" micro label and a 5-bar gauge; turns orange ≤ warnAt s.
  * Untimed (no `seconds` and no deadline — the server sends deadline 0 for every phase outside the battles of a solo
  * match, Match.soloUntimed): renders nothing at all. It used to draw a "--" placeholder with the COUNTDOWN label,
  * which reads as a timer (user playtest #4 item 3; css/screens/loadout.css keeps hiding the old placeholder).
- * @param {{ deadline?: number, seconds?: number, total?: number, warnAt?: number, label?: string,
+ * @param {{ deadline?: number, seconds?: number, total?: number, warnAt?: number, label?: string, minutes?: boolean,
  *   size?: 'sm'|'md'|'lg', gauge?: boolean, onExpire?: Function, class?: string }} props
  *   deadline: server epoch ms (live); seconds: static value (overrides deadline); total: seconds for the gauge.
  */
-export function Countdown({ deadline, seconds, total, warnAt = 10, label = 'COUNTDOWN', size = 'md', gauge = true, onExpire, class: cls }) {
+export function Countdown({ deadline, seconds, total, warnAt = 10, label = 'COUNTDOWN', size = 'md', gauge = true, minutes = false, onExpire, class: cls }) {
   const live = seconds == null && hasDeadline(deadline);
   useTicker(live ? 200 : 0);
   const remain = seconds != null && Number.isFinite(Number(seconds)) ? Math.max(0, Math.floor(Number(seconds))) : live ? secondsLeft(deadline) : null;
   const warn = remain != null && remain <= warnAt;
-  const text = remain == null ? '--' : String(Math.min(999, remain)).padStart(2, '0');
+  const text = countdownText(remain, minutes);
   const bars = 5;
   const lit = remain == null ? 0 : Number.isFinite(total) && total > 0 ? Math.max(0, Math.min(bars, Math.ceil((remain / total) * bars))) : bars;
 

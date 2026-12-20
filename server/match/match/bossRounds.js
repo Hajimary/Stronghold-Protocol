@@ -6,7 +6,9 @@
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
 import { youngLoss } from '../../../shared/bellone.js';
+import { UNITED, UNITED_STAND_SECONDS } from '../../../shared/united.js';
 import { PHASE, GEO } from '../../../shared/constants.js';
+import { TICK } from '../../sim/constants.js';
 import { createRng, deriveSeed } from '../../sim/rng.js';
 import { creditedKillsOf } from '../../sim/spec.js';
 import { buildBossWave, bountySpawns } from '../waves.js';
@@ -45,6 +47,7 @@ export class MatchBoss {
     if (!alive.length) { this.finish({ victory: false, reason: 'eliminated' }); return; }
     this.phase = hidden ? PHASE.HIDDEN_CORE : PHASE.FINAL_ASSAULT;
     this.lastResults = new Map();
+    this.unitedStand = null;
     // A boss attempt debits LP and credits damage *during* the fight, before
     // _finishFinal applies any rewards. Reset just that live accounting. In
     // particular the Hidden Core starts with the LP left by the previous boss.
@@ -52,10 +55,13 @@ export class MatchBoss {
       if (!hidden) this._openTeamLp();
       this._bossOpening = {
         round: this.round, hidden, teamLp: this.teamLp, waves: [], hitSteps: new Map(),
+        united: alive.find(ps => ps.bandId === UNITED && !ps.unitedSaved),
         players: alive.map((ps) => ({ ps, lp: ps.lp, lpAtFinal: ps.lpAtFinal, damage: ps.stats.bossDamage })),
       };
     } else {
       this.teamLp = this._bossOpening.teamLp;
+      // A replay discards the entire attempt, including its clock and a rescue consumed during it.
+      if (this._bossOpening.united) this._bossOpening.united.unitedSaved = false;
       for (const { ps, lp, lpAtFinal, damage } of this._bossOpening.players) {
         ps.lp = lp;
         ps.lpAtFinal = lpAtFinal;
@@ -145,9 +151,9 @@ export class MatchBoss {
       if (this.clientCombat) return { fieldId, kind: hidden ? 'hidden' : 'boss', players: g.map((p) => p.playerId), opts: bopts, battle: null, live: true };
       const battle = this.newBattle(bopts);
       try {
-        battle.on('enemyLeak', (ctx) => this._bossLeak(ctx && ctx.enemy), { priority: -1000, owner: 'match' });
+        battle.on('enemyLeak', (ctx) => { if (this.bossPool === pool) this._bossLeak(ctx && ctx.enemy); }, { priority: -1000, owner: 'match' });
         // leader "扣除目标生命" effects (boss_7 Doom, 斥退 …: server/sim/content/bosses.js lpLoss) hit the team pool
-        battle.on('lpLoss', (ctx) => this._teamLpLoss(ctx && ctx.amount), { priority: -1000, owner: 'match' });
+        battle.on('lpLoss', (ctx) => { if (this.bossPool === pool) this._teamLpLoss(ctx && ctx.amount); }, { priority: -1000, owner: 'match' });
       } catch (e) { this.reportError('boss leak hook', e); }
       return { fieldId, kind: hidden ? 'hidden' : 'boss', players: g.map((p) => p.playerId), battle, live: true };
     });
@@ -517,7 +523,7 @@ export class MatchBoss {
 
   _teamLpLoss(amount) {
     const n = Number(amount);
-    if (this.teamLp == null || !Number.isFinite(n) || !(n > 0)) return;
+    if (this.unitedStand || this.teamLp == null || !Number.isFinite(n) || !(n > 0)) return;
     this.teamLp = Math.max(0, this.teamLp - n);
     if (this._bossLazyPublic()) { this._bossPublic(); return; }
     this._syncTeamLp();
@@ -550,6 +556,14 @@ export class MatchBoss {
     if (this.teamLp == null) return;
     const alive = this.alivePlayers().filter((p) => p.lpAtFinal != null);
     if (!alive.length) return;
+    if (this.unitedStand) {
+      // The last point belongs to the defender, even if a teammate contributed more to the pool.
+      for (const p of alive) {
+        const lp = p.playerId === this.unitedStand.playerId ? this.teamLp : 0;
+        if (p.lp !== lp) { p.lp = lp; p.dirty(); }
+      }
+      return;
+    }
     let total = Math.max(0, Math.round(this.teamLp));
     let base = alive.reduce((s, p) => s + Math.max(0, p.lpAtFinal), 0);
     // Only Bellone has a personal limit, and only one seat can draft it. When the pool exceeds
@@ -592,8 +606,52 @@ export class MatchBoss {
     }
   }
 
+  /** After every field stepped, atomically switch to the sole surviving defender on the existing board. */
+  _startUnitedStand(runner) {
+    const ps = this._bossOpening?.united;
+    if (!ps?.alive || ps.left || ps.unitedSaved || ps.bandId !== UNITED) return;
+    const playerId = ps.playerId;
+    const field = this.fields.find(f => f.live && !f.battle.finished && f.players.includes(playerId));
+    if (!field) return;
+    ps.unitedSaved = true;
+    ps.dirty();
+    this.unitedStand = { playerId, fieldId: field.fieldId, startTick: runner.ticks, manual: new Set() };
+    this.teamLp = 1;
+    this.overtimeAt = 0;
+    this.deadline = this._clockNow() + UNITED_STAND_SECONDS * 1000;
+    this._syncTeamLp();
+    // Preserve the boss, every field's earned damage and its eventual per-player result. A delayed hit
+    // from the other half of this field cannot claim damage after the changeover or after the deadline.
+    this.bossPool.allowHit = pid => pid === playerId && this.runner === runner && !!this.unitedStand
+      && this._standElapsed(runner) < UNITED_STAND_SECONDS;
+    for (const other of this.fields) if (other !== field && other.live) runner._forceField(other, 'forced');
+    field.battle.emit?.('unitedStand', { playerId, elapsed: 0 });
+    this.markPublic();
+    for (const viewer of this._viewers()) {
+      this.watchers.set(viewer.playerId, field.fieldId);
+      if (viewer.connected) this._sendField(viewer.playerId, field.fieldId);
+    }
+  }
+
+  // The normal solo pause already shifts the deadline. Only the instant simulation lacks a wall clock.
+  _standElapsed(runner) {
+    return this.sched.instant ? (runner.ticks - this.unitedStand.startTick) * TICK / this.gameSpeed
+      : Math.max(0, (UNITED_STAND_SECONDS * 1000 - (this.deadline - this._clockNow())) / 1000);
+  }
+
   _bossTick(runner) {
-    this._applyOvertime(runner.time);
+    if (this.unitedStand) {
+      const { playerId, fieldId } = this.unitedStand;
+      const field = this.fields.find(f => f.fieldId === fieldId);
+      const elapsed = this._standElapsed(runner);
+      if (this.bossPool.hp > 0) {
+        if (elapsed >= UNITED_STAND_SECONDS || !field?.live || field.battle.finished) this.teamLp = 0;
+        else if (elapsed > 0) field.battle.emit?.('unitedStand', { playerId, elapsed });
+      }
+    } else {
+      this._applyOvertime(runner.time);
+      if (this.teamLp <= 0 && this.bossPool.hp > 0) this._startUnitedStand(runner);
+    }
     if (this.bossPool && this.bossPool.ops && this._finalEnding !== 'forced') {
       for (const f of this.fields) this._syncLeaderOps(f);
     }
@@ -655,6 +713,7 @@ export class MatchBoss {
       }
     }
     this._syncTeamLp();
+    this.unitedStand = null;
     this.deadline = 0;
     this.overtimeAt = 0;
     this.markPublic();

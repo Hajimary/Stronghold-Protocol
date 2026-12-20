@@ -45,7 +45,7 @@ export class ProjectileSystem {
       age: 0,
       maxAge: p.maxAge > 0 ? p.maxAge : 10,
     };
-    this.list.push(proj);
+    if (!proj.source?.unitedExit) this.list.push(proj);
     return proj;
   }
 

@@ -275,7 +275,7 @@ export class BattlePlayers {
     const occ = this.unitAt(row, col);
     if ((occ && !this.yieldsDeployTile(occ)) || this.downOn(row, col)) return null;
     const ps = this.getPlayer(playerId);
-    if (!ps) return null;
+    if (!ps || ps.unitedExit) return null;
     const def = this.data.getChess(chessId, opts.loadout ?? null);
     if (!def) { this.log(`unknown chess ${chessId}`); return null; }
     const dir = opts.dir != null ? normDir(opts.dir) : ps.dir;

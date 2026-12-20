@@ -27,7 +27,7 @@ export class BattleDeploy {
    * restored right after the skill reset, before the `deploy` hook fires.
    */
   _deploy(u, { initial = false, carry = null, tile = null, keepSp = null, preBattleAggroSeq = null, mobilePosition = null } = {}) {
-    if ((u.alive && u.deployed) || u._removing) return false;
+    if ((u.alive && u.deployed) || u._removing || u.unitedExit || u.player?.unitedExit) return false;
     const united = u.kind === 'op' && u.player?.unitedReserves;
     if (united && unitedCount(u.player) >= UNITED_CAP) return false;
     const R0 = tile ? tile[0] : u.homeR, C0 = tile ? tile[1] : u.homeC;
@@ -127,7 +127,7 @@ export class BattleDeploy {
 
   /** Mark `unit` dead (hp reached 0). Fires `kill` then `death`. */
   kill(unit, killer = null) {
-    if (!unit || !unit.alive) return;
+    if (!unit || !unit.alive || killer?.unitedExit) return;
     unit.hp = 0;
     if (this._hooks.kill) this.emit('kill', { killer, victim: unit });
     // a nested kill/retreat inside the handlers already removed it: a later handler's hp write must not stick
@@ -161,7 +161,8 @@ export class BattleDeploy {
     // alive but without its tile in _occ, its buffs wiped and a respawn timer pending) — redeploy from `death` instead
     unit._removing = true;
     if (unit.skill && unit.skill.active) {
-      this._safe(() => unit.skill.end('death'), 'skill.end', unit);
+      // A team leaving the field is neither a kill nor an opportunity for a final skill volley.
+      if (!unit.unitedExit) this._safe(() => unit.skill.end('death'), 'skill.end', unit);
       unit.skill.active = false;
     }
     unit._removing = false;
@@ -218,6 +219,7 @@ export class BattleDeploy {
     }
     // the reason ('killed' | 'retreat' | 'expired' | …) lets the client keep the knock-down sound for real knock-outs
     if (reason !== 'leak') this._ev(['die', unit.id, reason]);
+    if (unit.unitedExit) return; // isolateUnited releases all departing owners together
     if (this._hooks.death) this.emit('death', { unit, reason, killer, dying: !!dying });
     // A hand-switch effect temporarily removes the fallen carrier so another operator may
     // replace it. 团结一心 keeps that carrier in the temporary hand on its normal timer.
@@ -236,6 +238,10 @@ export class BattleDeploy {
     const set = new Set();
     for (const u of this._toRelease) if (u.removed && !u.alive) set.add(u);
     this._toRelease = [];
+    this._releaseOwners(set);
+  }
+
+  _releaseOwners(set, cancelOneShots = false) {
     if (!set.size) return;
     for (const name of Object.keys(this._hooks)) {
       const list = this._hooks[name];
@@ -248,7 +254,7 @@ export class BattleDeploy {
       list.length = w;
       if (!w) delete this._hooks[name];
     }
-    for (const sc of this._sched) if (sc.interval > 0 && sc.owner != null && set.has(sc.owner)) sc.cancelled = true;
+    for (const sc of this._sched) if ((cancelOneShots || sc.interval > 0) && sc.owner != null && set.has(sc.owner)) sc.cancelled = true;
   }
 
   /** Deployment fees only. Merchant upkeep and skills which spend DP still use their own costs. */

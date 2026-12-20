@@ -602,3 +602,15 @@ from the battle, round and player selects the leading lane. Each ground step cos
 plus one per row from the assigned edge for horizontal travel. This affects path choice only. Movement
 speed, block and attack checks stay individual. A blocked road or a dead end cannot force a miner away
 from the only reachable route. Miners ignore 盐坨子炮 but can attack passengers once they land.
+
+In both regular and relief battles (§37.483), free miners and guards split off to intercept unblocked
+ground threats heading for their own goal. [ASSUMED] Use remaining route length, including checkpoints
+and detours. For distances (3,5], (2,3], (1,2] and [0,1] tiles, dispatch 20%, 40%, 60% and 80% of
+eligible defenders, rounded up. Share this budget across lanes. Keep engaged units on their targets.
+
+During the last stand the original column continues to 92 living units. Fallen units release their
+slots. Every 30 real seconds unlock four taunting guards up to 20. Every 60 real seconds unlock two
+fire artillery and two airborne bombers up to eight of each (only six of each by the deadline).
+Queue these at the same blue gate. Refill fallen specialists first, then queued batches in seeded
+order, then ordinary miners. No replacement evicts a survivor. The whole column uses the same interval,
+roster bonuses, Ursus effects and cannon exclusion. Its explosions and fire affect enemies only.

@@ -14,6 +14,7 @@
  * Mon3tr(凯尔希的召唤物) "持有禁疗（可被凯尔希…无视）"; her heal selection takes it too, Battle.injuredAlliesInKeys).
  */
 export function heal(battle, source, target, amount, opts = {}) {
+  if (source?.unitedExit) return 0;
   if (!target || !target.alive || target.removed || !target.deployed || target.bossPool) return 0;
   const restore = opts.mode === 'restore';
   const self = source === target || !!opts.self;

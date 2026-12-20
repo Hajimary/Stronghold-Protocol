@@ -11,7 +11,7 @@ import { stampFear } from '../fear.js';
 
 export class BattleStatus {
   addBuff(unit, b) {
-    if (!unit || (!unit.alive && !b.allowDead)) return null;
+    if (!unit || (!unit.alive && !b.allowDead) || b.source?.unitedExit) return null;
     const buff = makeBuff(b);
     const list = unit.buffs;
     let idx = -1;
@@ -173,7 +173,7 @@ export class BattleStatus {
    * 起飞 ally (对地规避: targeting.js evadesGround) unless `opts.ignoreSelect`.
    */
   applyStatus(target, key, opts = {}) {
-    if (!target || !target.alive) return false;
+    if (!target || !target.alive || opts.source?.unitedExit) return false;
     const src = opts.source;
     if (src && src.side && src.side !== target.side && target.s.flags.invulnerable && target.s.flags.untargetable) return false;
     if (!opts.ignoreSelect && target.s.flags.liftoff && evadesGround(src, target)) return false;
@@ -286,7 +286,7 @@ export class BattleStatus {
    * @param {{ duration: number, value: number, mods: (v: number) => object, source?: object|null }} opts
    */
   applyStrongest(target, key, { duration, value, mods, source = null } = {}) {
-    if (!target || !target.alive || !(Number(duration) > 0) || !Number.isFinite(value) || typeof mods !== 'function') return false;
+    if (!target || !target.alive || source?.unitedExit || !(Number(duration) > 0) || !Number.isFinite(value) || typeof mods !== 'function') return false;
     this._applyValuedStatus(target, key, { mods, valued: value, plain: true }, Number(duration), value, source);
     return true;
   }

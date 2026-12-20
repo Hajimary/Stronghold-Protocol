@@ -152,6 +152,7 @@ export class MatchSettle {
     this._timers.clear();
     this.phase = PHASE.RESULT;
     this.deadline = 0;
+    this.unitedStand = null;
     for (const f of this.fields) f.live = false;
     this.outcome = { victory: !!victory, hiddenReached: this.hiddenReached, hiddenCleared: !!hiddenCleared, reason };
     let result;

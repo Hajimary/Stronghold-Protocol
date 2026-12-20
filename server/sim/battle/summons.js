@@ -49,6 +49,7 @@ export class BattleSummons {
     const ownerUnit = owner && typeof owner === 'object' ? owner : null;
     const pid = ownerUnit ? ownerUnit.ownerId : owner;
     const ps = this.getPlayer(pid) ?? (ownerUnit ? ownerUnit.player : null);
+    if (ps?.unitedExit || ownerUnit?.unitedExit) return null;
     const def = opts.def ? normalizeToken(tokenId, opts.def) : this._tokenDef(tokenId, ownerUnit, null);
     if (!def) { this.log(`unknown token ${tokenId}`); return null; }
     if (!opts.def && !opts.anySource && ownerUnit && ownerUnit.def?.loadout?.skillIsDefault === false && !this.producesToken(ownerUnit, tokenId, def)) {

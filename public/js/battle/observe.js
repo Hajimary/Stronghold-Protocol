@@ -147,6 +147,18 @@ export function cameraLayers(field, pub, myId) {
   ];
 }
 
+// Server-streamed finales can change the whole room's view during a battle. The same
+// m.field can be replayed on resync, so remember this battle, never the ticking deadline.
+export function standFocus(field, applied) {
+  const playerId = field?.focusPlayerId;
+  if (!playerId || !field.fieldId || (field.kind !== 'boss' && field.kind !== 'hidden')) return null;
+  const side = sidesOf(field)[playerId];
+  if (side !== 'L' && side !== 'R') return null;
+  if (applied && applied.fieldId === field.fieldId && applied.playerId === playerId
+    && applied.kind === field.kind && applied.battleId === field.battleId) return null;
+  return { fieldId: field.fieldId, playerId, side, kind: field.kind, battleId: field.battleId };
+}
+
 /** Camera options of a layer for view.setCamera(kind, …). */
 export function layerCamera(field, layer, mySide = 'L') {
   const rect = field?.rect;

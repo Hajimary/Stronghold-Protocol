@@ -31,6 +31,7 @@ export function leaderHitCancelled(battle, target, amount) {
  */
 export function loseHp(battle, ctx, amount, { noHitLimit = false } = {}) {
   const { target, dmg } = ctx;
+  if (ctx.source?.unitedExit || ctx.credit?.unitedExit) return 0;
   if (!target || !target.alive || !(amount > 0)) return 0;
   const lost = dmg.type === 'phys' || dmg.type === 'arts' ? mitigate(amount, dmg.type, target.s, dmg) : amount;
   if (!Number.isFinite(lost) || !(lost > 0)) return 0;
