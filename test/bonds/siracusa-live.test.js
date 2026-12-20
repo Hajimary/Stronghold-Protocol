@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getVersionData } from '../../server/data.js';
 import { setGameData } from '../../server/sim/content/support/index.js';
-import { YOUNG_ELITE } from '../../shared/bellone.js';
+import { YOUNG, YOUNG_ELITE } from '../../shared/bellone.js';
 import { makeBattle } from '../helpers/battleHarness.js';
 
 const FIRST = 'act3autochess@V3_1';
@@ -202,4 +202,20 @@ test('2×: an elite 少主 keeps permanent ASPD, but stealth and the proc clock 
   kill();
   assert.equal(u.findBuff(SPEED).timeLeft, Infinity);
   assert.deepEqual(timers(h, u), []);
+});
+
+test('2×: eight Bellone kills extend the live deployment by 6.4 or 12.8 real seconds and a ninth adds nothing', t => {
+  for (const chessId of [YOUNG, YOUNG_ELITE]) {
+    const { h, u, kill } = field(t, SECOND, { chessId, layers: 0, combatSpeed: 2 });
+    const read = () => timers(h, u).map(r => r.remaining);
+    const expected = chessId === YOUNG ? [36.4, 36.4] : [42.8];
+    for (let n = 0; n < 8; n++) kill();
+    assert.deepEqual(read(), expected);
+    kill();
+    assert.deepEqual(read(), expected);
+    h.run(expected[0] * 2);
+    assert.ok(!u.s.flags.stealth);
+    assert.equal(u.findBuff(SPEED)?.timeLeft, chessId === YOUNG ? undefined : Infinity);
+    assert.deepEqual(read(), [10]);
+  }
 });

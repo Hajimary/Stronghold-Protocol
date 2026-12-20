@@ -34,8 +34,39 @@ function field(t, { version = SECOND, elite = false, ...opts } = {}) {
   return { h, young: h.unit(1), advisor: h.unit(2) };
 }
 
+function defeat(h, killer) {
+  // Let the operator's own attack land. The wolf pack cannot target air.
+  const enemy = h.spawn('air', { pos: [10, 9] });
+  enemy.hp = 1;
+  assert.ok(h.runUntil(() => !enemy.alive, 5));
+  assert.equal(h.hooksOf('kill').at(-1)?.killer?.id, killer.id);
+}
+
 for (const version of [FIRST, SECOND]) {
   for (const elite of [false, true]) {
+    test(`${version} ${elite ? 'elite' : 'normal'}: 少主 gains for eight kills per round, Vigil still stops at four`, t => {
+      const step = elite ? 4 : 2;
+      for (const [chessId, limit, bandId] of [
+        [elite ? YOUNG_ELITE : YOUNG, 8, BELLONE],
+        [elite ? 'chess_char_3_14_b' : 'chess_char_3_14_a', 4, null],
+      ]) {
+        const { h, young: u } = field(t, {
+          version, bandId, units: [{ chessId, row: 10, col: 8 }],
+          bonds: { ...six, preciShip: { active: true, count: 3, tier: 2, layers: 7 } },
+        });
+        for (let i = 1; i <= 10; i++) {
+          defeat(h, u);
+          const gained = Math.min(i, limit) * step;
+          assert.equal(h.b.effectiveBondLayers('p1', 'siracusaShip'), 10 + gained);
+          assert.equal(h.b.effectiveBondLayers('p1', 'preciShip'), 7 + gained);
+          if (i === 3 || i === limit) {
+            h.b.kill(u);
+            assert.ok(h.b.redeploy(u));
+          }
+        }
+      }
+    });
+
     test(`${version} 少主 ${elite ? 'elite' : 'normal'}: 精准Ⅱ grants only ATK, including after layer changes and redeployment`, t => {
       const { h, young } = field(t, {
         version,
@@ -105,6 +136,18 @@ for (const version of [FIRST, SECOND]) {
     });
   }
 }
+
+test('少主 only gains active bonds and gains neither in 联防', t => {
+  for (const kind of ['normal', 'unite']) {
+    const active = kind === 'unite';
+    const { h, young } = field(t, { kind, elite: true, bonds: {
+      ...six, preciShip: { active, count: active ? 3 : 1, tier: active ? 2 : 0, layers: 7 },
+    } });
+    defeat(h, young);
+    assert.equal(h.b.effectiveBondLayers('p1', 'siracusaShip'), kind === 'normal' ? 14 : 10);
+    assert.equal(h.b.effectiveBondLayers('p1', 'preciShip'), 7);
+  }
+});
 
 test('军师 can start 清算 far from home and returns after assisting; inactive 叙拉古 gives no speed', t => {
   const { h, advisor, young } = field(t, { elite: true });

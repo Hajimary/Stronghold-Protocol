@@ -909,8 +909,11 @@ Any `choice:` handler whose EffectRef reuses its own key must guard like this (o
   extra slots at once, empty (the cards shown stay; the empty slots fill on the next roll); `MAX_LEVEL` at 6. The
   private view's `shop.layout: { chess, item }` preserves empty equipment positions: 第一期 opens its first equipment
   slot at level 5, 第二期 at level 1 (all lobby difficulties). An unopened slot is not sold out; see §36.1. One freeze
-  toggle freezes every unsold slot until the next round start; a manual refresh rerolls everything (new slots stay
-  frozen). Unfrozen slots are cleared at combat start. Slot positions are stable (frozen slots keep their index).
+  toggle freezes every unsold slot until the next round start. A manual refresh clears the freeze and rerolls
+  everything. Unfrozen slots are cleared at combat start. Frozen slots keep their index.
+  The Bellone shop (§37.480) checks only newly generated operator slots after any manual refresh hooks.
+  A missing Siracusan is drawn once from eligible shared stock at the current level or below. The additional
+  draw respects special refresh guarantees and leaves item slots and retained cards in place.
 * **Pool**: copies 12/14/18/16/8/5 (缪尔赛思 4); a normal piece holds 1 copy, an elite 3; displays never reserve copies;
   selling, temp resolution and elimination return exactly what a piece holds (`left + held = cap` always).
 * **自选编队 (0.2.0, `player/diy.js`; research 0.2.0 §2, the owner's decisions of 2026-10-05)**: a human's `seat.diy`

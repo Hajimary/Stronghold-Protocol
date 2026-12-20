@@ -6,6 +6,7 @@ import { installBelloneFiles, localizeBellone } from '../../shared/belloneData.j
 import { atPotential } from '../../shared/potential.js';
 import { getVersionData } from '../../server/data.js';
 import { GameData } from '../../server/match/gamedata.js';
+import { specBounds } from '../../server/match/fields.js';
 import { attachAudit } from '../../server/match/audit.js';
 import { PHASE } from '../../shared/constants.js';
 import { strategyProgressModel } from '../../public/js/ui/strategyProgress.js';
@@ -162,11 +163,13 @@ test('browser overlays use the same card records, original traits and wolf varia
   const wolf = data.tokens.token_10028_vigil_wolf;
   const input = new Map(Object.entries({
     config: data.config, chess: clean(data.chess), bands: clean(data.bands),
+    garrisons: Object.fromEntries(Object.entries(data.garrisons).filter(([, g]) => !ids.includes(g.owners?.[0]))),
     tokens: { [wolf.tokenId]: { ...wolf, variants: clean(wolf.variants), owners: wolf.owners.filter(id => !ids.includes(id)) } },
   }));
   installBelloneFiles(input);
   installBelloneFiles(input);
   assert.deepEqual(input.get('bands')[BELLONE], data.bands[BELLONE]);
+  assert.deepEqual(input.get('garrisons'), data.garrisons);
   assert.deepEqual(input.get('tokens')[wolf.tokenId], wolf);
   for (const id of ids) {
     const chess = input.get('chess')[id];
@@ -176,6 +179,29 @@ test('browser overlays use the same card records, original traits and wolf varia
     assert.ok(text.includes(trait.desc));
     assert.equal(text.includes('【精准】Ⅱ仍提升攻击力，但不提供30%防御穿透和30%法术抗性穿透。'), id === YOUNG || id === YOUNG_ELITE);
     assert.match(text, id === YOUNG || id === YOUNG_ELITE ? /150%.*120%/ : /200%.*100%.*15%.*180%/);
+  }
+});
+
+test('Bellone kill caps agree in both trait records, localized cards and server result checks', () => {
+  for (const version of ['act3autochess@V3_1', season]) {
+    const raw = getVersionData(version);
+    const gd = new GameData(raw, Object.keys(raw.config.modes)[0]);
+    const chess = localizeBellone('chess', raw.chess, s => s);
+    for (const [chessId, gain, cap] of [[YOUNG, 2, 16], [YOUNG_ELITE, 4, 32], ['chess_char_3_14_a', 2, 8], ['chess_char_3_14_b', 4, 16]]) {
+      const rec = chess[chessId];
+      const [primary, kill] = rec.garrisonIds.map(id => raw.garrisons[id]);
+      assert.equal(kill.bb.max_add_count_per_battle, cap);
+      assert.equal(kill.bb.bond_add_count, gain);
+      assert.equal(kill.bb.check_cnt, 1);
+      for (const trait of [primary, kill]) {
+        const text = garrisonText(trait, null, { chess: rec, plain: true });
+        assert.ok(text.includes(`层数+${gain}（每回合至多叠加${cap}层）`));
+        assert.ok(garrisonText(trait, null, { chess: rec }).includes(`<@ba.vup>+${gain}</>（每回合至多叠加${cap}层）`));
+      }
+      const players = [{ playerId: 'p', units: [{ uid: 1, chessId }] }];
+      const { layerAllow } = specBounds({ players }, gd).players.get('p');
+      assert.deepEqual([layerAllow.get('siracusaShip'), layerAllow.get('preciShip')], [cap, cap]);
+    }
   }
 });
 

@@ -301,7 +301,7 @@ export function createDataStore(opts = {}) {
       if (!o || (versioned && !(content && o.contentId === content.id))) return [];
       return [o.pluginOverlay?.files?.[name], o.files?.[name]];
     }).filter(Boolean);
-    if (!fileOverlays.length && !(versioned && (name === 'bands' || name === 'chess'))) return null;
+    if (!fileOverlays.length && !(versioned && (name === 'bands' || name === 'chess' || name === 'garrisons'))) return null;
     let l = localized.get(name);
     if (!l || l.lang !== locale || l.base !== e.value || l.versioned !== versioned) {
       let value = e.value;

@@ -5,13 +5,38 @@
 // the player state).
 
 import { ERR, PHASE, layerGainRoom } from '../../../shared/constants.js';
-import { isBellonePiece } from '../../../shared/bellone.js';
+import { BELLONE, isBellonePiece } from '../../../shared/bellone.js';
 import { ruleOption } from '../../../shared/plugins/rules.js';
 import { freeSlot } from '../board.js';
 import { computeBonds } from '../bondsMeta.js';
 import { OK, fail } from './common.js';
 import { syncCommand } from '../bandCommands.js';
 import { reservedChess } from '../pool.js';
+
+// The Bellone guarantee belongs to the new operator slots only. A natural hit costs no extra
+// random draw. Drawing from the shared pool applies bans, stock, weighting and the owner's exclusions.
+function ensureBelloneShop(ps, { fresh, reserved }) {
+  const { slots, level, layout } = ps.shop;
+  const member = (id, bond) => ps.gd.chess(id)?.bonds?.includes(bond);
+  const eligible = id => ps.gd.tierOf(id) <= level && member(id, 'siracusaShip');
+  for (const i of fresh) if (slots[i] && eligible(slots[i].id)) return;
+
+  // Keep a queued special refresh's minimum (including its retained cards). Prefer a later
+  // slot so the first-slot 奇迹 upgrade survives a manual refresh too.
+  const protectedSlots = new Set();
+  if (reserved) {
+    for (let i = 0; i < layout.chess; i++) {
+      if (slots[i] && member(slots[i].id, reserved.bond)) protectedSlots.add(i);
+    }
+    if (protectedSlots.size > reserved.count) protectedSlots.clear();
+  }
+  for (let i = layout.chess - 1; i >= 0; i--) {
+    if (!fresh.has(i) || protectedSlots.has(i)) continue;
+    const id = ps.m.pool.roll(ps.m.rngShop, { player: ps, maxTier: level, filter: eligible });
+    if (id) slots[i] = { kind: 'chess', id, basePrice: ps.gd.chessPrice(id), frozen: ps.shop.frozen, sold: false };
+    return;
+  }
+}
 
 export class PlayerEconomy {
   addFunds(n, { reason = '' } = {}) {
@@ -102,7 +127,7 @@ export class PlayerEconomy {
    * advances, because the row is new. 佩佩's `specialRefreshCharges` is a different counter and is not read
    * here (`markSpecialRefresh` runs only from that band's own manual-refresh hook).
    */
-  rollShop({ keepFrozen = false, skipBondRefresh = false } = {}) {
+  rollShop({ keepFrozen = false, skipBondRefresh = false, manual = false } = {}) {
     if (this._consumeTestShop()) return;
     const { chess: nChess, item: nItem } = this.gd.shopSlots(this.shop.level);
     const old = this.shop.slots;
@@ -121,6 +146,7 @@ export class PlayerEconomy {
     for (let i = 0; i < nItem; i++) slots.push(keep(oldItems[i], 'item') ?? this._rollItemSlot());
     this.shop.slots = slots;
     this.shop.layout = { chess: nChess, item: nItem };
+    const job = this.shop.bondRefresh?.[0];
     const special = skipBondRefresh ? false : this._applyBondRefresh(fresh, nChess);
     for (const s of slots) if (s) s.frozen = this.shop.frozen;
     // Every real roll is a new shop row: the client's slots panel plays its refresh animation only when
@@ -134,6 +160,11 @@ export class PlayerEconomy {
     this.shop.refreshSeq = (Number(this.shop.refreshSeq) || 0) + 1;
     this.shop.specialRefresh = !!special;
     this.dirty();
+    if (this.bandId !== BELLONE || skipBondRefresh || !fresh.size) return;
+    const guarantee = { fresh, reserved: special ? job : null };
+    // Manual refresh hooks may rewrite the row. Apply the guarantee once to the final offers.
+    if (manual) return guarantee;
+    ensureBelloneShop(this, guarantee);
   }
 
   /**
@@ -293,10 +324,11 @@ export class PlayerEconomy {
     // A manual refresh cancels the freeze: the new cards are not frozen (official, the owner's play of 2026-10-14;
     // GitHub #584, DESIGN §32.14.7). A refresh that fails (funds, phase) returns above and leaves the freeze on.
     this.shop.frozen = false;
-    this.rollShop({ keepFrozen: false });
+    const guarantee = this.rollShop({ manual: true });
     this.stats.refreshes++;
     this.round.refreshes++;
     this.m.dispatch(this, 'onRefresh', { slots: this.shop.slots, free, price });
+    if (guarantee) ensureBelloneShop(this, guarantee);
     this._afterSpend(price, 'refresh');
     this.dirty();
     return OK;

@@ -559,7 +559,7 @@ At 390 layers the two deployment effects last 188 real seconds, or 376 simulatio
 only add the duration difference. A fresh deployment starts a new clock. Fear and the alternate six-member
 abnormal-status effect retain their original simulation timing.
 
-### Bellone strategy (§37.470)
+### Bellone strategy (§37.470, §37.480)
 
 In both 规程 seasons one player may draft 贝洛内帮 in a normal strategy slot. Personal LP starts at 1
 and can never exceed 1 (§37.475). Zero still eliminates the player at normal settlement.
@@ -572,6 +572,16 @@ A personal, two-phase Wolf Lord joins the owner's wave until the final form is k
 An escape costs no LP and never enters reinforcement. A timeout or escape retries next round. The
 hunter must finish before the first boss round or be eliminated before pairing and merging LP.
 The whole room stops offering bounties that add that enemy. Regular enemies still cost LP as usual.
+
+On the opening shop, automatic round refreshes and manual refreshes (paid or free), the Bellone seat
+gets at least one Siracusan operator among newly rolled slots if available. Retained slots do not count.
+A natural match at or below the shop level suffices. Otherwise one new slot uses the shared pool with the
+same tier limit, bans, stock weights and owner exclusions. A competing special refresh keeps its required
+members. No replacement is made if no eligible copy or replaceable slot remains. Command and test rows
+stay independent. The grant changes neither the number of slots nor the prices.
+
+Each kill by 少主 adds 2 layers to each active 叙拉古 and 精准, up to 16 per round. After promotion it adds
+4, up to 32. Redeployment retains the counter. Ordinary Vigil retains the original caps of 8 and 16.
 
 The hunter receives 少主 in the first prep and 军师 in the third. Their owners cannot obtain ordinary
 Vigil or Demetr. Ordinary operators remain available to teammates. Each unique six-tier piece carries
