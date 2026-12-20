@@ -11,6 +11,7 @@ import { t, tName, N_ } from '../../../shared/i18n.js';
 import { sentText } from './lang.js';
 import { StrategyProgress, strategyProgressModel } from './strategyProgress.js';
 import { commandDisplayText } from '../../../shared/commandDisplay.js';
+import { UNITED } from '../../../shared/united.js';
 import { bondEffectRecord } from './bondEffect.js';
 import { formatBondEffect } from './richText.js';
 
@@ -29,7 +30,7 @@ const SOURCES = ['effects', 'bands', 'items', 'garrisons'];
 /**
  * An effect entry's description in the current language (the server copies a record's Chinese text: an effect's, a
  * strategy's, an item's, a 特质's — sentText; a reworded one, such as a multi-round 悬赏's, stays as sent).
- * @param {{ id?: string, iconId?: string, desc?: string, descRef?: any }} e
+ * @param {{ id?: string, iconId?: string, iconKind?: string, desc?: string, descRef?: any }} e
  * @param {any[]|null} [bonds] Live bond entries for the player whose strategy is being shown.
  */
 export function effectDesc(e, bonds = null) {
@@ -54,6 +55,11 @@ export function effectDesc(e, bonds = null) {
     if (bond && effect) return formatBondEffect(bondEffectRecord(bond, effect, layers), layers);
   }
   if (!desc) return desc;
+  // Both the player and spectator columns receive the plain strategy description.
+  if (e.iconKind === 'band') {
+    const united = data.lookup('bands', UNITED);
+    if (united && e.id === united.effectId) return united.descRaw || desc;
+  }
   for (const file of SOURCES) {
     for (const id of [e.id, e.iconId]) {
       const raw = typeof id === 'string' && id ? data.lookupRaw(file, id) : null;

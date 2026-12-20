@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installUnited } from '../../shared/unitedData.js';
+import { UNITED } from '../../shared/united.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const readJson = (p) => JSON.parse(readFileSync(path.join(ROOT, p), 'utf8'));
@@ -19,6 +21,21 @@ const { effectDesc } = await import('../../public/js/ui/effectsList.js');
 const { commandDisplayText } = await import('../../shared/commandDisplay.js');
 const { bondEffectRecord } = await import('../../public/js/ui/bondEffect.js');
 const { formatBondEffect, richTextPlain } = await import('../../public/js/ui/richText.js');
+
+test('团结一心 preserves the hint colour in player and spectator tooltips', (t) => {
+  const content = { bands: {}, config: { version: { id: 'act3autochess@V3_1' } } };
+  installUnited(content);
+  data.setContent({ id: 'united-hint', values: content });
+  t.after(() => data.setContent({ id: 'command-spectate-test', values }));
+  const band = content.bands[UNITED];
+  const row = { iconKind: 'band', id: band.effectId, desc: band.desc };
+  const player = { playerId: 'p1', bandId: UNITED, playerEffects: [{ source: 'band', id: row.id }] };
+  const [watched] = spectateEffects({ players: [player] }, ['p1']);
+  for (const entry of [row, watched]) {
+    assert.equal(effectDesc(entry), band.descRaw);
+    assert.equal(richTextPlain(effectDesc(entry)), band.desc);
+  }
+});
 
 test('裁度 replacement follows the watched bond’s live and temporary layers without changing its snapshot', () => {
   const band = values.bands.band_siracusa;
