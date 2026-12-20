@@ -72,7 +72,7 @@ export function collectViolations(m, { limit = 25 } = {}) {
       if (ps.temp.slice(0, gd.tempSize).some((p) => p && (p.kind !== 'item' || ps._tempDue.has(p.uid)))) fail(`${id}: invalid equipment row`);
       if (ps.tempPieces().some((p) => ps.handSlot(p.kind) >= 0)) fail(`${id}: a stash piece waits while its row has space`);
     } else if (ps.temp.some(Boolean) && ps.hand.some((x) => x == null)) fail(`${id}: a temp piece waits while a hand slot is free`);
-    if (!(ps.shop.level >= 1 && ps.shop.level <= gd.maxShopLevel)) fail(`${id}: shop level ${ps.shop.level}`);
+    if (!(ps.shop.level >= 1 && ps.shop.level <= ps.maxShopLevel)) fail(`${id}: shop level ${ps.shop.level}`);
     if (!(ps.shop.upgradePrice >= 0)) fail(`${id}: upgradePrice ${ps.shop.upgradePrice}`);
     if (!Number.isInteger(ps.shop.freeRefreshes) || ps.shop.freeRefreshes < 0) fail(`${id}: freeRefreshes ${ps.shop.freeRefreshes}`);
     // the official per-bond layer cap (shared/constants.js): no writer may pass it
@@ -106,6 +106,7 @@ export function collectViolations(m, { limit = 25 } = {}) {
       if (p.kind === 'chess') {
         const rec = pgd.chess(p.id);
         if (!rec) { fail(`${id}: unknown chess ${p.id}`); continue; }
+        if (!ps.permitsElite && rec.isGolden) fail(`${id}: elite operator ${p.id} under a no-promotion strategy`);
         if (rec.isDiy && !rec.diyFor) fail(`${id}: owns ${p.id}, a 自选 slot it has not filled`);
         const slots = morphSlotPolicy(ruleOption(m.rules, 'morphPairing'), (it) => !!pgd.item(it?.id)?.canGiveBond);
         if (!Array.isArray(p.items) || slots.slotsUsed(p.items) > slots.slotCap(pgd.equipSlots(p.id))) fail(`${id}: ${p.id} carries ${p.items && p.items.length} items`);
@@ -159,7 +160,7 @@ export function collectViolations(m, { limit = 25 } = {}) {
     for (const p of all) if (p.kind === 'chess' && pgd.chess(p.id) && !gd.isGolden(p.id)) { const b = gd.baseIdOf(p.id); copies.set(b, (copies.get(b) || 0) + 1); }
     for (const [b, n] of copies) {
       const need = gd.mergeCount(b);
-      if (need > 1 && gd.goldenIdOf(b) && n >= need) fail(`${id}: owns ${n} normal copies of ${b} (merges at ${need})`);
+      if (ps.permitsElite && need > 1 && gd.goldenIdOf(b) && n >= need) fail(`${id}: owns ${n} normal copies of ${b} (merges at ${need})`);
     }
     for (const [itemId, n] of itemCounts) {
       const rec = gd.item(itemId);

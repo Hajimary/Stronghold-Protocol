@@ -748,17 +748,28 @@ function installEgir2(battle, pid, effectId, members) {
 
 function installUrsus(battle, pid, effectId, members) {
   const bb = bbOf('ursusShip', effectId, K.ursus);
-  const apply = () => {
+  const bonuses = () => {
     const L = S.bondLayers(battle, pid, 'ursusShip');
-    const mods = S.directMods({
+    return S.directMods({
       atk: num(bb.atk_base) + num(bb.atk_per_stack) * L,
       hp: num(bb.hp_base) + num(bb.hp_per_stack) * L,
     });
+  };
+  const apply = () => {
+    const mods = bonuses();
     for (const u of members) S.passiveBuff(battle, u, 'bond:ursus', mods);
   };
   apply();
   onLayers(battle, pid, 'ursusShip', apply);
   const set = new Set(members);
+  // 团结一心 sends its units after bond installation, including reinforcements mid-wave.
+  // Keep them on the same live membership list used by both tiers and by layer refreshes.
+  if (battle.getPlayer(pid)?.input?.miners) battle.on('deploy', ({ unit }) => {
+    if (unit.ownerId !== pid || !S.isMiner(unit) || set.has(unit)) return;
+    members.push(unit);
+    set.add(unit);
+    S.passiveBuff(battle, unit, 'bond:ursus', bonuses());
+  });
   const six = reached(battle, pid, 'ursusShip', bb.power_bond_char_cnt);
   battle.on('death', (c) => {
     // act3autochess_bond_eff_ursus ON_TARGET_KILLED has no side, faction or unit-type filter.
@@ -767,7 +778,7 @@ function installUrsus(battle, pid, effectId, members) {
     if (c.reason !== 'killed' || !c.unit) return;
     const dead = c.unit;
     const killer = c.killer;
-    const who = killer && killer.kind === 'token' ? killer.ownerUnit : killer;
+    const who = killer?.kind === 'token' && !S.isMiner(killer) ? killer.ownerUnit : killer;
     if (!who || who === dead || !set.has(who)) return;
     const n = six ? num(bb['temp_bond_stack_cnt[power]'], 4) : num(bb.temp_bond_stack_cnt, 2);
     const extra = ursusTempExtra(battle, pid);
@@ -1084,7 +1095,7 @@ export function installExtra(battle) {
       const cur = S.bondRecord(bondId)?.effectId;
       if (cur && cur !== effectId) continue;
       const members = S.bondMembers(battle, pid, bondId);
-      if (!members.length) continue;
+      if (!members.length && !(bondId === 'ursusShip' && p.input?.miners)) continue;
       fn(battle, pid, cur || effectId, members);
     }
   }

@@ -119,7 +119,7 @@ export function commandTargets(ps, skill = commandSkill(ps)) {
       if (isBellonePiece(p.id) && (has('skill_copy_char_with_equip') || has('skill_transform_char_up_tier')
         || has('skill_sell_char_bond_layer') || has('skill_remove_gain_bond_char'))) return false;
       if (has('skill_upgrade_char') || buffs.some(b => b.key === 'skill_mark_char_inst_tag' && paramsOf(b).cond === 'gold')) {
-        if (ps.gd.isGolden(p.id) || !ps.gd.goldenIdOf(p.id)) return false;
+        if (!ps.permitsElite || ps.gd.isGolden(p.id) || !ps.gd.goldenIdOf(p.id)) return false;
       }
       if (has('skill_trigger_garr_event') || has('skill_garr_event_extra_exec')) {
         const buff = buffs.find(b => ['skill_trigger_garr_event', 'skill_garr_event_extra_exec'].includes(b.key));
@@ -357,7 +357,7 @@ export function commandBattleInput(ps, units) {
     const unit = units.find(u => u.uid === mark.uid);
     if (unit && mark.layerCapBonus) unit.commandLayerCapBonus = (unit.commandLayerCapBonus || 0) + mark.layerCapBonus;
     for (const b of ps.gd.raw.effects?.[mark.tag]?.buffs || []) {
-      if (b.key === 'auto_chess_battle_chess_upgrade' && unit) {
+      if (b.key === 'auto_chess_battle_chess_upgrade' && unit && ps.permitsElite) {
         unit.chessId = ps.gd.goldenIdOf(unit.chessId) || unit.chessId;
         const lo = ps.loadoutFor(ps.gd.chess(unit.chessId));
         unit.skillIndex = lo.skillIndex; unit.moduleId = lo.moduleId;

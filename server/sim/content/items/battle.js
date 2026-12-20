@@ -1460,6 +1460,11 @@ export function installItem(battle, u, itemId, { lent = false } = {}) {
 
 /** Battle install: every operator's equipped items. Nearly free when nobody carries equipment. */
 export function install(battle) {
+  // A 团结一心 hand card equips its gear once, immediately before its first deployment.
+  // This hook must exist even with no equipped operators on the starting board.
+  if (battle.players?.some(p => p.unitedReserves)) battle._installItemsLate = u => {
+    for (const id of itemsOf(u)) installItem(battle, u, id);
+  };
   let any = false;
   for (const u of battle.allyUnits) if (u.kind === 'op' && itemsOf(u).length) { any = true; break; }
   if (!any) return;

@@ -57,10 +57,7 @@ export class BattleLifecycle {
     // particular, Egir rebuilds devour attributes without charging carried targets for its opening damage again.
     // Keep fractional HP: a legal survivor below 1% (or below 1 HP after max-HP changes) must not be healed by carry.
     if (this.kind === 'unite') for (const u of this.allyUnits) {
-      const cs = u.carry;
-      if (!cs || cs.down || !u.alive || !u.deployed || u.deploySeq <= seq0) continue;
-      if (u.kind === 'op' && Number.isFinite(cs.hpPct) && cs.hpPct > 0) u.hp = u.s.maxHp * Math.min(1, cs.hpPct);
-      if (Number.isFinite(cs.sp) && u.skill) u.skill.setSpTotal(cs.sp);
+      if (u.deploySeq > seq0) this._restoreUniteCarry(u);
     }
     // redeploy-time effects that start with the battle (机变 征召 "所有干员的再部署时间-50%", added by a battleStart
     // handler) cover the operators forced out above too: their timer is re-read with them, as a later knock-out's is
@@ -68,6 +65,21 @@ export class BattleLifecycle {
       if (u.kind !== 'op' || u.alive || u.removed || u.removeReason !== FORCED_EXIT) continue;
       u.respawnAt = u.deathAt + Math.max(0, u.base.respawnTime * u.persist.redeployMul * u.s.redeployMul);
     }
+    // A 团结一心 hand card that left the previous field has no opening placement or death hook.
+    // Give it the same fresh cooldown, keeping the card off the field and its old tile free.
+    if (this.kind === 'unite') for (const p of this.players) {
+      if (!p.unitedReserves) continue;
+      for (const u of p.unitedReserves.values()) if (u.carry?.down) {
+        u.respawnAt = this.time + Math.max(0, u.base.respawnTime * u.persist.redeployMul * u.s.redeployMul);
+      }
+    }
+  }
+
+  _restoreUniteCarry(u) {
+    const cs = u.carry;
+    if (!cs || cs.down || !u.alive || !u.deployed) return;
+    if (u.kind === 'op' && Number.isFinite(cs.hpPct) && cs.hpPct > 0) u.hp = u.s.maxHp * Math.min(1, cs.hpPct);
+    if (Number.isFinite(cs.sp) && u.skill) u.skill.setSpTotal(cs.sp);
   }
 
   step() {

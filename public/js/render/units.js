@@ -89,6 +89,7 @@ import { progressLabel } from '../itemProgress.js';
 import { MoteRing } from './motes.js';
 import { UF, ANIM } from '../../../shared/constants.js';
 import { isYoung } from '../../../shared/bellone.js';
+import { MINER } from '../../../shared/united.js';
 import { SpineActor } from './spine.js';
 import { skillAttackMode } from './skillAttack.js';
 import { MANIFOLD, isManifold, manifoldCopyForm, manifoldAttackForm } from './manifold.js';
@@ -102,6 +103,9 @@ import { FACE_MODES } from './faceModes.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const DIRS = ['UP', 'RIGHT', 'DOWN', 'LEFT'];
+// [ASSUMED] Spread the five KG01 allies on a road cell into two ranks and a centre. Only
+// the models, shadows and bars move. The sim still supplies the shared cell and attack origin.
+const MINER_FORMATION = [[0, 0], [0.34, -0.28], [-0.34, 0.28], [-0.34, -0.28], [0.34, 0.28]];
 /** Deploy direction of an ally from a UnitInfo / piece: `dir` (any case), else the legacy `facing` sign. */
 export function unitDir(info) {
   const d = typeof info?.dir === 'string' ? info.dir.toUpperCase() : null;
@@ -697,6 +701,10 @@ export class UnitView {
     this.modelKY = this.isEnemy ? enemyModelScaleY(def) : 1;
     this.mirrorX = this.isEnemy && !!(def && def.mirrorX);
     this.isToken = info.kind === 'token';
+    this.isMiner = this.isToken && !this.isEnemy && info.defId === MINER;
+    const slot = this.isMiner && MINER_FORMATION[(info.id >>> 0) % MINER_FORMATION.length];
+    this.squadX = slot ? slot[0] : 0;
+    this.squadY = slot ? slot[1] : 0;
     this.golden = !!info.golden;
     this.tier = clamp(Number(info.tier) || 1, 1, 6);
     this.x = Number(info.x) || 0; this.y = Number(info.y) || 0; this.z = 0;
@@ -1001,8 +1009,8 @@ export class UnitView {
           return mode ? { ...mode, down: this.dir === 'DOWN' } : null;
         };
         actor.setRunMode(this.moveFast);
-        // enemies play their attack clip once per attack, then walk on (GitHub #58: the sim stands them for that clip)
-        actor.clipPerAttack = this.isEnemy;
+        // Enemies (#58) and marching miners play one swing per attack before returning to their walk.
+        actor.clipPerAttack = this.isEnemy || this.isMiner;
       } catch (err) {
         console.warn('[render] spine build failed', id, err?.message || err);
         this._releaseEntry(entry);
@@ -1274,9 +1282,9 @@ export class UnitView {
     if (this.isEnemy && !this.slide?.keepFacing && Math.abs(s.vx) > 0.08) this.visFacing = s.vx < 0 ? -1 : 1;
     // a scripted sign (心虚设计师, b.snap face) wins while the unit stands: a block freezes vx, so velocity never turns it
     if (this.isEnemy && (s.face === -1 || s.face === 1) && !this.slide) this.visFacing = s.face;
-    // A walking operator looks along the interpolated path between shots. Keep both the deployed
+    // A walking ally looks along the interpolated path between shots. Keep both the deployed
     // direction and the skill's first-cast target intact. The normal turn handles the Back model.
-    if (this._walkingOp() && (s.vx || s.vy)) {
+    if (this._walkingAlly() && (s.vx || s.vy)) {
       this.face.turn(s.vx, s.vy, { canBack: this._hasBackModel() });
     }
     if ((prevFlags ^ this.flags) & UF.SKILL) this.setSkill(!!(this.flags & UF.SKILL));
@@ -1738,8 +1746,8 @@ export class UnitView {
     return this.anim === ANIM.STUN || !!(this.flags & (UF.STUNNED | UF.FROZEN | UF.SLEEP));
   }
 
-  _walkingOp() {
-    return this.anim === ANIM.MOVE && this.info.kind === 'op' && this.face && this.alive && !this.prep
+  _walkingAlly() {
+    return this.anim === ANIM.MOVE && (this.info.kind === 'op' || this.isMiner) && this.face && this.alive && !this.prep
       && !this.slide && !this._pendingAttack && !this._heldFacing();
   }
 
@@ -2132,10 +2140,11 @@ export class UnitView {
     // CharacterAnimator.OnFinish, when the finish state ends; a knocked-down flyer lies on the ground
     const hoverTo = this.flying && (this.alive || (this.dying > DIE_FADE_TAIL && !this.down)) ? FLY_HOVER : 0;
     if (this.hover !== hoverTo) this.hover = Math.abs(hoverTo - this.hover) < 1e-3 ? hoverTo : this.hover + (hoverTo - this.hover) * Math.min(1, dt * 6);
-    const p = cam.project(this.x, this.y, this.z + this.hover + this.lift, this.screen);
+    const drawX = this.x + this.squadX, drawY = this.y + this.squadY;
+    const p = cam.project(drawX, drawY, this.z + this.hover + this.lift, this.screen);
     // Only resting hand operators: leave logical coordinates / tile picking and the pads unchanged.
     const bench = this.prep && this.bench && this.info.kind === 'op' && this.lift <= 0;
-    const bodyScale = bench ? BENCH_UNIT.scale : 1;
+    const bodyScale = bench ? BENCH_UNIT.scale : this.isMiner ? 0.8 : 1;
     const down = bench ? cam.project(this.x, this.y - BENCH_UNIT.forward, this.z + this.hover, LG_P).y - p.y : 0;
     p.y += down;
     this.body.scale.set(bodyScale);
@@ -2168,10 +2177,10 @@ export class UnitView {
     this.lunge = Math.max(0, this.lunge - dt * 5);
     const lx = this.lungeDir.x * lungeK, ly = this.lungeDir.y * lungeK;
     let bx = p.x, by = p.y;
-    if (lungeK) { const q = cam.project(this.x + lx, this.y + ly, this.z + this.hover + this.lift, LG_P); bx = q.x; by = q.y; }
+    if (lungeK) { const q = cam.project(drawX + lx, drawY + ly, this.z + this.hover + this.lift, LG_P); bx = q.x; by = q.y; }
     // A commanded walk may replace only a resting pose. Start, attacks, skill transitions,
     // stuns and death keep their own clips. Leave the HUD, shadow and hit tests in place.
-    const walking = this._walkingOp() && (!this.actor || (this.actor.mode === 'base' && !this.actor.has(this.actor.roles.move?.loop)));
+    const walking = this._walkingAlly() && (!this.actor || (this.actor.mode === 'base' && !this.actor.has(this.actor.roles.move?.loop)));
     const walk = this._walk;
     const walker = walk?.actor;
     let walkDistance = 0;
@@ -2187,7 +2196,7 @@ export class UnitView {
     }
     this.root.position.set(bx, by);
     this.root.alpha = alpha;
-    this.root.zIndex = unitDepthKey(cam, this.x, this.y, this.lift);
+    this.root.zIndex = unitDepthKey(cam, drawX, drawY, this.lift);
     // off-screen: nothing to animate or draw (bounds / hit-testing still follow `screen`)
     if (this._cull(bx, by, s, dt)) return;
     // the mirror, squeezed toward edge-on while an attack turn runs (render/facing.js drawScale; never quite 0)
@@ -2197,7 +2206,7 @@ export class UnitView {
     // flyer's lies on the tile under it while its body hovers from the road (shadowZ, GitHub #277)
     const shz = this.shadowZ ?? this.z;
     placeOnGround(this.ctx, this.shadow, this.ctx.layers.shadow, this.y, shz);
-    const sh = cam.project(this.x, this.y, shz, SH_P);
+    const sh = cam.project(drawX, drawY, shz, SH_P);
     this.shadow.position.set(sh.x, sh.y + down);
     const shw = s * bodyScale * (this.isBoss ? 1.6 : 0.95) / this.shadow.texture.width;
     this.shadow.scale.set(shw, shw * (this.shadow.texture === shadowTexture() ? 1 : 1.05));
@@ -2269,7 +2278,7 @@ export class UnitView {
 
     // facing chevron on the ground, like the original's orange › (research 09 §1.2: prep and combat): own prep pieces
     // on the board (app.js sets _showFacing; bench pieces have none); battle / scouting allies whose dir is known
-    const wedge = this._showFacing !== undefined ? this._showFacing && this.prep : this.hasDir && this.info.kind !== 'device';
+    const wedge = this._showFacing !== undefined ? this._showFacing && this.prep : this.hasDir && !this.isMiner && this.info.kind !== 'device';
     if (wedge && this.alive) {
       if (!this.facingArrow) {
         this.facingArrow = new P.Sprite(fxAtlas().tex.chevron);
@@ -2341,7 +2350,7 @@ export class UnitView {
     const prep = this.prep;
     const showBars = !prep && this.alive && this.info.kind !== 'item';
     const damaged = this.hp < this.maxHp - 0.5;
-    const showHp = showBars && (!this.isEnemy || damaged || this.isBoss) && !NO_HP_BAR.has(this.info.defId);
+    const showHp = showBars && ((!this.isEnemy && !this.isMiner) || damaged || this.isBoss) && !NO_HP_BAR.has(this.info.defId);
     const bw = clamp(s * (this.isBoss ? UNIT.bossBarWidth : UNIT.barWidth), 24, this.isBoss ? 260 : 96);
     const bh = clamp(s * (this.isBoss ? 0.12 : 0.075), 3, this.isBoss ? 12 : 7);
     // a knocked-down operator's HUD is its redeploy ring alone, drawn at full strength over the greyed model

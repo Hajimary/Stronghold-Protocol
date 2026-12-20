@@ -15,6 +15,7 @@ import { SnapshotBuffer } from '../../public/js/render/interp.js';
 import { unitTuple, animOf } from '../../server/sim/snapshot.js';
 import { ANIM } from '../../shared/constants.js';
 import { YOUNG, YOUNG_ELITE } from '../../shared/bellone.js';
+import { MINER } from '../../shared/united.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ASSETS = JSON.parse(readFileSync(path.join(ROOT, 'data/assets.json'), 'utf8'));
@@ -84,6 +85,42 @@ test('a commanded operator walks through interpolated positions, keeping deploy 
       assert.equal(v.actor.current, 'Idle');
     } finally { v.destroy(); }
   }
+});
+
+test('KG01 marches facing its route, fans out without moving its simulation point and shows damage as a friendly token', async () => {
+  const assets = store({ spine: true });
+  const entry = {
+    ...assets.spineEntry(),
+    anims: { idle: 'Idle', move: { loop: 'Move' }, attack: { loop: 'Attack' }, die: 'Die' },
+    animations: { Idle: 1.3333, Move: 1, Attack: 1.5333, Die: 1 },
+  };
+  assets.spineEntry = () => entry;
+  assets.spine.acquire = async () => ({ animations: Object.keys(entry.animations).map(name => ({ name })) });
+  const camera = presetCamera('normal', { width: 1280, height: 720 });
+  const miners = [1, 2, 3, 4, 5].map(id => view({ id, kind: 'token', defId: MINER, spine: MINER, dir: 'RIGHT' }, {}, assets));
+  const sample = { x: 5, y: 7, vx: -1, vy: 0, hp: 1000, anim: ANIM.MOVE };
+  try {
+    await tick();
+    for (const v of miners) {
+      v.sync(sample, 1); v.update(.2, camera, 1);
+      assert.equal(v.actor.current, 'Move');
+      assert.equal(v.visFacing, -1);
+      assert.deepEqual([v.x, v.y], [5, 7]);
+      assert.equal(v.root.position.x, v.shadow.position.x);
+      assert.equal(v.hpFill.visible, false);
+      assert.ok(!v.facingArrow?.visible);
+    }
+    assert.equal(new Set(miners.map(v => [v.screen.x, v.screen.y].join(','))).size, 5);
+    const v = miners[0];
+    v.sync({ ...sample, vx: 0, hp: 600, anim: ANIM.IDLE }, 2); v.update(.2, camera, 2);
+    assert.equal(v.actor.current, 'Idle');
+    assert.equal(v.hpFill.visible, true);
+    v.onAttack(null, 3);
+    assert.equal(v.actor.current, 'Attack');
+    assert.equal(v.actor.clipPerAttack, true);
+    v.sync({ ...sample, hp: 0, anim: ANIM.DIE }, 3);
+    assert.equal(v.actor.current, 'Die');
+  } finally { for (const v of miners) v.destroy(); }
 });
 
 function vigilStore() {

@@ -618,13 +618,11 @@ describe('spine unload frees the atlas page images too', () => {
   });
 });
 
-// Optional local pack. Exercise the same decoder, atlas size and GPU ownership as a battle.
+// Optional local packs. Exercise the same decoder, atlas size and GPU ownership as a battle.
 const walkChrome = process.env.CHROME_PATH;
-const walkReady = process.env.RENDER_E2E === '1' && walkChrome && existsSync(walkChrome)
-  && existsSync(new URL('../../public/assets/spine/op/char_427_vigil/build/build_char_427_vigil.skel', import.meta.url));
-test('Vigil Move decodes, advances and frees its scaled atlas twice in Chromium', {
-  skip: !walkReady && 'requires RENDER_E2E=1, CHROME_PATH and the installed Vigil base model', timeout: 60000,
-}, async t => {
+const modelReady = url => process.env.RENDER_E2E === '1' && walkChrome && existsSync(walkChrome)
+  && existsSync(new URL('../../public/assets/spine/' + url, import.meta.url));
+async function modelPage(t) {
   const { startServer } = await import('../../server/index.js');
   const puppeteer = (await import('puppeteer-core')).default;
   const server = await startServer({ host: '127.0.0.1', port: 0, quiet: true, assetIndex: false });
@@ -634,6 +632,13 @@ test('Vigil Move decodes, advances and frees its scaled atlas twice in Chromium'
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.goto(server.url + '/?render=fallback', { waitUntil: 'domcontentloaded' });
+  return page;
+}
+
+test('Vigil Move decodes, advances and frees its scaled atlas twice in Chromium', {
+  skip: !modelReady('op/char_427_vigil/build/build_char_427_vigil.skel') && 'requires RENDER_E2E=1, CHROME_PATH and the installed Vigil base model', timeout: 60000,
+}, async t => {
+  const page = await modelPage(t);
   const passes = await page.evaluate(async () => {
     const PIXI = await (await import('/js/render/app/pixi.js')).ensurePixi();
     const { spineEntry, loadSpineData, unloadSpineData } = await import('/js/assets.js');
@@ -659,4 +664,37 @@ test('Vigil Move decodes, advances and frees its scaled atlas twice in Chromium'
     return result;
   });
   assert.deepEqual(passes, [true, true]);
+});
+
+test('KG01 JSON in .skel loads all combat clips and releases its shared texture in Chromium', {
+  skip: !modelReady('token/enemy_3010_mcreep/enemy_3010_mcreep.skel') && 'requires RENDER_E2E=1, CHROME_PATH and the installed KG01 model', timeout: 60000,
+}, async t => {
+  const page = await modelPage(t);
+  const result = await page.evaluate(async () => {
+    const PIXI = await (await import('/js/render/app/pixi.js')).ensurePixi();
+    const { spineEntry, loadSpineData, unloadSpineData } = await import('/js/assets.js');
+    const entry = spineEntry(await (await fetch('/data/assets.json')).json(), 'enemy_3010_mcreep');
+    const data = await loadSpineData(entry);
+    const actor = new PIXI.spine.Spine(data);
+    actor.autoUpdate = false;
+    const clips = [];
+    let footMoved = false, attack = false;
+    actor.state.addListener({ event(_track, event) { if (event.data.name === 'OnAttack') attack = true; } });
+    for (const name of [entry.anims.deploy, entry.anims.idle, entry.anims.move.loop, entry.anims.attack.loop, entry.anims.die]) {
+      actor.state.setAnimation(0, name, false);
+      actor.update(0);
+      const foot = actor.skeleton.findBone('C_R_Foot'), x = foot.worldX;
+      for (let frame = 0; frame < 21; frame++) {
+        actor.update(1 / 30);
+        if (name === 'Move' && Math.abs(x - foot.worldX) > 5) footMoved = true;
+      }
+      clips.push(actor.state.tracks[0].animation.name);
+    }
+    const texture = actor.skeleton.slots.map(slot => slot.getAttachment()?.region?.texture?.baseTexture).find(Boolean);
+    const valid = texture.valid && texture.width === 252 && texture.height === 252;
+    actor.destroy({ children: true, texture: false, baseTexture: false });
+    await unloadSpineData(entry, data);
+    return { clips, footMoved, attack, valid, freed: texture.destroyed };
+  });
+  assert.deepEqual(result, { clips: ['Start', 'Idle', 'Move', 'Attack', 'Die'], footMoved: true, attack: true, valid: true, freed: true });
 });

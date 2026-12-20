@@ -4,6 +4,7 @@
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
 import { PHASE } from '../../../shared/constants.js';
+import { UNITED, applyUnitedLoss } from '../../../shared/united.js';
 import { youngLoss } from '../../../shared/bellone.js';
 import { huntDue } from '../../../shared/belloneHunt.js';
 import { uniteSurvivors } from '../unite.js';
@@ -45,7 +46,9 @@ export class MatchSettle {
       const up = uniteResult?.perPlayer?.[ps.playerId];
       const leakers = uniteRan && plan.leakers.includes(ps) ? survivors.get(ps.playerId) || 0 : counted;
       // A successful defense can prevent a leak, never a death already recorded in the personal field.
-      const loss = Math.min(cap, leakers) + youngLoss(ps, r) + youngLoss(ps, up);
+      // Charge only a participating helper and only for the same billable leaks as the leakers.
+      const shared = ps.bandId === UNITED && uniteRan && plan.helpers.includes(ps) ? this.uniteResultView?.through || 0 : 0;
+      const loss = applyUnitedLoss(ps, Math.min(cap, leakers + shared) + youngLoss(ps, r) + youngLoss(ps, up));
       if (this.uniteResultView) this.uniteResultView.losses[ps.playerId] = loss;
       ps.lp -= loss;
       ps.stats.lpLost += loss;

@@ -9,7 +9,7 @@
 
 import { PHASE, ERR } from '../../../shared/constants.js';
 import { snapFrame } from '../fields.js';
-import { belloneField, belloneSnapshot } from '../belloneMove.js';
+import { interactiveField, interactiveSnapshot } from '../interactive.js';
 import { OK, fail } from './common.js';
 
 export class MatchWatch {
@@ -224,9 +224,9 @@ export class MatchWatch {
       try { meta = f.battle.fieldMeta(); } catch (e) { this.reportError('fieldMeta', e); return; }
       // A streaming re-run reuses the field ID, but starts a new event timeline.
       if (this._adminRestarting && !f.battleId) f.battleId = this._adminRestarting + '-' + f.fieldId;
-      this.sendTo(playerId, { t: 'm.field', ...meta, ...belloneField(this, f, playerId), fieldId: f.fieldId, kind: f.kind, live: !!f.live,
-        ...(f.battleId ? { battleId: f.battleId } : {}) });
-      try { this.sendTo(playerId, belloneSnapshot(this, f, playerId, snapFrame(f.fieldId, f.battle.snapshot()))); } catch (e) { this.reportError('snapshot', e); }
+      this.sendTo(playerId, { t: 'm.field', ...meta, ...interactiveField(this, f, playerId),
+        fieldId: f.fieldId, kind: f.kind, live: !!f.live });
+      try { this.sendTo(playerId, interactiveSnapshot(this, f, playerId, snapFrame(f.fieldId, f.battle.snapshot()))); } catch (e) { this.reportError('snapshot', e); }
       return;
     }
     if (typeof fieldId === 'string' && fieldId.startsWith('n:')) {

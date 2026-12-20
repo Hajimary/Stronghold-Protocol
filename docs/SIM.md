@@ -2070,3 +2070,13 @@ giving 7845 HP and 1434.4 ATK before other bonuses. Only the elite Vigil's activ
 lasts indefinitely. Demetr's S3 prioritizes deployable ground targets in his owner's Vigil range and
 otherwise retains the original selection. The extra attack roll multiplies the original S3 roll.
 The personal hunt and death counts are part of the server's battle result, never client claims.
+
+### United as One (§37.481)
+
+[miners.js](../server/sim/content/bands/miners.js) spawns KG01 as player-owned mobile tokens. The first five
+start at the blue gate. Each missing personal LP adds three at 0.25 combat-second intervals [ASSUMED].
+The simulation never waits for pending reinforcements to resolve the wave. The whole group fills one
+Ursus slot. Each miner belongs to the active bond for stat scaling, mitigation and credited kills.
+[unitedDeploy.js](../server/sim/unitedDeploy.js) handles live deployment using stable hand and board uids.
+It maps legal preparation tiles to the actual battlefield and rechecks occupancy, cooldown, facing and
+capacity on every order. A benched unit has no tile. Neither mining squads nor summons spend operator slots.

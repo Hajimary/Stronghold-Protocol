@@ -613,3 +613,14 @@ Before clearing an eliminated seat, capture its deployed operators, equipment ID
 active-layer total using the same serializer as a surviving seat. Keep this detached snapshot until the
 match ends. A teammate playing on cannot change it. The public board still clears and its stock returns.
 Hand contents and temporary combat layers stay out of the report. Awards retain their existing rules.
+
+### United as One (§37.481)
+
+Third period, both halves, single and co-op except the tutorial. 团结一心 follows the normal one-pick rule.
+It grants 30 personal LP, one lethal-hit rescue to 1 LP, shop level 3 at most, ten operator slots and
+no Elite operators. Equipment still combines. The blue gate sends 5 + 3 × missing personal LP miners, up to
+92, based on LP at battle start. Healing reduces the next squad size. Every tier 1–3 copy in the hand or
+on the board adds 10% base HP, including duplicates. The squad counts as one Ursus member, subject to the
+normal draw. Being chosen to help in 联防 also costs the player 1 LP per unsuccessful interception, subject
+to the ordinary per-round cap and personal rescue. Synthetic outcomes do not charge the helper.
+The shared final boss LP is unaffected. Normal preparation layout and inventory survive live actions.

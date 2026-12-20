@@ -37,7 +37,7 @@ import { layerGainRoom } from '../../shared/constants.js';
 import { uniteLeft } from '../sim/spec.js';
 import { diyTokenOwner, diyRecordOf } from '../../shared/diy.js';
 import { requiresTraitLayerAuthority } from './operatorTraits.js';
-import { belloneSnapshot } from './belloneMove.js';
+import { interactiveSnapshot } from './interactive.js';
 import { battleLayerView } from './liveLayers.js';
 
 /** 规程 temporary layers a client result may report per bond: per counted knock-out, and the flat battle-start / equipment part. */
@@ -221,7 +221,7 @@ export class FieldRunner {
     const evMsg = ev.length ? { t: 'b.ev', fieldId: f.fieldId, gt, ev } : null;
     for (const pid of watchers) {
       if (evMsg) this.m.sendTo(pid, evMsg);
-      if (snapMsg) this.m.sendTo(pid, belloneSnapshot(this.m, f, pid, snapMsg));
+      if (snapMsg) this.m.sendTo(pid, interactiveSnapshot(this.m, f, pid, snapMsg));
     }
   }
 

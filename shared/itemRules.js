@@ -2,6 +2,7 @@
 // Pure ESM: the data build, the server and the browser share one predicate.
 
 import { isBellonePiece } from './bellone.js';
+import { UNITED } from './united.js';
 
 // Reject these effects before consuming the item or replacing equipment on a full carrier.
 const LOCKED_CARRIER_EFFECTS = new Set([
@@ -13,6 +14,12 @@ const LOCKED_CARRIER_EFFECTS = new Set([
 export function itemBlockedByBellone(item, chessId) {
   return isBellonePiece(chessId) && Array.isArray(item?.buffs)
     && item.buffs.some(b => LOCKED_CARRIER_EFFECTS.has(b?.key));
+}
+
+/** Both Doctor's Projection grades must be refused before consuming the item or removing equipment. */
+export function itemBlockedByUnited(item, bandId) {
+  return bandId === UNITED && Array.isArray(item?.buffs)
+    && item.buffs.some(b => b?.key === 'use_equip_upgrade_char' || b?.key === 'equip_round_start_upgrade_char');
 }
 
 /** Official sentences 「无法装备给自编干员」 (later seasons) and 「无法装备给自选干员」 (act1). */

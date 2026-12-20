@@ -2,6 +2,7 @@
 // ../gameLogic.js.
 
 import { GEO } from '../../../../shared/constants.js';
+import { UNITED } from '../../../../shared/united.js';
 import { isObj } from './shared.js';
 import { t, tName } from '../../../../shared/i18n.js';
 
@@ -34,6 +35,8 @@ export function priceTone(slot) {
  * @returns {{ copies: number, need: number }}
  */
 export function mergeProgress(priv, chessId, getChess = () => null) {
+  // No copy can ever complete a promotion. Hide both shops' pips, landing preview and promotion flags.
+  if (priv?.bandId === UNITED) return { copies: 0, need: 0 };
   const c = getChess(chessId);
   const base = c?.baseId || chessId;
   const need = Number.isInteger(c?.upgradeNum) && c.upgradeNum > 0 ? c.upgradeNum : 3;

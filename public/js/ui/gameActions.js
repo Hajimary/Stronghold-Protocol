@@ -86,6 +86,8 @@ export const actions = {
   levelUp: () => act('g.levelUp'),
   sell: (uid) => act('g.sell', { uid }),
   belloneMove: (battleId, row, col) => act('g.belloneMove', { battleId, row, col }, { sfx: 'drop' }),
+  unitedDeploy: (battleId, uid, row, col, dir) => act('g.unitedDeploy', { battleId, uid, row, col, dir }, { sfx: 'drop' }),
+  unitedRecall: (battleId, uid) => act('g.unitedRecall', { battleId, uid }, { sfx: 'back' }),
   // `dir` (UP|RIGHT|DOWN|LEFT): the direction chosen with the deploy wheel (research 09 §6.1 — g.move / g.art carry it;
   // the server defaults to RIGHT when absent)
   move: (uid, to, dir) => act('g.move', dir ? { uid, to, dir } : { uid, to }),

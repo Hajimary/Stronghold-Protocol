@@ -34,8 +34,9 @@
 //   联防          decided after the COMBAT_END pause from the players still in: runs iff co-op with ≥ 1 leaker and
 //                 ≥ 1 perfect player; helpers = unite.js helperOrder (PRTS: units > active bond > layers > standing
 //                 units > seat, research 08 §5); leakers = players with counted leaks
-//   settle        no unite ⇒ loss = min(cap, counted leaks); after 联防 a leaker loses ≤ cap (its leaked enemies'
-//                 offspring count too), everybody else ≤ min(cap, own counted leaks); LP ≤ 0 ⇔ eliminated
+//   settle        charge counted leaks up to the cap, replaced by billable survivors for 联防 leakers. A helping
+//                 团结一心 pays the survivor total up to the same cap and survives the first personal lethal hit.
+//                 LP ≤ 0 ⇔ eliminated.
 //   final assault fields follow the saved per-match pairs, team LP = Σ alive LP, boss pool = bossPoolHp(); hidden core only
 //                 after a win when hiddenEligible() holds
 //   result        each title ≤ once, ≤ 1 title per player, onlyOnWin titles only on a win, roundsPassed per player,
@@ -49,10 +50,11 @@
 
 import { keepsFunds } from './bandCommands.js';
 import { PHASE } from '../../shared/constants.js';
+import { UNITED } from '../../shared/united.js';
 import { collectViolations } from './invariants.js';
 import { mergeTile, pieceDir, canPlace, placeClass } from './board.js';
 import { bossPoolHp, hiddenEligible } from './finalAssault.js';
-import { helperOrder } from './unite.js';
+import { helperOrder, uniteSurvivors } from './unite.js';
 import { BAND_TURN_SECONDS } from './Match.js';
 
 /**
@@ -255,7 +257,7 @@ export function attachAudit(m, { invariants = true, limit = 200 } = {}) {
       if (res && res.ok) check('levelUp', () => {
         if (ps.shop.level !== lv + 1) fail(`${ps.playerId}: level ${lv} → ${ps.shop.level}`);
         if (f0 - ps.funds !== price && !fx && !hasSpendEffects(m, ps)) fail(`${ps.playerId}: level-up paid ${f0 - ps.funds}, price ${price}`);
-        const next = gd.upgradeBase(ps.shop.level) ?? 0;
+        const next = ps.shop.level >= ps.maxShopLevel ? 0 : gd.upgradeBase(ps.shop.level) ?? 0;
         if (ps.shop.upgradePrice !== next) fail(`${ps.playerId}: upgrade price after level-up ${ps.shop.upgradePrice}, expected ${next}`);
         // the new level's extra slots open at once, empty (GitHub #332 / PR #333); the cards shown before stay in place
         const { chess, item } = gd.shopSlots(ps.shop.level);
@@ -467,17 +469,28 @@ export function attachAudit(m, { invariants = true, limit = 200 } = {}) {
       if (expectUnite && expectUnite.round === m.round && expectUnite.expect !== !!plan) fail(`联防 ${plan ? 'ran' : 'skipped'} but ${expectUnite.expect ? '≥ 1 leaker and ≥ 1 perfect player' : 'not both a leaker and a perfect player'}`);
       expectUnite = null;
     });
-    const before = new Map(m.alivePlayers().map((ps) => [ps, ps.lp]));
+    const before = m.alivePlayers().map(ps => ({ ps, lp0: ps.lp, saved: ps.unitedSaved }));
     const res = orig(plan, uniteResult);
     check('settle', () => {
       const cap = gd.lpCapPerRound;
       const uniteRan = !!(plan && uniteResult && !uniteResult.synthetic);
-      for (const [ps, lp0] of before) {
+      const survivors = uniteRan ? uniteSurvivors(plan, uniteResult) : null;
+      for (const { ps, lp0, saved } of before) {
         const r = m.lastResults.get(ps.playerId) || { leaked: [] };
         const counted = (r.leaked || []).filter((l) => l && l.counted !== false).length;
         // after 联防 a leaker pays for every surviving enemy of its source — the enemies the field itself spawned while it
-        // ran (splitters, summoners: `uniteRuntime`) are not billable — so only the cap bounds it; everybody else never exceeds own leaks
-        const max = uniteRan && plan.leakers.includes(ps) ? cap : Math.min(cap, counted);
+        // ran (splitters, summoners: `uniteRuntime`) are not billable. A helping 团结一心 also pays for the survivors.
+        let max = uniteRan && plan.leakers.includes(ps) ? cap : Math.min(cap, counted);
+        if (ps.bandId === UNITED) {
+          const own = uniteRan && plan.leakers.includes(ps) ? survivors.get(ps.playerId) || 0 : counted;
+          const team = uniteRan && plan.helpers.includes(ps)
+            ? plan.leakers.reduce((n, lk) => n + (survivors.get(lk.playerId) || 0), 0) : 0;
+          const due = Math.min(cap, own + team);
+          const rescue = !saved && due >= lp0;
+          max = rescue ? lp0 - 1 : due;
+          if (ps.unitedSaved !== (saved || rescue) || ps.lp !== Math.max(0, lp0 - max))
+            fail(`${ps.playerId}: expected ${max} LP charged (rescue ${rescue}) from ${lp0}, now ${ps.lp}`);
+        }
         if (ps.alive) {
           const loss = lp0 - ps.lp;
           if (loss < 0) fail(`${ps.playerId}: LP rose in settle ${lp0} → ${ps.lp}`);

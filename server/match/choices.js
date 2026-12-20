@@ -483,7 +483,8 @@ function applyDefault(m, ps, card) {
         handled = true;
         break;
       case 'single_special_choice_gloden_char_chess':
-        addRef(ps, card, eff, 'effect:builtin_next_buy_elite', { counter: count, battle: false });
+        // The shared draft can include 升华 even for a seat that can never consume a promotion.
+        if (ps.permitsElite !== false) addRef(ps, card, eff, 'effect:builtin_next_buy_elite', { counter: count, battle: false });
         handled = true;
         break;
       case 'single_special_choice_gain_bond_chess': {

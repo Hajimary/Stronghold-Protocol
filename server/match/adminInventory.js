@@ -2,6 +2,7 @@
 // match/seat identity, phase gate and battle restart. Validation never changes the round or seat.
 import { BOND_LAYER_CAP } from '../../shared/constants.js';
 import { isBellonePiece } from '../../shared/bellone.js';
+import { itemBlockedByUnited } from '../../shared/itemRules.js';
 import { parseKey, pieceDir } from './board.js';
 import { offBondCounts } from './bondsMeta.js';
 import { OK, fail } from './player/common.js';
@@ -22,13 +23,13 @@ const stackable = (gd, rec) => !(gd.regulationLayers && rec.noStack);
 // the normal transformation retires the old carrier before calling acquireChess.
 function availableChess(ps, id) {
   const rec = ps.gd.chess(id);
-  return rec && (!rec.isDiy || (rec.diyFor && ps.diyStock.has(ps.gd.baseIdOf(id))))
+  return rec && (ps.permitsElite || !rec.isGolden) && (!rec.isDiy || (rec.diyFor && ps.diyStock.has(ps.gd.baseIdOf(id))))
     && !ps.m.bondChoiceOpen?.() && !ps.m.chessExcluded(rec, ps) ? rec : null;
 }
 
 function formChange(ps, piece, elite) {
   const { gd } = ps;
-  if (piece.kind !== 'chess' || isBellonePiece(piece.id) || gd.isGolden(piece.id) === elite) return null;
+  if ((elite && !ps.permitsElite) || piece.kind !== 'chess' || isBellonePiece(piece.id) || gd.isGolden(piece.id) === elite) return null;
   const base = gd.baseIdOf(piece.id);
   const id = elite ? gd.goldenIdOf(base) : base;
   if (!id || !gd.chess(id) || gd.isGolden(id) !== elite || gd.baseIdOf(id) !== base) return null;
@@ -61,7 +62,7 @@ export function inspectInventory(ps) {
     const name = nameOf(rec, id);
     const row = { uid, id, name, kind, area, position, elite: gd.isGolden(id) };
     if (holderUid != null) row.holderUid = holderUid;
-    if (kind === 'item') row.canEquip = area !== 'equipped' && rec?.itemType === 'EQUIP';
+    if (kind === 'item') row.canEquip = area !== 'equipped' && rec?.itemType === 'EQUIP' && !itemBlockedByUnited(rec, ps.bandId);
     else if (row.elite) row.canDemote = !!formChange(ps, piece, false);
     else row.canPromote = !!formChange(ps, piece, true);
     pieces.push(row);

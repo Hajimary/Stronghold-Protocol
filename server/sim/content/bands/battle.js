@@ -50,6 +50,7 @@ import {
 import { weaknessRetype, addShieldLayer, PRIO_RESPAWN, reviveNow } from '../items/battle.js';
 import { spawnMapChar } from '../tokens.js';
 import { installCommandMarks } from './commands.js';
+import { installMiners } from './miners.js';
 
 export const AMEDIC_BAND = 'band_amedic';
 /**
@@ -298,6 +299,7 @@ export function hasBattlePart(bandId) {
 
 export function install(battle) {
   for (const ps of battle.players) {
+    installMiners(battle, ps);
     const band = ps.input.commandEffectId ? battle.data.raw.effects?.[ps.input.commandEffectId]
       : ps.bandId ? bandRecord(ps.bandId) : null;
     if (!band) continue;

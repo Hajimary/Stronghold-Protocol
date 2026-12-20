@@ -9,6 +9,7 @@
 
 import { PHASE } from '../../../shared/constants.js';
 import { BELLONE, isBellonePiece } from '../../../shared/bellone.js';
+import { UNITED, UNITED_CAP } from '../../../shared/united.js';
 import { msg, dn } from '../../../shared/i18n.js';
 import { checkLoadout, checkLoadoutOps, cultivationCharIds, checkNotOwned, resolveLoadout, charPotentialChanges, checkSkinSelection, operatorCharIds } from '../../../shared/protocol.js';
 import { cultivationOf } from '../../../shared/potential.js';
@@ -42,7 +43,13 @@ export class PlayerBasics {
   /** The engine acts for this seat (AI teammate or "AI 托管"; a departed human is eliminated, so nothing is left to do). */
   get botControlled() { return this.isBot || this.left || this.autoplay; }
 
-  get deployCap() { return Math.max(1, this.gd.deployCap + this.deployCapBonus, this.deployCapMin); }
+  // The strategy changes only this seat. Shared mode data, item merges and other seats stay untouched.
+  get maxShopLevel() { return this.bandId === UNITED ? Math.min(3, this.gd.maxShopLevel) : this.gd.maxShopLevel; }
+  get permitsElite() { return this.bandId !== UNITED; }
+  get deployCap() {
+    if (this.bandId === UNITED) return UNITED_CAP;
+    return Math.max(1, this.gd.deployCap + this.deployCapBonus, this.deployCapMin);
+  }
   get deployCount() { let n = 0; for (const p of this.board.values()) if (p.kind === 'chess') n++; return n; }
   get equipHand() { return this.gd.config.version?.rules?.equipHand === true; }
   get tempEmpty() { return this.temp.every((x, i) => (this.equipHand && i < TEMP_SIZE) || x == null); }

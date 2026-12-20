@@ -141,8 +141,8 @@ export class PlayerViews {
       } : null,
       shop: {
         level: this.shop.level,
-        maxLevel: this.gd.maxShopLevel,
-        upgradePrice: this.shop.level >= this.gd.maxShopLevel ? 0 : this.shop.upgradePrice,
+        maxLevel: this.maxShopLevel,
+        upgradePrice: this.shop.level >= this.maxShopLevel ? 0 : this.shop.upgradePrice,
         refreshPrice: free ? 0 : this.gd.refreshPrice,
         freeRefreshes: this.shop.freeRefreshes,
         frozen: this.shop.frozen,

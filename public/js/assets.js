@@ -675,9 +675,9 @@ export function loadImageElement(url) {
   });
 }
 
-// The supplied 396 px page uses the 592 px atlas coordinate system. Scale the whole page
-// once, preserving all rotations, offsets and mesh UVs. The spine LRU owns this texture
-// directly, since it never enters PIXI.Assets. Keep each load independent across retries.
+// Local one-page models. Restore Vigil's 396 px page to the 592 px atlas coordinates, or keep
+// KG01 at 252 px and decode its JSON skeleton despite the .skel suffix. The spine LRU owns the
+// texture directly, since it never enters PIXI.Assets. Keep each load independent across retries.
 const buildTextures = new WeakMap();
 async function loadScaledSpine(PIXI, entry) {
   const read = async (url) => {
@@ -694,7 +694,8 @@ async function loadScaledSpine(PIXI, entry) {
   const texture = new PIXI.BaseTexture(page);
   try {
     const data = await loadSpineFromBlobs({
-      skel, skelName: entry.skel, atlas, pages: { [entry.textures[0]]: entry.textures[0] },
+      skel, skelName: entry.skelFormat === 'json' ? 'skeleton.json' : entry.skel,
+      atlas, pages: { [entry.textures[0]]: entry.textures[0] },
     }, PIXI, async () => texture);
     buildTextures.set(data, texture);
     return data;

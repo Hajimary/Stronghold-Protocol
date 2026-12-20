@@ -162,6 +162,7 @@ export class PlayerState {
     this.lp = 0;
     this.bandId = null;
     this.belloneHunted = false;
+    this.unitedSaved = false;
     this.command = null;
     this.commandMarks = [];
     this.commandDrafts = [];

@@ -1,9 +1,13 @@
 import { BELLONE } from '../../shared/bellone.js';
+import { UNITED, minerCount, unitedLowTier } from '../../shared/united.js';
 import { huntStartRound } from '../../shared/belloneHunt.js';
 import { commandSkill, paramsOf } from './bandCommands.js';
 
 // Read-only strategy counters. The content handlers remain the sole owners of these values.
 export function bandProgressView(ps) {
+  if (ps.bandId === UNITED) {
+    return { progressType: 'united', miners: minerCount(ps.lp), lowTier: unitedLowTier(ps), saved: !!ps.unitedSaved };
+  }
   if (ps.bandId === BELLONE) {
     const start = huntStartRound(ps.gd);
     return { progressType: 'bellone', hunted: !!ps.belloneHunted, start, due: ps.m.round >= start };

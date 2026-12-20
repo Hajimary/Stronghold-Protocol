@@ -14,6 +14,14 @@ const CONSUMED = new Set(['exchange', 'discount', 'refresh-income', 'promotion',
 export function strategyProgressModel(effect) {
   if (!effect) return null;
   const type = effect.progressType || 'refresh';
+  if (type === 'united') {
+    const badge = t('矿工 ×{n}', { n: effect.miners });
+    return { badge, lines: [
+      [t('矿工游击队'), String(effect.miners)],
+      [t('矿工生命值'), '+' + effect.lowTier * 10 + '%'],
+      [t('致命伤害保护'), effect.saved ? t('已消耗') : t('可用')],
+    ] };
+  }
   if (type === 'bellone') {
     const badge = effect.hunted ? t('狩猎成功') : effect.due ? t('狩猎中') : t('第 {n} 回合开始', { n: effect.start });
     return { badge, lines: [[t('狩猎进度'), badge]] };

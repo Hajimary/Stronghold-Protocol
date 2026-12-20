@@ -8,6 +8,8 @@ import { unitInfo } from '../snapshot.js';
 import { fin } from './util.js';
 import { isYoung } from '../../../shared/bellone.js';
 import { isHuntTarget } from '../../../shared/belloneHunt.js';
+import { UNITED_CAP } from '../../../shared/united.js';
+import { unitedCount } from '../unitedDeploy.js';
 
 export class BattleDeploy {
   /**
@@ -26,6 +28,8 @@ export class BattleDeploy {
    */
   _deploy(u, { initial = false, carry = null, tile = null, keepSp = null, preBattleAggroSeq = null, mobilePosition = null } = {}) {
     if ((u.alive && u.deployed) || u._removing) return false;
+    const united = u.kind === 'op' && u.player?.unitedReserves;
+    if (united && unitedCount(u.player) >= UNITED_CAP) return false;
     const R0 = tile ? tile[0] : u.homeR, C0 = tile ? tile[1] : u.homeC;
     const mobile = u.kind === 'token' && u.mem?.lethaniaPursuit === true;
     if (mobile && (!mobilePosition || !Number.isFinite(mobilePosition.x) || !Number.isFinite(mobilePosition.y))) {
@@ -54,6 +58,12 @@ export class BattleDeploy {
     }
     // "倒地干员所在地块视为可部署，但所有我方单位在此处的部署行为将被阻止" (PRTS 卫戍协议/帮助 §作战阶段 单位部署)
     if (!mobile && this.downOn(R0, C0, u)) { this.log(`a knocked-out operator lies on ${R0},${C0}; ${u} not deployed`); return false; }
+    if (u.mem?.unitedArrival) {
+      delete u.mem.unitedArrival;
+      if (!u.skill) this._setupUnit(u);
+      this._installGarrisonLate?.(u);
+      this._installItemsLate?.(u);
+    }
     const first = u.deploySeq === 0;
     u.alive = true;
     u.deployed = true;
@@ -101,12 +111,17 @@ export class BattleDeploy {
       sk.sp = Math.max(0, Math.min(sk.spCost, fin(keepSp.sp, 0)));
       if (sk.charges >= sk.maxCharges) sk.sp = sk.spCost;
     }
-    if (first) this._ev(['spawn', unitInfo(u)]);
+    // A manual re-entry can face a new direction. A watcher joining while the card was on the
+    // bench never received its UnitInfo either, so publish the full current record on return.
+    if (first || united) this._ev(['spawn', unitInfo(u)]);
     this._ev(['deploy', u.id]);
     if (this._hooks.deploy) this.emit('deploy', { unit: u, initial });
     // Explicit carry outside the 联防 opening follows this one deployment. The opening itself restores at the end
     // of Battle.start, so deployment/battle-start gifts do not come on top of it; later redeploys keep their gifts.
     if (!restoreLater && cs && Number.isFinite(cs.sp) && u.alive && u.skill) u.skill.setSpTotal(cs.sp);
+    // A surviving hand card enters 联防 on demand. Restore its previous HP/SP once, only after
+    // this deployment's effects, in the same order as the opening board.
+    if (united && first && !restoreLater && this.kind === 'unite') this._restoreUniteCarry(u);
     return true;
   }
 
@@ -204,6 +219,10 @@ export class BattleDeploy {
     // the reason ('killed' | 'retreat' | 'expired' | …) lets the client keep the knock-down sound for real knock-outs
     if (reason !== 'leak') this._ev(['die', unit.id, reason]);
     if (this._hooks.death) this.emit('death', { unit, reason, killer, dying: !!dying });
+    // A hand-switch effect temporarily removes the fallen carrier so another operator may
+    // replace it. 团结一心 keeps that carrier in the temporary hand on its normal timer.
+    if (unit.kind === 'op' && unit.player?.unitedReserves && reason === 'killed' && !permanent
+        && Number.isFinite(unit.respawnAt)) unit.removed = false;
     if (unit.removed) this._toRelease.push(unit);
   }
 
@@ -232,6 +251,11 @@ export class BattleDeploy {
     for (const sc of this._sched) if (sc.interval > 0 && sc.owner != null && set.has(sc.owner)) sc.cancelled = true;
   }
 
+  /** Deployment fees only. Merchant upkeep and skills which spend DP still use their own costs. */
+  deploymentCost(unit, cost = unit.base.cost * unit.s.costMul) {
+    return unit.player?.unitedReserves ? 0 : cost;
+  }
+
   /**
    * Immediately redeploy a dead (or retreated) ally on its rest tile (restTile: where an operator that left the field
    * lies, else its home tile). opts:
@@ -256,7 +280,7 @@ export class BattleDeploy {
     if (occ && occ.alive && occ !== unit) return false;
     if (at && this.downOn(at[0], at[1], unit)) return false;
     const ps = this.getPlayer(unit.ownerId);
-    const cost = unit.base.cost * unit.s.costMul;
+    const cost = this.deploymentCost(unit);
     let paid = 0;
     if (!free) {
       if (!ps || ps.dp + 1e-9 < cost) return false;
@@ -277,7 +301,7 @@ export class BattleDeploy {
    */
   _checkRedeploys() {
     for (const u of this.allyUnits) {
-      if (u.alive || u.removed || u.kind !== 'op') continue;
+      if (u.alive || u.removed || u.kind !== 'op' || u.player?.unitedReserves) continue;
       if (this.time + 1e-9 < u.respawnAt) continue;
       // the DP first: an operator past its timer mostly waits for DP, and the tile checks scan every ally
       const ps = this.getPlayer(u.ownerId);

@@ -29,6 +29,7 @@
 
 import { useEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
 import { PHASE, DIFFICULTY_NAMES } from '../../../shared/constants.js';
+import { UNITED } from '../../../shared/united.js';
 import { html, Button, Icon, PingPill, Countdown, Tooltip, MicroLabel, DifficultyTag, Modal, useTicker, secondsLeft } from './components.js';
 import { Sprite, LpTower, GIcon, LocalSprite } from './gameComponents.js';
 import { data, getMode, localAsset } from '../data.js';
@@ -310,26 +311,31 @@ export function uniteRemaining(local, server) {
  * `uniteLeft` (not a leaker, or no count yet) the own battle's count stays on show. The pending part goes when the
  * settlement lands. Boss rounds are not handled here (the merged team LP moves live through b.pool / m.public.teamLp).
  * @param {{ round: any, lp: number, statsLeaks: number|null } | null} base
- * @param {{ phase: string, round: any, lp: any, statsLeaks?: any, leaks?: any, cap?: number, alive?: boolean, uniteLeft?: number|null }} s
+ * @param {{ phase: string, round: any, lp: any, statsLeaks?: any, leaks?: any, cap?: number, alive?: boolean, uniteLeft?: number|null, charge?: number|null }} s
  * @returns {{ base: { round: any, lp: number, statsLeaks: number|null } | null, pending: number, shown: number|null, unite: boolean, left: number|null }}
  */
-export function liveLp(base, { phase, round, lp, statsLeaks = null, leaks = 0, cap = 10, alive = true, uniteLeft = null }) {
+export function liveLp(base, { phase, round, lp, statsLeaks = null, leaks = 0, cap = 10, alive = true, uniteLeft = null, charge = null }) {
   if (!Number.isFinite(lp)) return { base: null, pending: 0, shown: null, unite: false, left: null };
   if (!LEAK_PHASES.has(phase) || alive === false) return { base: null, pending: 0, shown: lp, unite: false, left: null };
   const sl = Number.isFinite(statsLeaks) ? statsLeaks : null;
   const b = base && base.round === round ? base : { round, lp, statsLeaks: sl };
   const landed = lp !== b.lp || (sl != null && b.statsLeaks != null && sl !== b.statsLeaks);
   const left = phase === PHASE.UNITE && Number.isFinite(uniteLeft) && uniteLeft >= 0 && !landed ? Math.trunc(uniteLeft) : null;
-  const pending = landed ? 0 : Math.min(lp, pendingLoss(left != null ? left : leaks, cap));
+  // 团结一心's server-owned battles report the actual charge after helper loss and the one rescue.
+  // Keep the uncapped enemy count in the ×N tag even when the pending LP cost is smaller.
+  const pending = landed ? 0 : Math.min(lp, pendingLoss(charge ?? left ?? leaks, cap));
   return { base: b, pending, shown: lp - pending, unite: phase === PHASE.UNITE && (pending > 0 || left != null), left };
 }
 
 /**
  * Tooltip of an LP tower with a pending loss (null without one).
- * @param {number} lp settled LP @param {number} pending @param {{ unite?: boolean, cap?: number }} [opts]
+ * @param {number} lp settled LP @param {number} pending @param {{ unite?: boolean, cap?: number, left?: number|null, united?: boolean }} [opts]
  */
-export function pendingTip(lp, pending, { unite = false, cap = 10, left = null } = {}) {
+export function pendingTip(lp, pending, { unite = false, cap = 10, left = null, united = false } = {}) {
   if (!(pending > 0)) return null;
+  if (united) return unite
+    ? t('目标生命值 {lp}，联防中，结算时扣除至多 {pending} 点', { lp, pending })
+    : t('目标生命值 {lp}，结算时扣除 {pending} 点', { lp, pending });
   if (unite && Number.isFinite(left)) {
     const each = left > cap ? t('剩余不足 {cap} 个后，队友每击倒一个少扣 1 点', { cap }) : t('队友每击倒一个就少扣 1 点');
     return t('目标生命值 {lp}：联防中，你漏过的敌人还剩 {left} 个，{each}；按现在结算扣除 {pending} 点（每回合至多 {cap} 点）', { lp, left, each, pending, cap });
@@ -582,7 +588,7 @@ export function TopBar({ pub, priv, conn, hud, total, drawer, onExit, onDrawer, 
         </div>
         <div class="gtop__half gtop__half--r">
           <${LpTower} value=${lp} size="lg" tone=${lowLp ? 'danger' : boss ? 'team' : null} pending=${pending}
-            note=${pending > 0 && live?.unite ? t('联防中') : null} tip=${pendingTip(lp, pending, { unite: !!live?.unite, cap, left: live?.left ?? null })} />
+            note=${pending > 0 && live?.unite ? t('联防中') : null} tip=${pendingTip(lp, pending, { unite: !!live?.unite, cap, left: live?.left ?? null, united: priv?.bandId === UNITED })} />
         </div>
       </div>`}
       <i class="gtop__plus gtop__plus--r" aria-hidden="true"></i>

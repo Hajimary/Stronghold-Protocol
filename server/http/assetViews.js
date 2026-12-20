@@ -20,6 +20,7 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { hashedPath } from '../../shared/assetPaths.js';
+import { MINER, UNITED } from '../../shared/united.js';
 import { hash16 } from './assetIndex.js';
 import { noopLog } from './config.js';
 import { mergeLocalChars } from '../plugins/artReferences.js';
@@ -129,6 +130,17 @@ const vigilBuild = {
   pma: false, atlasPageSize: 592, anims: { idle: 'Relax', move: { loop: 'Move' } }, animations: { Relax: 13.333, Move: 10.667 },
 };
 
+// KG01 (团结一心) is a friendly token. Its single-page export is Spine 3.8 JSON even though it is named .skel.
+const minerPath = '/assets/spine/token/' + MINER + '/' + MINER;
+const minerModel = {
+  skel: minerPath + '.skel', atlas: minerPath + '.atlas', textures: [minerPath + '.png'],
+  pma: false, atlasPageSize: 252, skelFormat: 'json',
+  anims: { idle: 'Idle', deploy: 'Start', move: { loop: 'Move' }, attack: { loop: 'Attack' }, die: 'Die' },
+  animations: { Start: 1.3, Idle: 1.3333, Move: 1, Attack: 1.5333, Die: 1, Default: 0 },
+  events: ['OnAttack'], hits: { Attack: [0.5667] },
+};
+const unitedAvatar = '/assets/band/' + UNITED + '.webp';
+
 /**
  * The views of one server.
  * @param {{ dataDir: string, publicDir?: string, index?: ReturnType<typeof import('./assetIndex.js').createAssetIndex> | null, log?: object }} opts
@@ -136,10 +148,13 @@ const vigilBuild = {
 export function createManifestViews({ dataDir, publicDir, index, log = noopLog }) {
   const dir = path.resolve(dataDir);
   // Check once on server start. An incomplete installation should make no client requests.
-  const buildReady = publicDir && Promise.all(spineUrls(vigilBuild).map(async url => {
+  const installed = urls => publicDir && Promise.all(urls.map(async url => {
     const file = await fsp.stat(path.join(publicDir, url)).catch(() => null);
     return file?.isFile() && file.size > 0;
   })).then(files => files.every(Boolean));
+  const buildReady = installed(spineUrls(vigilBuild));
+  const minerReady = installed(spineUrls(minerModel));
+  const avatarReady = installed([unitedAvatar]);
   /** @type {Map<string, { key: string, view: { body: Buffer, hash: string, hashed: number, plain: number } | null, models: string[][] }>} */
   const cache = new Map();
   /** @type {Map<string, Promise<any>>} */
@@ -156,7 +171,10 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
     const localStat = name === 'assets.json' ? await fsp.stat(localFile).catch(() => null) : null;
     const indexed = index?.ready && index.size > 0;
     const includeBuild = name === 'assets.json' && await buildReady;
-    if (!indexed && !localStat && !includeBuild) return null;
+    const includeMiner = name === 'assets.json' && await minerReady;
+    const includeAvatar = name === 'assets.json' && await avatarReady;
+    const customArt = includeBuild || includeMiner || includeAvatar;
+    if (!indexed && !localStat && !customArt) return null;
     const file = path.join(dir, name);
     const st = await fsp.stat(file).catch(() => null);
     if (!st || !st.isFile()) {
@@ -179,10 +197,12 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
       let local;
       try { local = JSON.parse(await fsp.readFile(localFile, 'utf8')); } catch { /* optional local art */ }
       const merged = mergeLocalChars(doc, local);
-      if (!indexed && merged === doc && !includeBuild) return null;
+      if (!indexed && merged === doc && !customArt) return null;
       doc = merged;
     }
     if (includeBuild && isObj(doc?.chars?.char_427_vigil?.spine)) doc.chars.char_427_vigil.spine.build = vigilBuild;
+    if (includeMiner && isObj(doc?.tokens)) doc.tokens[MINER] = { spine: minerModel };
+    if (includeAvatar && isObj(doc?.bands)) doc.bands[UNITED] = unitedAvatar;
     // one synchronous step: the view and the model lists the index checks a model's URLs against
     const { doc: out, models, hashed, plain } = rewriteManifest(doc, name, indexed ? index : plainIndex);
     const body = Buffer.from(JSON.stringify(out));

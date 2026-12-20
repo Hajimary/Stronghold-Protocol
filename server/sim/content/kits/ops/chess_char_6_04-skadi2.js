@@ -190,7 +190,7 @@ function skadi2(bb, chess, def) {
           battle.after(dur, () => {
             if (!t.alive || t.deploySeq !== seq) return;
             battle.retreat(t, { reason: 'expired', permanent: true });
-            const wait = num(t.base.respawnTime, 30), cost = num(t.base.cost, 0);
+            const wait = num(t.base.respawnTime, 30), cost = battle.deploymentCost(t, num(t.base.cost, 0));
             let tries = 0;
             const again = () => {
               if (battle.finished || tries++ > 300) return;

@@ -15,6 +15,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createAssetIndex, hash16 } from '../server/http/assetIndex.js';
 import { rewriteManifest, relOf } from '../server/http/assetViews.js';
 import { startServer } from '../server/index.js';
+import { importMiners } from '../tools/import-miners.mjs';
+import { MINER, UNITED } from '../shared/united.js';
 
 const sha16 = (buf) => createHash('sha256').update(buf).digest('hex').slice(0, 16);
 const IMMUTABLE = 'public, max-age=31536000, immutable';
@@ -436,4 +438,42 @@ test('optional Vigil Move uses all three installed files, a shared model hash an
     assert.deepEqual(hashed.textures, [hashed.skel.replace(/\.skel$/, '.png')]);
     assert.equal(fs.readFileSync(path.join(dataDir, 'assets.json'), 'utf8'), source);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('United portrait and the KG01 model register independently and share the model hash only across its three files', async t => {
+  const stem = '/assets/spine/token/' + MINER + '/' + MINER;
+  const portrait = '/assets/band/' + UNITED + '.webp';
+  const source = JSON.stringify({ tokens: {}, bands: { existing: '/assets/band/existing.png' } });
+  const dir = tree({ 'data/assets.json': source, ['public' + stem + '.skel']: '{}', ['public' + stem + '.png']: 'png',
+    ['public' + portrait]: 'head', 'data/local-assets.json': '{}', 'unknown.zip': 'not the original' });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const publicDir = path.join(dir, 'public'), dataDir = path.join(dir, 'data');
+  assert.throws(() => importMiners(path.join(dir, 'unknown.zip'), path.join(dir, 'other')), /original KG01/);
+  assert.equal(fs.existsSync(path.join(dir, 'other')), false);
+  async function served(assetIndex) {
+    const srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, publicDir, dataDir, assetIndex });
+    try {
+      await srv.assetIndex?.whenReady();
+      return JSON.parse((await get(srv.port, '/data/assets.json')).body);
+    } finally { await srv.close(); }
+  }
+  const incomplete = await served(false);
+  assert.equal(incomplete.tokens[MINER], undefined);
+  assert.equal(incomplete.bands[UNITED], portrait);
+  assert.equal(incomplete.bands.existing, '/assets/band/existing.png');
+  fs.writeFileSync(path.join(publicDir, stem + '.atlas'), 'model');
+  const hashed = await served({ cacheFile: null, delayMs: 0 });
+  const model = hashed.tokens[MINER].spine;
+  assert.equal(model.skelFormat, 'json');
+  assert.match(model.skel, /^\/assets\/~[a-f0-9]{16}\//);
+  assert.equal(model.atlas, model.skel.replace(/\.skel$/, '.atlas'));
+  assert.deepEqual(model.textures, [model.skel.replace(/\.skel$/, '.png')]);
+  assert.equal(model.anims.move.loop, 'Move');
+  assert.equal(model.anims.attack.loop, 'Attack');
+  assert.equal(hashed.bands[UNITED], '/assets/~' + sha16('head') + '/band/' + UNITED + '.webp');
+  fs.unlinkSync(path.join(publicDir, portrait));
+  const squadOnly = await served(false);
+  assert.equal(squadOnly.tokens[MINER].spine.skel, stem + '.skel');
+  assert.equal(squadOnly.bands[UNITED], undefined);
+  assert.equal(fs.readFileSync(path.join(dataDir, 'assets.json'), 'utf8'), source);
 });

@@ -171,7 +171,7 @@ export function deviceReturn(battle, dev, owner, { onLeave = null, costOf = null
       if (battle.finished || dev.alive || dev.removed || dev.mem.returnSeq !== seq) return;
       const st = deviceState(owner);
       if (battle.time + 1e-9 >= at && up(owner) && st.stock > 0) {
-        const cost = Math.max(0, costOf ? costOf(dev) : num(dev.base.cost));
+        const cost = battle.deploymentCost(dev, Math.max(0, costOf ? costOf(dev) : num(dev.base.cost)));
         const ps = battle.getPlayer(dev.ownerId);
         if (ps && ps.dp + 1e-9 >= cost && battle.redeploy(dev, { free: true })) {
           ps.dp = Math.max(0, ps.dp - cost);

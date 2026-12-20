@@ -45,6 +45,7 @@
 
 import { useEffect, useReducer } from '../vendor/hooks.module.js';
 import { t } from '../../shared/i18n.js';
+import { localizeUnited } from '../../shared/unitedData.js';
 import { localizeBellone } from '../../shared/belloneData.js';
 import { applyFileOverlay } from '../../shared/i18nData.js';
 import { canonicalLang } from '../../shared/i18nPacks.js';
@@ -308,7 +309,10 @@ export function createDataStore(opts = {}) {
       for (const fo of fileOverlays.reverse()) {
         try { value = applyFileOverlay(e.value, fo, value).value; } catch (err) { console.warn(`[data] ${name}: overlay not applied`, err); }
       }
-      if (versioned) value = localizeBellone(name, value, t);
+      if (versioned) {
+        value = localizeBellone(name, value, t);
+        value = localizeUnited(name, value, t);
+      }
       l = { lang: locale, base: e.value, versioned, value, index: null };
       localized.set(name, l);
     }

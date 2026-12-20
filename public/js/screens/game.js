@@ -84,6 +84,7 @@ import { AiTakeoverPanel } from '../ui/aiTakeover.js';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
 import { PHASE, GEO } from '../../../shared/constants.js';
+import { UNITED } from '../../../shared/united.js';
 import { ruleOption } from '../../../shared/plugins/rules.js';
 import { html, Spinner, PhaseBanner, ResultDialog, Icon, Button, confirmDialog, closeAllDialogs, useTicker } from '../ui/components.js';
 import { useGameData, GIcon } from '../ui/gameComponents.js';
@@ -167,6 +168,7 @@ import { HUD_HZ_MS, MERGE_HL, SEL_RANGE, cx } from './game/marks.js';
 import { keepEarly, audioEarly } from './game/early.js';
 import { MatchEnded, PausedOverlay } from './game/overlays.js';
 import { useBelloneMove } from './game/belloneMove.js';
+import { UnitedBench, unitedState } from './game/unitedBench.js';
 import { inspectRange } from './game/range.js';
 import { t, tParts } from '../../../shared/i18n.js';
 import { buyVoiceTrigger, themeViewSnap } from '../../../shared/uiTheme.js';
@@ -527,6 +529,7 @@ function MatchScreen() {
     phase, round: pub?.round, lp: priv?.lp, statsLeaks: priv?.stats?.leaks, alive,
     leaks: ownLeaks(localLeaks, meP?.pendingLp), cap: gd.config?.lpCapPerRound,
     uniteLeft: leaker ? uniteRemaining(localLeft, meP?.uniteLeft) : null,
+    charge: priv?.bandId === UNITED ? meP?.pendingLp ?? 0 : null,
   });
   lpBaseRef.current = liveLpNow.base;
   // what this round's battle cost me, kept while it runs for the result box and the 战斗结束 sound at SETTLE (GitHub
@@ -1843,13 +1846,14 @@ function MatchScreen() {
     return selectedBondTimers(latestSnapRef.current, field.fieldId, id);
   } : null;
 
-  const belloneMove = useBelloneMove({
-    enabled: combat && view && alive && !paused && !watchingOther && ownView && !meP?.autoplay && conn.status === 'online'
-      && !drawer && !settingsOpen && !exitOpen && !adminOpen && pub?.fields?.some(f => f.fieldId === field?.fieldId && f.live !== false),
-    field, view, snapshot: () => enteredFieldRef.current === field ? latestSnapRef.current : null,
-    closePanels: () => { setDetail(null); setBondOpen(null); },
-  });
+  const allowOrders = combat && view && alive && !paused && !watchingOther && ownView && !meP?.autoplay && conn.status === 'online'
+    && !drawer && !settingsOpen && !exitOpen && !adminOpen && pub?.fields?.some(f => f.fieldId === field?.fieldId && f.live !== false);
+  const shownSnapshot = () => enteredFieldRef.current === field ? latestSnapRef.current : null;
+  const closePanels = () => { setDetail(null); setBondOpen(null); };
+  const belloneMove = useBelloneMove({ enabled: allowOrders, field, view, snapshot: shownSnapshot, closePanels });
   live.current.belloneMove = belloneMove;
+  const currentUnited = () => allowOrders && !cc ? unitedState(priv?.bandId, field, shownSnapshot()) : null;
+  const united = currentUnited();
 
   // ---- keyboard ---------------------------------------------------------------------------------------------
   useEffect(() => {
@@ -2215,8 +2219,12 @@ function MatchScreen() {
         : null}
 
       ${combat || mode === 'settle' ? html`<${CombatHud} pub=${pub} myId=${myId} watching=${watchingNow} hud=${hud} myDone=${!!myDone && alive}
-        spectating=${!alive} spectator=${spectator} onWatch=${watchField} move=${belloneMove}
+        spectating=${!alive} spectator=${spectator} onWatch=${watchField} move=${belloneMove} united=${!!united}
         client=${cc ? { progress, observing: observingName ? { name: observingName } : null, onBack: alive ? backHome : null, layers, layer, onLayer: setLayer } : null} />` : null}
+
+      ${united ? html`<${UnitedBench} key=${united.battleId} state=${united} current=${currentUnited} view=${view}
+        host=${hostRef.current} ownerId=${myId} shown=${ownShown} closePanels=${closePanels}
+        record=${id => deployedRecord(ownChess(id), priv, ownChess, gd.backups)} />` : null}
 
       ${showDeadPill(alive, phase) ? (spectator
         ? html`<div class="gm__dead gm__dead--spectator" role="status"><${GIcon} name="eye" />${t('观战中 · 点击左侧成员头像切换查看')}</div>`

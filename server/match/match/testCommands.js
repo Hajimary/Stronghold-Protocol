@@ -44,6 +44,7 @@
 
 import { ERR, PHASE, layerGainRoom } from '../../../shared/constants.js';
 import { BELLONE } from '../../../shared/bellone.js';
+import { UNITED } from '../../../shared/united.js';
 import { reservedChess } from '../pool.js';
 import { parseTestArgs, isTestCommand, TEST_LOG_CAP, TEST_RATE_COUNT, TEST_RATE_WINDOW_MS } from '../../../shared/testMode.js';
 import { OK, fail } from './common.js';
@@ -180,7 +181,7 @@ export class MatchTestCommands {
     const blocked = this._testQuiet();
     if (blocked) return blocked;
     const rec = ps.gd.chess(id);
-    if (!rec || (rec.isDiy && !rec.diyFor)) return fail(ERR.BAD_TARGET);
+    if (!rec || (!ps.permitsElite && rec.isGolden) || (rec.isDiy && !rec.diyFor)) return fail(ERR.BAD_TARGET);
     const owned = ps.acquireChess(id, { source: 'grant' });
     if (!owned) return fail(ERR.BAD_TARGET);
     return OK;
@@ -318,7 +319,8 @@ export class MatchTestCommands {
       const want = i < spec.chess ? 'chess' : 'item';
       const s = slots[i];
       if (!s || s.kind !== want) return fail(ERR.BAD_TARGET, shopDetail);
-      if (want === 'chess' && reservedChess(ps.gd.chess(s.id), ps.bandId)) return fail(ERR.BAD_TARGET);
+      if (want === 'chess' && (reservedChess(ps.gd.chess(s.id), ps.bandId)
+        || (!ps.permitsElite && ps.gd.chess(s.id)?.isGolden))) return fail(ERR.BAD_TARGET);
       if (want === 'chess' ? !ps.gd.chess(s.id) || (ps.gd.chess(s.id).isDiy && !ps.gd.chess(s.id).diyFor) : !ps.gd.item(s.id)) return fail(ERR.BAD_TARGET);
     }
     ps._testShopNext = slots.map((s) => ({ kind: s.kind, id: s.id }));
@@ -378,7 +380,8 @@ export class MatchTestCommands {
     if (!this.gd.bandAllowed(id)) return fail(ERR.BAD_TARGET);
     if (this.phase === PHASE.BAND_DRAFT) return this.pickBand(ps, id);
     // The hunt, private roster and combat mode are fixed at draft close, even in test rooms.
-    if (id === BELLONE || ps.bandId === BELLONE || this.bandTaken(id, ps.playerId)) return fail(ERR.BAD_TARGET);
+    if ([BELLONE, UNITED].includes(id) || [BELLONE, UNITED].includes(ps.bandId)
+      || this.bandTaken(id, ps.playerId)) return fail(ERR.BAD_TARGET);
     ps.bandId = id;
     if (this.gd.band(id)?.skills) ps.recompute();
     if (this.draft) this.draft.picks[ps.playerId] = id;

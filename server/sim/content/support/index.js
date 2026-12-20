@@ -18,6 +18,7 @@
 //     `PlayerBattleInput.contentInfo`, written by the `global:contentb_info` meta handler (support/meta.js).
 
 import { getData } from '../../../data.js';
+import { MINER } from '../../../../shared/united.js';
 import { grantedBondsByMorph } from '../../../../shared/plugins/rules.js';
 import { RECORD_MAPS } from '../../../../shared/plugins/dataUtils.js';
 import { COLS, DIRECT_BONUS_STACKING } from '../../constants.js';
@@ -257,11 +258,15 @@ export const hasItemKey = (u, key) => itemsOf(u).some((id) => itemKeyOf(id) === 
 export const goldenItemCount = (u) => itemsOf(u).filter(isGoldenId).length;
 
 const BONDS = new WeakMap();
+const MINER_BONDS = Object.freeze(['ursusShip']);
+export const isMiner = (u) => u?.kind === 'token' && u.defId === MINER;
 /**
  * A unit's own bonds: the chess's data bonds + bonds granted by 变形同构体 (an item with `canGiveBond` worn together
- * with an item that has a `giveBondId`; same rule as server/match/bondsMeta.js pieceBonds). Tokens / enemies: [].
+ * with an item that has a `giveBondId`; same rule as server/match/bondsMeta.js pieceBonds). Only KG01 has its own
+ * bond among tokens: the squad counts once in the lineup, but each member receives the active effect.
  */
 export function unitBonds(u) {
+  if (isMiner(u)) return MINER_BONDS;
   if (!isOp(u)) return EMPTY;
   const cached = BONDS.get(u);
   const items = itemsOf(u);
@@ -289,17 +294,25 @@ export function isMember(battle, u, bondId) {
   return isCoreBond(bondId) && own.includes('maniShip') && bondActive(battle, u.ownerId, 'maniShip');
 }
 
+// A 团结一心 reserve is an eligible recipient of already-active bonds when its owner deploys it.
+// Installers capture their recipient lists once, before deployment. The actual count and tier are
+// still the prep snapshot. A reserve neither occupies the board nor installs its kit until it enters.
+function bondRoster(battle, pid, fieldOnly) {
+  const reserves = !fieldOnly && battle.getPlayer?.(pid)?.unitedReserves;
+  return reserves?.size ? [...battle.allyUnits, ...reserves.values()] : battle.allyUnits;
+}
+
 /**
  * Operators (optionally tokens) of player `pid` that receive `bondId`'s effects.
  * opts: { fieldOnly = false (alive & deployed only), tokens = false }
  */
 export function bondMembers(battle, pid, bondId, { fieldOnly = false, tokens = false } = {}) {
   const out = [];
-  for (const u of battle.allyUnits) {
+  for (const u of bondRoster(battle, pid, fieldOnly)) {
     if (u.ownerId !== pid) continue;
-    if (u.kind !== 'op' && !(tokens && u.kind === 'token')) continue;
+    if (u.kind !== 'op' && !isMiner(u) && !(tokens && u.kind === 'token')) continue;
     if (fieldOnly && !onField(u)) continue;
-    const who = u.kind === 'token' ? u.ownerUnit : u;
+    const who = u.kind === 'token' && !isMiner(u) ? u.ownerUnit : u;
     if (who && isMember(battle, who, bondId)) out.push(u);
   }
   return out;
@@ -308,7 +321,7 @@ export function bondMembers(battle, pid, bondId, { fieldOnly = false, tokens = f
 /** Operators of a player (every one created from the board, dead or alive unless fieldOnly). */
 export function playerOps(battle, pid, { fieldOnly = false } = {}) {
   const out = [];
-  for (const u of battle.allyUnits) if (u.kind === 'op' && u.ownerId === pid && (!fieldOnly || onField(u))) out.push(u);
+  for (const u of bondRoster(battle, pid, fieldOnly)) if (u.kind === 'op' && u.ownerId === pid && (!fieldOnly || onField(u))) out.push(u);
   return out;
 }
 

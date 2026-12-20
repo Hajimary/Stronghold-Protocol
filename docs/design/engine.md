@@ -584,3 +584,12 @@ cannon without operator kill credit, or fires a final shot and waits for that fi
 Only final-projectile cancellation kills the passenger. [ASSUMED] An ordinary cancelled shot leaves the passenger
 inside Eat for the next shot. Excluding sleeping enemies from boarding and clearing displacement unbalance on
 release are also [ASSUMED]. See the [source notes](../research/cannon-projectile-20261120.md).
+
+### United as One (§37.481)
+
+[KG01](https://prts.wiki/w/矿工游击队) has 3000 HP, 500 ATK, 150 DEF, 0 RES, 0.7 move speed, radius 1
+and a 3 s physical ground attack. Friendly mobile tokens use the ground pursuit logic, block one by strategy
+rule and resume after the target falls. They receive the medic range recovery and fear penalty. The current
+fields have no pollution, mining structures or destructible rock. The owner may deploy from the hand and
+recall deployed operators during combat. Knockout and recall release the tile and start the normal cooldown.
+The operator waits for manual deployment. Costs are zero and the ten slots count operators only.

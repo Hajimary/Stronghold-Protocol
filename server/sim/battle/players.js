@@ -4,6 +4,8 @@
 
 import { COLS, BOSS_ROW_OFFSET } from '../constants.js';
 import { GEO } from '../../../shared/constants.js';
+import { UNITED, UNITED_CAP } from '../../../shared/united.js';
+import { unitedCount, unitedReady } from '../unitedDeploy.js';
 import { Unit } from '../units.js';
 import { normDir, mirrorDir } from '../dir.js';
 import { SkillRuntime } from '../skills.js';
@@ -61,6 +63,21 @@ export class BattlePlayers {
         const unit = this._createAllyFromInput(ps, u);
         if (unit && unit.kind === 'token' && !unit.ownerUnit && u.ownerUid != null) late.push([unit, u]);
       } catch (e) { this._internalError('createUnit', e); }
+    }
+    if (ps.bandId === UNITED) {
+      // Resolve hand cards with the very same loadout and item path as board pieces. Their
+      // identity is available to the bond installers but the cards themselves do not stand
+      // anywhere, have no battle-start talents and create no public unit or statistics.
+      ps.unitedReserves = new Map();
+      for (const card of p.bench || []) {
+        if (card?.kind !== 'chess' || !Number.isSafeInteger(card.uid) || card.uid <= 0
+            || ps.unitedReserves.has(card.uid) || ps.units.some(u => u.uid === card.uid)) continue;
+        const u = this._createAllyFromInput(ps, { ...card, row: -1, col: -1, abs: true }, true);
+        if (!u) continue;
+        // A helper's withdrawn hand cards start their full cooldown after battle-start modifiers.
+        u.respawnAt = this.kind === 'unite' && u.carry?.down ? Infinity : 0;
+        ps.unitedReserves.set(u.uid, u);
+      }
     }
     // a token piece listed before its owner (board order is top→bottom) is linked once every unit exists, and takes
     // the owner-level variant (elite owners: `_b` stats) of the owner's loadout (DESIGN §16)
@@ -140,7 +157,7 @@ export class BattlePlayers {
     return ps && ps.mirror && !abs && ps.coords !== 'field' ? mirrorDir(d) : d;
   }
 
-  _createAllyFromInput(ps, inp) {
+  _createAllyFromInput(ps, inp, reserveOnly = false) {
     // coerce (a string row would otherwise concatenate: "10" + -7 → "10-7"); non-integers never deploy
     const row = Number(inp.row), col = Number(inp.col);
     if (!Number.isInteger(row) || !Number.isInteger(col)) { this.log(`bad tile ${inp.row},${inp.col} for ${inp.chessId ?? inp.tokenId}`); return null; }
@@ -169,7 +186,8 @@ export class BattlePlayers {
     if (!def) { this.log(`unknown chess ${inp.chessId}${lo.diy ? ' (illegal 自选 pick)' : ''}`); return null; }
     // a DIY slot has no body of its own (甄选干员): it fights only as a 自选 piece (its `diy` pick)
     if (def.raw?.isDiy && !def.diyFor) { this.log(`自选 slot ${inp.chessId} without a pick`); return null; }
-    const u = this._makeAlly(ps, def, 'op', r, c, { uid: inp.uid, dir, skin: inp.skin });
+    const u = this._makeAlly(ps, def, 'op', r, c, { uid: inp.uid, dir, skin: inp.skin, reserveOnly });
+    if (!u) return null;
     if (inp.commandReserveFor != null) {
       u.commandReserveFor = inp.commandReserveFor;
       u.deferDeploy = true;
@@ -202,6 +220,14 @@ export class BattlePlayers {
   }
 
   _makeAlly(ps, def, kind, r, c, extra = {}) {
+    // A normal hand-switch talent may claim the same inventory uid before a manual order.
+    // Use its prepared object exactly once, never create a second copy for the other path.
+    if (kind === 'op' && ps?.unitedReserves && !extra.reserveOnly) {
+      if (unitedCount(ps) >= UNITED_CAP) return null;
+      const reserve = ps.unitedReserves.get(extra.uid);
+      if (reserve) return unitedReady(this, reserve) ? this._fieldReserve(reserve, r, c, extra.dir ?? ps.dir) : null;
+      if (extra.uid != null && ps.units.some(u => u.uid === extra.uid)) return null;
+    }
     const st = def.stats;
     const u = new Unit({
       id: ++this._idSeq, side: 'ally', kind, def, defId: def.id, name: def.name, ownerId: ps ? ps.playerId : null,
@@ -218,9 +244,22 @@ export class BattlePlayers {
     u.items = [];
     u.rangeGrid = def.rangeGrid;
     u.player = ps;
+    if (extra.reserveOnly) return u;
     this.units.push(u);
     this.allyUnits.push(u);
     if (ps) ps.units.push(u);
+    return u;
+  }
+
+  _fieldReserve(u, row, col, dir) {
+    u.player.unitedReserves.delete(u.uid);
+    u.homeR = u.tileR = u.y = row;
+    u.homeC = u.tileC = u.x = col;
+    u.dir = dir;
+    u.mem.unitedArrival = true;
+    this.units.push(u);
+    this.allyUnits.push(u);
+    u.player.units.push(u);
     return u;
   }
 
@@ -241,6 +280,7 @@ export class BattlePlayers {
     if (!def) { this.log(`unknown chess ${chessId}`); return null; }
     const dir = opts.dir != null ? normDir(opts.dir) : ps.dir;
     const u = this._makeAlly(ps, def, 'op', row, col, { uid: opts.uid ?? null, dir, skin: opts.skin ?? null });
+    if (!u) return null;
     if (opts.stats) for (const [k, v] of Object.entries(opts.stats)) if (Number.isFinite(v)) u.base[k] = v;
     if (Array.isArray(opts.items)) u.items = opts.items.slice();
     this._setupUnit(u, opts.kit ?? null);

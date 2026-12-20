@@ -18,6 +18,7 @@
 // with getVersionData(id). loadData(DATA_DIR) reads the top level only, so it never sees data/versions/. Nothing in the
 // game reads a non-default version yet (M0).
 
+import { installUnited } from '../shared/unitedData.js';
 import { installBellone } from '../shared/belloneData.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -90,6 +91,7 @@ export function loadData(dir = DATA_DIR, { log = console, expected = DATA_FILES 
   const missing = expected.filter((k) => !(k in out));
   if (missing.length) log.warn(`[data] missing data files: ${missing.map((k) => k + '.json').join(', ')}`);
   installBellone(out);
+  installUnited(out);
   return deepFreeze(out);
 }
 
@@ -172,6 +174,7 @@ export function resetVersionData() {
 export function setData(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new TypeError('setData: a data object { <file>: record map } is required');
   installBellone(data);
+  installUnited(data);
   singleton = deepFreeze(data);
   return singleton;
 }

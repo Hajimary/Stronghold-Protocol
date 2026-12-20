@@ -383,7 +383,7 @@ export function ursusTempExtra(battle, playerId) {
   if (!battle || playerId == null) return 0;
   const seen = new Set();
   for (const u of battle.allyUnits) {
-    if (u.ownerId !== playerId || !S.isOp(u) || !S.onField(u)) continue;
+    if (u.ownerId !== playerId || (!S.isOp(u) && !S.isMiner(u)) || !S.onField(u)) continue;
     if (!S.unitBonds(u).includes(URSUS_BOND)) continue;
     const cid = u.def && u.def.charId;
     if (cid) seen.add(cid);

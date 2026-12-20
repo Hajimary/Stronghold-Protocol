@@ -1582,3 +1582,16 @@ A draft containing this strategy uses server combat. The owner sees the controll
 and reachable tiles and path on snapshots. The intent `g.belloneMove {battleId,row,col}` uses stage
 coordinates. Spectators, other players, paused or stale attempts and unreachable tiles are rejected.
 A restart rebuilds from the prep board and discards the superseded field's deaths and hunt outcome.
+
+### United as One (§37.481)
+
+Both regulation versions append 团结一心 after content verification, via [unitedData.js](../shared/unitedData.js).
+Normal draft deduplication and core exclusions apply. The first pick switches the match to authoritative
+combat at draft close. The player's shop, placement, promotion and offer checks are per seat. No shared
+game-data limits are rewritten. Elite gifts resolve as one ordinary copy before reserving stock.
+The field freezes the roster at preparation end. `miners` holds the personal LP count and additive HP bonus,
+`bench` carries hand operators with the same loadouts as the board, and `unitedTiles` carries the owner's
+deploy classes. No action mutates the preparation inventory. A complete squad joins a participating helper.
+Only charge the same unresolved, billable enemies attributed to leakers, capped once for the helper.
+[united.js](../shared/united.js) shares a pure preview with settlement. Only settlement consumes protection,
+including when a charge at 1 LP costs 0. The boss pool, exits and test commands stay independent.

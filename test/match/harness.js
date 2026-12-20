@@ -208,7 +208,7 @@ function legacyInvariants(m) {
     assert.ok(Number.isInteger(ps.pendingFunds) && ps.pendingFunds >= 0, `${ps.playerId} pending ${ps.pendingFunds}`);
     assert.equal(ps.hand.length, GEO.HAND_SIZE);
     assert.ok(ps.temp.length >= GEO.TEMP_SIZE, 'temp retains five visible slots and may have queued overflow');
-    assert.ok(ps.shop.level >= 1 && ps.shop.level <= m.gd.maxShopLevel);
+    assert.ok(ps.shop.level >= 1 && ps.shop.level <= ps.maxShopLevel);
     assert.ok(ps.shop.upgradePrice >= 0);
     assert.ok(ps.shop.freeRefreshes >= 0);
     if (!ps.alive) {
@@ -239,6 +239,7 @@ function legacyInvariants(m) {
       if (p.kind === 'chess') {
         const rec = m.gd.chess(p.id);
         assert.ok(rec, `unknown chess ${p.id}`);
+        if (!ps.permitsElite) assert.ok(!rec.isGolden, `forbidden elite ${p.id}`);
         const slots = morphSlotPolicy(ruleOption(m.rules, 'morphPairing'), (it) => !!ps.gd.item(it?.id)?.canGiveBond);
         assert.ok(Array.isArray(p.items) && slots.slotsUsed(p.items) <= slots.slotCap(ps.gd.equipSlots(p.id)), `${p.id} carries ${p.items && p.items.length} items`);
         for (const it of p.items) { note(it); assert.equal(it.kind, 'item'); assert.ok(m.gd.item(it.id), `unknown item ${it.id}`); }
@@ -254,12 +255,12 @@ function legacyInvariants(m) {
         assert.ok(chessUids.has(p.ownerUid), `orphan token ${p.uid}`);
       }
     }
-    // merges are immediate: never 3 normal copies (风丸 2) of one chess owned at once
+    // When promotion is allowed, merges are immediate (normally 3 copies, 2 for 风丸).
     const counts = new Map();
     for (const p of all) if (p.kind === 'chess' && !m.gd.isGolden(p.id)) { const b = m.gd.baseIdOf(p.id); counts.set(b, (counts.get(b) || 0) + 1); }
     for (const [b, n] of counts) {
       const need = m.gd.mergeCount(b);
-      if (need > 1 && m.gd.goldenIdOf(b)) assert.ok(n < need, `${ps.playerId} owns ${n} copies of ${b} (merge ${need})`);
+      if (ps.permitsElite && need > 1 && m.gd.goldenIdOf(b)) assert.ok(n < need, `${ps.playerId} owns ${n} copies of ${b} (merge ${need})`);
     }
     for (const [base, e] of ps.diyStock ? ps.diyStock.entries : []) {
       assert.equal(e.left + (diyHeld.get(base) || 0), e.cap, `${ps.playerId} 自选 stock ${base}: left ${e.left} + held ${diyHeld.get(base) || 0} != cap ${e.cap}`);

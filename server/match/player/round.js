@@ -6,7 +6,8 @@
 // Installed on PlayerState.prototype by server/match/PlayerState.js (a method container: never instantiated; `this` is
 // the player state).
 
-import { boardOrder, pieceDir } from '../board.js';
+import { UNITED } from '../../../shared/united.js';
+import { boardOrder, parseKey, pieceDir } from '../board.js';
 import { settlementSnapshot } from '../results.js';
 import { equippedItemProgress } from '../itemProgress.js';
 import { garrisonShowTags } from '../showTags.js';
@@ -219,8 +220,19 @@ export class PlayerRound {
       deviceOverrides: { ...this.deviceOverrides },
     };
     // 规程 bench summons. Default tables have neither effect key, so the field is absent and the input stays as before.
+    if (this.bandId === UNITED) {
+      input.miners = { count: bandProgress.miners, hpBonus: bandProgress.lowTier / 10 };
+      input.unitedTiles = Array.from(this.deployMap(), ([key, cls]) => [...parseKey(key), cls]);
+    }
     const bench = regulationBench(this);
-    if (bench) input.bench = bench;
+    if (bench) {
+      // A card fielded during the personal wave is still a hand card in 联防.
+      // Carry its end state once, by uid, just like an operator from the prep board.
+      if (this.bandId === UNITED && carry) {
+        for (const u of bench) if (carry.has(u.uid)) u.carryState = carry.get(u.uid);
+      }
+      input.bench = bench;
+    }
     return input;
   }
 }
@@ -246,7 +258,7 @@ function boardNeedsBench(ps) {
 
 /** Hand chess the switch garrisons may summon. Same loadout fields as a board unit. Rightmost is the highest index. */
 function regulationBench(ps) {
-  if (!boardNeedsBench(ps)) return null;
+  if (ps.bandId !== UNITED && !boardNeedsBench(ps)) return null;
   const bench = [];
   for (let i = 0; i < ps.hand.length; i++) {
     const piece = ps.hand[i];

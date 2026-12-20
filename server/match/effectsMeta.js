@@ -42,7 +42,7 @@
 import { dispatchOperatorTraits, operatorTraitHandler } from './operatorTraits.js';
 import { itemKey } from './gamedata.js';
 import { isBellonePiece } from '../../shared/bellone.js';
-import { itemBlockedByBellone } from '../../shared/itemRules.js';
+import { itemBlockedByBellone, itemBlockedByUnited } from '../../shared/itemRules.js';
 import { boardOrder, parseKey, tileKey } from './board.js';
 import { pieceBonds as bondsOfPiece } from './bondsMeta.js';
 import { charge } from '../sim/content/dsl/budget.js';
@@ -771,7 +771,8 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
       const il = ps.find(itemUid);
       const cl = ps.find(chessUid);
       if (!il || il.piece.kind !== 'item' || il.area === 'equipped' || !cl || cl.piece.kind !== 'chess' || cl.area === 'equipped') return false;
-      if (itemBlockedByBellone(gd.item(il.piece.id), cl.piece.id)) return false;
+      const item = gd.item(il.piece.id);
+      if (itemBlockedByBellone(item, cl.piece.id) || itemBlockedByUnited(item, ps.bandId)) return false;
       ps._detach(il);
       ps._attach(cl.piece, il.piece);
       ps.checkItemMerges();
@@ -804,6 +805,7 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
       if (!Number.isInteger(i) || i < 0 || i >= ps.shop.slots.length) return false;
       if (slot == null) { ps.shop.slots[i] = null; ps.dirty(); return true; }
       const kind = slot.kind === 'item' ? 'item' : 'chess';
+      if (kind === 'chess' && !ps.permitsElite) slot = { ...slot, id: ps.incomingChessId(slot.id) };
       if (kind === 'chess' ? !gd.chess(slot.id) || m.chessExcluded(gd.chess(slot.id), ps) : !gd.item(slot.id)) return false;
       const basePrice = Number.isFinite(slot.price) ? Math.max(0, Math.trunc(slot.price)) : kind === 'chess' ? gd.chessPrice(slot.id) : gd.itemPrice(slot.id);
       // a card put in while the whole shop is frozen is frozen too, as a reroll marks it (economy.js): the lock shows the

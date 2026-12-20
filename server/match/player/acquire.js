@@ -35,6 +35,11 @@ export function carrySellPrice(elite, copies, table) {
 }
 
 export class PlayerAcquire {
+  /** [ASSUMED] An elite gift or reward grants one regular copy, before stock, gain hooks and offer de-duplication. */
+  incomingChessId(id) {
+    return !this.permitsElite && this.gd.chess(id)?.isGolden ? this.gd.baseIdOf(id) : id;
+  }
+
   /** Strategy grants have no pool copies and cannot be requested through normal gain hooks. */
   grantBellone(id) {
     if (!this.alive || this.bandId !== BELLONE || (id !== YOUNG && id !== ADVISOR) || !this.gd.chess(id)) return null;
@@ -75,6 +80,7 @@ export class PlayerAcquire {
 
   /** Would acquiring one more normal copy of `chessId` complete a merge? */
   completesChessMerge(chessId) {
+    if (!this.permitsElite) return false;
     const rec = this.gd.chess(chessId);
     if (!rec || rec.isGolden) return false;
     const need = this.gd.mergeCount(chessId);
@@ -90,10 +96,12 @@ export class PlayerAcquire {
    * @param {{ source?: string, toTemp?: boolean, fromPool?: boolean, silent?: boolean }} [opts]
    */
   acquireChess(chessId, { source = 'grant', toTemp = false, fromPool = true, silent = false } = {}) {
+    chessId = this.incomingChessId(chessId);
     const rec = this.gd.chess(chessId);
     // a DIY slot is only ever this player's own 自选 piece: a slot it has not filled has no body (甄选干员) to gain
     // nothing is gained while solo 规程's core group can still change (the briefing: a switch rebuilds the pool)
-    if (!rec || (rec.isDiy && !rec.diyFor) || this.m.bondChoiceOpen?.() || this.m.chessExcluded(rec, this)) return null;
+    if (!rec || (!this.permitsElite && rec.isGolden) || (rec.isDiy && !rec.diyFor)
+      || this.m.bondChoiceOpen?.() || this.m.chessExcluded(rec, this)) return null;
     const base = this.gd.baseIdOf(chessId);
     const need = rec.isGolden ? this.gd.goldenCopies : 1;
     // the shared pool, or this player's stock of a slotted 自选 piece (player/diy.js poolOf)
@@ -133,6 +141,7 @@ export class PlayerAcquire {
    * @param {any} incoming the acquired, not yet stowed copy (null: only owned copies)
    */
   _mergeChess(baseId, incoming) {
+    if (!this.permitsElite) return null;
     const need = this.gd.mergeCount(baseId);
     const goldenId = this.gd.goldenIdOf(baseId);
     if (!(need > 1) || !goldenId) return null;
@@ -181,7 +190,7 @@ export class PlayerAcquire {
 
   /** Promote a normal chess piece to its elite in place (升华, 博士投影). Takes extra pool copies when available. */
   promote(piece) {
-    if (!piece || piece.kind !== 'chess' || this.gd.isGolden(piece.id)) return false;
+    if (!this.permitsElite || !piece || piece.kind !== 'chess' || this.gd.isGolden(piece.id)) return false;
     const goldenId = this.gd.goldenIdOf(piece.id);
     if (!goldenId) return false;
     const base = this.gd.baseIdOf(piece.id);
@@ -211,6 +220,7 @@ export class PlayerAcquire {
    * @returns {any} the gained piece (the elite when it completed a merge) or null
    */
   transformChess(piece, newId) {
+    newId = this.incomingChessId(newId);
     const loc = this.find(piece.uid);
     if (!loc || loc.piece.kind !== 'chess' || isBellonePiece(loc.piece.id)
       || !this.gd.chess(newId) || this.m.chessExcluded(this.gd.chess(newId), this)) return null;
@@ -259,7 +269,8 @@ export class PlayerAcquire {
     const ro = this.gd.rewardOffer();
     const t = Number.isInteger(tier) ? tier : Math.min(this.shop.level + ro.tierOffset, ro.maxTier);
     // an offer never shows one operator twice, whoever built the list (user playtest #6 item 19)
-    let list = Array.isArray(ids) ? [...new Set(ids)].filter((id) => this.gd.chess(id) && !this.m.chessExcluded(this.gd.chess(id), this)) : null;
+    let list = Array.isArray(ids) ? [...new Set(ids.map(id => this.incomingChessId(id)))]
+      .filter((id) => this.gd.chess(id) && !this.m.chessExcluded(this.gd.chess(id), this)) : null;
     if (!list) {
       list = [];
       const fresh = (id) => !list.includes(id);

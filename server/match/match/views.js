@@ -12,6 +12,7 @@ import { boardOrder, pieceDir } from '../board.js';
 import { cardView } from '../choices.js';
 import { bountySpawns, personalAdditions, previewOf } from '../waves.js';
 import { normalWaveFor } from '../adminWave.js';
+import { UNITED, unitedLoss } from '../../../shared/united.js';
 import { BELLONE, youngLoss } from '../../../shared/bellone.js';
 import { timelineAt } from '../fields.js';
 import { bossFieldPlacement } from '../finalAssault.js';
@@ -297,7 +298,7 @@ export class MatchViews {
     const deaths = youngLoss(ps, own) + youngLoss(ps, live?._perPlayer?.[ps.playerId]);
     const left = this._uniteLeft(ps);
     if (left != null) {
-      const loss = deaths + Math.min(this.gd.lpCapPerRound, left);
+      const loss = unitedLoss(ps, deaths + Math.min(this.gd.lpCapPerRound, left));
       return loss > 0 ? { uniteLeft: left, pendingLp: loss } : { uniteLeft: left };
     }
     let n = 0;
@@ -307,7 +308,10 @@ export class MatchViews {
       if (f && f.cc) n = f.done && f.result ? counted(f.result.perPlayer && f.result.perPlayer[ps.playerId]) : Number(f.progress && f.progress.leaks) || 0;
       else if (f && f.battle) { try { n = battleProgress(f.battle).leaks; } catch { n = 0; } }
     }
-    const loss = deaths + Math.min(this.gd.lpCapPerRound, Math.max(0, Math.trunc(Number(n) || 0)));
+    if (ps.bandId === UNITED && this.phase === PHASE.UNITE && this.unitePlan?.helpers.includes(ps)) {
+      n += this.unitePlan.leakers.reduce((sum, p) => sum + (this._uniteLeft(p) || 0), 0);
+    }
+    const loss = unitedLoss(ps, deaths + Math.min(this.gd.lpCapPerRound, Math.max(0, Math.trunc(Number(n) || 0))));
     return loss > 0 ? { pendingLp: loss } : {};
   }
 

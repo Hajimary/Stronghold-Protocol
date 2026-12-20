@@ -184,9 +184,9 @@ function Chevron({ dir, on }) {
 /**
  * The direction wheel overlay.
  * @param {{ view: any, row: number, col: number, grid: Array<[number, number]>|null, healing?: boolean, name?: string,
- *   onPreview?: (dir: string|null) => void, onCommit: (dir: string) => void, onCancel: () => void }} props
+ *   battle?: boolean, onPreview?: (dir: string|null) => void, onCommit: (dir: string) => void, onCancel: () => void }} props
  */
-export function FacingWheel({ view, row, col, grid, healing = false, name = '', onPreview, onCommit, onCancel }) {
+export function FacingWheel({ view, row, col, grid, healing = false, name = '', battle = false, onPreview, onCommit, onCancel }) {
   const g = useTileScreen(view, row, col);
   const [dir, setDir] = useState(null);
   const [drag, setDrag] = useState(null); // { id } while a pointer is down
@@ -197,7 +197,8 @@ export function FacingWheel({ view, row, col, grid, healing = false, name = '', 
   // `dir` is the SCREEN direction (chevrons, swipe, arrow keys). On the mirrored right half of the Final Assault prep
   // (research 09 §1.2: col c → 20 − c, RIGHT ↔ LEFT) the board direction differs: the range, the model preview and
   // the committed g.move / g.art use the BOARD direction (render/prepfield.js maps it back for display).
-  const mirror = viewMirrored(view) || !!(g && g.mirror);
+  // A live battle uses absolute directions, even after the right player's mirrored boss prep.
+  const mirror = !battle && (viewMirrored(view) || !!(g && g.mirror));
   const bdir = boardDir(dir, mirror);
   live.current = { g, half, dead, dir, bdir, mirror, onCommit, onCancel, onPreview };
 

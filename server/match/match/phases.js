@@ -6,6 +6,7 @@
 
 import { PHASE, ERR } from '../../../shared/constants.js';
 import { BELLONE } from '../../../shared/bellone.js';
+import { UNITED } from '../../../shared/united.js';
 import { buildNormalWave, buildBossWave } from '../waves.js';
 import { startWaveRound, bossWaveFor } from '../adminWave.js';
 import { pairPlayers, bossPairSalt } from '../finalAssault.js';
@@ -301,6 +302,7 @@ export class MatchPhases {
     if (dedupe && this.bandTaken(id, ps.playerId)) id = this.gd.bandIds().find((b) => !this.bandTaken(b, ps.playerId)) || id;
     d.picks[ps.playerId] = id;
     ps.bandId = id;
+    if (id === UNITED) ps.recompute();
     // the strategy's starting LP is a living seat's: one gone before its pick (its turn is the AI's) keeps the 0 it left
     // with (_quit), in m.public and the result as well (§37.65)
     if (ps.alive) ps.lp = this.gd.startLp(id);
@@ -343,13 +345,14 @@ export class MatchPhases {
         const id = this.defaultBand(ps.playerId);
         this.draft.picks[ps.playerId] = id;
         ps.bandId = id;
+        if (id === UNITED) ps.recompute();
         if (ps.alive) ps.lp = this.gd.startLp(id); // a seat gone before its pick keeps its 0 (_applyBand)
       }
       this.markPrivate(ps);
     }
     void timeout;
-    // Real-time movement is authoritative on the field clock, including shared and re-run battles.
-    if (this.order.some(ps => ps.bandId === BELLONE)) this.clientCombat = false;
+    // Movement and manual deployment both need a live server clock, including shared and re-run battles.
+    if (this.order.some(ps => ps.bandId === BELLONE || ps.bandId === UNITED)) this.clientCombat = false;
     if (this.gd.diyBringLimits) this.enterCustomCheck();
     else this.enterBattleCheck();
   }

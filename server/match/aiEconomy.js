@@ -28,7 +28,7 @@ export function planProtected(m, ps, piece) {
   const own = plan.bonds?.length ? pieceBonds(gd, piece, ps.m?.rules) : [];
   if (!plan.bonds?.some(b => own.includes(b.id))) return false;
   const before = computeBonds(gd, ps);
-  const after = computeBonds(gd, { m: ps.m, board: new Map([...ps.board].filter(([, p]) => p.uid !== piece.uid)),
+  const after = computeBonds(gd, { m: ps.m, bandId: ps.bandId, board: new Map([...ps.board].filter(([, p]) => p.uid !== piece.uid)),
     hand: ps.hand.filter(p => p?.uid !== piece.uid), layers: ps.layers, bondCountBonus: ps.bondCountBonus });
   return plan.bonds.some(b => own.includes(b.id) && before[b.id]?.active && after[b.id]?.tier < before[b.id].tier);
 }

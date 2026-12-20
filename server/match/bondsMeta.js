@@ -25,6 +25,7 @@
 // 规程 excludes noStack layer balances; covenant retains hidden counts (research 02 §2.2).
 
 import { layerGainRoom } from '../../shared/constants.js';
+import { UNITED } from '../../shared/united.js';
 import { grantedBondsByMorph, ruleOption } from '../../shared/plugins/rules.js';
 
 export const HARMONY_BOND = 'maniShip';
@@ -83,6 +84,8 @@ function membership(gd, ps) {
   const onBoardVariant = new Map();
   const inHand = new Map();
   const add = (m, bond, key) => { let s = m.get(bond); if (!s) m.set(bond, (s = new Set())); s.add(key); };
+  // All mining squads together count as one distinct member, including for Harmony. They take no board slots.
+  if (ps.bandId === UNITED && ps.alive !== false) add(onBoard, 'ursusShip', UNITED);
   let goldenOnBoard = 0;
   for (const p of boardChess) {
     const { base, golden, bonds } = pieceInfo(gd, p, ps.m?.rules);
@@ -121,7 +124,7 @@ const layersIn = (ps, id, gd) => {
 /**
  * Compute every bond's state for a player. `harmony` (only present when it applies) = the +1 that 调和 added to `count`.
  * @param {import('./gamedata.js').GameData} gd
- * @param {{ board: Map<string, any>, hand: Array<any>, layers: Record<string, number>, bondCountBonus?: Record<string, number> }} ps
+ * @param {{ board: Map<string, any>, hand: Array<any>, layers: Record<string, number>, bondCountBonus?: Record<string, number>, bandId?: string, alive?: boolean }} ps
  * @returns {Record<string, { count: number, active: boolean, tier: number, layers: number, harmony?: number }>}
  */
 export function computeBonds(gd, ps) {
@@ -168,7 +171,7 @@ export function computeBonds(gd, ps) {
  * { count, layers } }, null when the mode switches nothing off. Only the views use it (bondList `off`) — the strip shows
  * such a bond as a grey 本局禁用 disc instead of leaving the player to wonder why it does nothing (0.1.3).
  * @param {import('./gamedata.js').GameData} gd
- * @param {{ board: Map<string, any>, hand: Array<any>, layers: Record<string, number>, bondCountBonus?: Record<string, number> }} ps
+ * @param {{ board: Map<string, any>, hand: Array<any>, layers: Record<string, number>, bondCountBonus?: Record<string, number>, bandId?: string, alive?: boolean }} ps
  * @returns {Record<string, { count: number, layers: number }>|null}
  */
 export function offBondCounts(gd, ps) {

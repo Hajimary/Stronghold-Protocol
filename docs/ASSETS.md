@@ -38,6 +38,26 @@ The checked-in data stays unchanged. The 396 × 396 page uses a 592 × 592 atlas
 page dimensions in memory once per model load and releases that texture with the cached skeleton.
 Missing files omit the entry, and a load error keeps the battle model visible.
 
+## Optional 团结一心 art
+
+From the source checkout, install the supplied original **矿工游击队.zip** before starting the server.
+The second argument is the assets root (for Docker, the directory mounted at `/app/public/assets`).
+The third argument is the finished square WebP strategy icon cropped from the illustration.
+Omit the portrait argument for the model alone. Neither the artwork nor the ZIP belongs in Git.
+
+```bash
+node tools/import-miners.mjs /path/to/矿工游击队.zip public/assets /path/to/band_united.webp
+```
+
+The installer checks the original ZIP digest before decompressing it, ignores the legacy-encoded
+directory name and writes only the expected files. Matching files can stay in place. A conflicting
+file stops the import. For a manual installation, copy the three unchanged `enemy_3010_mcreep`
+files (`.skel`, `.atlas`, `.png`) to `<assets>/spine/token/enemy_3010_mcreep/` and the finished
+icon to `<assets>/band/band_united.webp`. Restart after copying. The served manifest includes
+`tokens.enemy_3010_mcreep.spine` only with the complete trio, and `bands.band_united` independently.
+The supplied 252 × 252 model is Spine 3.8.99 JSON inside a file named `.skel`. Keep that file name.
+The client selects the JSON reader from the model metadata and shares one atlas across all miners.
+
 ## Original project application icons (#413)
 
 By the maintainer's revised decision of 2026-10-10, **沿用 0.2.x 的薄荷绿城堡并精修**.

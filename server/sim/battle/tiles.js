@@ -77,6 +77,7 @@ export class BattleTiles {
     if (u && u.alive) return true;
     for (const a of this.allyUnits) {
       if (a.alive || a.removed || (a.kind !== 'op' && a.kind !== 'token')) continue;
+      if (a.kind === 'op' && a.player?.unitedReserves && a.deploySeq > 0) continue;
       const [tr, tc] = this.restTile(a);
       if (tr === r && tc === c) return true;
     }
@@ -201,7 +202,7 @@ export class BattleTiles {
    * devices and enemies simply leave.
    */
   isDown(u) {
-    return !!u && u.side === 'ally' && u.kind === 'op' && !u.alive && !u.removed && u.removeReason !== 'raid'
+    return !!u && u.side === 'ally' && u.kind === 'op' && !u.alive && !u.removed && !u.player?.unitedReserves && u.removeReason !== 'raid'
       && u.deploySeq > 0 && Number.isFinite(u.respawnAt);
   }
 

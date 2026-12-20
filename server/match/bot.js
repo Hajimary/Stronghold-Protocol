@@ -116,7 +116,7 @@ import { bodyKeys, normHitArea } from '../sim/body.js';
 import { attackRangeGrid, loadoutRecord, resolveRecordLoadout } from '../../shared/loadoutRecord.js';
 import { cultivateMul } from '../../shared/potential.js';
 import { morphSlotPolicy, ruleOption } from '../../shared/plugins/rules.js';
-import { chessIsDiy, itemBlockedByBellone, itemForbidsDiy } from '../../shared/itemRules.js';
+import { chessIsDiy, itemBlockedByBellone, itemBlockedByUnited, itemForbidsDiy } from '../../shared/itemRules.js';
 
 /**
  * Drive a step generator (planLayoutSteps, createRehearsalSteps, arrangeSteps, botPrepBeginSteps …) to its end in one
@@ -1144,7 +1144,7 @@ function lineupScore(m, ps, set, ctx, handSlots = countFree(ps.hand)) {
   // arrangeSteps withdraws unchosen board chess before deployment, or sells them when the hand has no room.
   const withdrawn = [...ps.board.values()].filter((p) => p.kind === 'chess' && !inSet.has(p.uid)).slice(0, handSlots);
   const hand = [...ps.hand.filter((p) => p && !inSet.has(p.uid)), ...withdrawn];
-  const bonds = computeBonds(gd, { board, hand, layers: ps.layers, bondCountBonus: ps.bondCountBonus });
+  const bonds = computeBonds(gd, { bandId: ps.bandId, board, hand, layers: ps.layers, bondCountBonus: ps.bondCountBonus });
   let v = 0;
   for (const p of set) v += unitBase(m, p, ctx);
   for (const [id, b] of Object.entries(bonds)) {
@@ -2568,7 +2568,7 @@ export function levelUp(m, ps, { spare = false, policy = null } = {}) {
     return tryDo(() => ps.levelUp());
   }
   for (let guard = 0; guard < 6; guard++) {
-    if (ps.shop.level >= gd.maxShopLevel) return;
+    if (ps.shop.level >= (ps.maxShopLevel ?? gd.maxShopLevel)) return;
     const price = Math.max(0, ps.shop.upgradePrice);
     if (ps.funds < price) return;
     const advisorEconomy = planOf(m, ps).economy;
@@ -3667,7 +3667,7 @@ export function* positionPlanSteps(m, ps, chosen, base, ctx, { devourOnly = fals
   // 规程 gives noStack bonds no layers; 盟约 still weights their hidden layers (bondLayerWeight).
   const board = new Map(chess.map((p, i) => [`x${i}`, p]));
   const inSet = new Set(chess.map((p) => p.uid));
-  const bonds = computeBonds(pgd, { board, hand: ps.hand.filter((p) => p && !inSet.has(p.uid)), layers: ps.layers, bondCountBonus: ps.bondCountBonus });
+  const bonds = computeBonds(pgd, { bandId: ps.bandId, board, hand: ps.hand.filter((p) => p && !inSet.has(p.uid)), layers: ps.layers, bondCountBonus: ps.bondCountBonus });
   const W = (b) => bondLayerWeight(pgd, bonds, b, ctx.focus);
   // the devour where it brings layers (a normal round). The boss-prep candidate generator still skips that layer
   // model when there is no wave, except feeding candidates. The rehearsal battle itself follows
@@ -4315,7 +4315,7 @@ function lastPerfect(m, ps) {
 export function itemTarget(m, ps, item, ctx = context(m, ps), usePlan = true) {
   const gd = ps?.gd || m.gd;
   const rec = gd.item(item.id);
-  if (!rec) return null;
+  if (!rec || itemBlockedByUnited(rec, ps.bandId)) return null;
   const planned = usePlan ? advisorPlan(m, ps)?.items : null;
   if (planContains(m, planned?.keep, item.id)) return null;
   const equip = planned?.equip?.find(e => e.id === item.id);
