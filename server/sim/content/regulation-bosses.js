@@ -660,6 +660,8 @@ function kitBeast(ab) {
           const u = allies[i];
           if (u.alive) hurt(b, e, u, e.s.atk * love, 'phys', { ignoreSelect: true });
         }
+        // An extra beast still strikes allies on death but cannot end the encounter.
+        if (e.mods?.independentLeader) return;
         const others = b.aliveEnemies().slice();
         for (let i = 0; i < others.length; i++) {
           const o = others[i];
@@ -743,7 +745,7 @@ function kitTail(ab) {
         }
       },
       otherDeath(c, b, e) {
-        if (c.unit && c.unit.defId === BEAST) enterForm2(b, e);
+        if (c.unit?.defId === BEAST && !c.unit.mods?.independentLeader) enterForm2(b, e);
       },
     },
     timed(blink, (b, e) => tailBlink(b, e, blink)),

@@ -513,6 +513,8 @@ function derivedKeys(gd, key) {
     let text = '';
     try { text = JSON.stringify(rec); } catch { text = ''; }
     for (const k of text.match(ENEMY_KEY_RE) || []) if (k !== key && gd.enemy(k)) out.add(k);
+    // Lucien's blink in bosses.js spawns a phantom by code, without a child key in the data.
+    if (key === 'enemy_2016_csphtm' && gd.enemy('enemy_2017_csphts')) out.add('enemy_2017_csphts');
   }
   const list = [...out];
   m.set(key, list);

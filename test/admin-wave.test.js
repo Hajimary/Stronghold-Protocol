@@ -6,6 +6,7 @@ import { validHostMessage } from '../server/match/host/ipc.js';
 import { createBattleFromSpec } from '../server/sim/spec.js';
 import { BELLONE } from '../shared/bellone.js';
 import { WOLF_LORD, isHuntTarget } from '../shared/belloneHunt.js';
+import { VERSIONS } from '../shared/versions.js';
 import { makeMatch } from './match/harness.js';
 
 const versions = ['act3autochess@V3_1', 'act3autochess@V3_1_1'];
@@ -37,9 +38,76 @@ function fixture(t, { version = versions[1], round = 1, ...opts } = {}) {
 
 function row(view, fly = false) {
   const route = view.wave.routes.find(r => r.fly === fly && !r.onlyEnemy);
+  assert.ok(route, fly ? 'missing general flight lane' : 'missing general ground lane');
   const enemyKey = fly ? 'enemy_1005_yokai' : 'enemy_1009_lurker';
   assert.ok(view.wave.enemies.some(e => e.enemyKey === enemyKey && e.fly === fly));
   return { enemyKey, time: fly ? 5 : 0, count: fly ? 2 : 3, interval: 1.5, routeIndex: route.routeIndex };
+}
+
+const gun = 'enemy_9017_achunt';
+
+for (const { id: version } of VERSIONS) {
+  test(version + ' offers independent leaders and inactive enemies, excluding giants, summons and parts even on direct save', t => {
+    const { m } = fixture(t, { version, modeId: 'mode_multi_funny', difficulty: 'FUNNY' });
+    const [a] = m.order;
+    const view = read(m, a);
+    const candidates = new Map(view.wave.enemies.map(e => [e.enemyKey, e]));
+    const inactive = 'enemy_1112_emppnt';
+    assert.ok(m.gd.inactiveEnemies.has(inactive));
+    assert.ok(!view.wave.rows.some(s => s.enemyKey === inactive));
+    assert.equal(candidates.get(inactive)?.fly, true);
+    for (const key of [gun, WOLF_LORD, 'enemy_1001_bigbo']) assert.equal(candidates.get(key)?.leader, true, key);
+    const rejected = Object.entries(m.gd.raw.enemies).filter(([, e]) => e.hitArea).map(([key]) => key);
+    assert.ok(rejected.length);
+    rejected.push('enemy_1069_icebrk_2', 'enemy_9012_acloon', 'enemy_9014_acstma', 'enemy_9018_actrpa',
+      'enemy_9016_acstmr', 'enemy_9023_acdums');
+    if (versions.includes(version)) rejected.push('enemy_9024_acsgnt', 'enemy_9025_aclts', 'enemy_9026_acltm',
+      'enemy_9027_acfnca', 'enemy_9028_acfncb', 'enemy_9038_achest');
+    // Some seasons do not count this enemy on the HUD, but it can still appear independently.
+    const balloon = 'enemy_10040_cnvbln';
+    assert.equal(candidates.has(balloon), !!m.gd.enemy(balloon));
+    for (const enemyKey of rejected) {
+      const def = m.gd.enemy(enemyKey);
+      assert.ok(def, enemyKey);
+      assert.ok(!candidates.has(enemyKey), enemyKey);
+      const forged = { ...row(view, def.isFlyEnemy ?? (def.stats.motion === 'FLY')), enemyKey };
+      assert.equal(write(m, a, view, save([forged])).error, 'INVALID_EDIT', enemyKey);
+    }
+    assert.equal(read(m, a).revision, view.revision);
+    const rows = [{ ...row(view), enemyKey: gun }, { ...row(view, true), enemyKey: inactive }];
+    assert.deepEqual(write(m, a, view, save(rows)).wave.rows, rows);
+  });
+}
+
+for (const [version, modeId, hasAir] of [
+  ['act1autochess@V1_1', 'mode_training_1', true],
+  ['act2autochess', 'mode_training_1', false],
+  ['act3autochess@V3_1_1', 'mode_training_2', false],
+]) {
+  test(version + ' training accepts flyers without modifying the template or replacing existing lanes', t => {
+    const { h, m } = fixture(t, { version, modeId, mode: 'solo', difficulty: 'TRAINING', humans: 1 });
+    const [a] = m.order;
+    const template = m.gd.wave(m.gd.roundCfg(2).template);
+    const original = structuredClone(template.routes);
+    assert.equal(original.some(r => r.motion === 'FLY'), hasAir);
+    const view = read(m, a);
+    const fly = { ...row(view, true), time: 0, count: 1 };
+    assert.equal(write(m, a, view, save([fly])).ok, true);
+    m.startRound(2);
+    h.toPrep(2);
+    assert.equal(m.nextEnemiesFor(a)[0].fly, true);
+    m.startCombat();
+    const { spec } = m.fields[0];
+    assert.deepEqual(template.routes, original);
+    assert.deepEqual(spec.routes.slice(0, original.length), original);
+    assert.equal(spec.routes[fly.routeIndex].motion, 'FLY');
+    if (hasAir) assert.equal(spec.routes.length, original.length);
+    const battle = createBattleFromSpec(spec, m.ds);
+    battle.step();
+    assert.equal(battle.enemies[0].defId, fly.enemyKey);
+    assert.equal(battle.enemies[0].isFlying, true);
+    assert.deepEqual(battle.errors, []);
+  });
 }
 
 for (const version of versions) {
@@ -130,7 +198,7 @@ test('reset restores the original plan and scaling, and invalid batches never pa
   const plan = write(m, a, initial, save([ground], 'room', scale));
   assert.equal(plan.ok, true);
   const badRows = [
-    { enemyKey: 'unknown' }, { enemyKey: WOLF_LORD }, { count: 0 }, { count: 1.5 }, { count: 51 },
+    { enemyKey: 'unknown' }, { enemyKey: 'enemy_9021_acduml' }, { count: 0 }, { count: 1.5 }, { count: 51 },
     { routeIndex: -1 }, { routeIndex: row(initial, true).routeIndex }, { tag: 'boss' }, { mods: { hpMul: 2 } },
     { time: -1 }, { interval: -0.5 }, { time: plan.wave.timeLimit - 1, count: 3, interval: 1 },
   ];
@@ -194,7 +262,7 @@ test('the Wolf Lord hunt and personal bounty keep their own tags, owner, rewards
   a.bandId = BELLONE;
   a.lp = 1;
   const view = read(m, a);
-  const spawn = row(view);
+  const spawn = { ...row(view), enemyKey: WOLF_LORD };
   assert.equal(write(m, a, view, save([spawn], 'player', { ...scale, hpMul: 4 })).ok, true);
   m.startRound(10);
   h.toPrep(10);
@@ -205,9 +273,46 @@ test('the Wolf Lord hunt and personal bounty keep their own tags, owner, rewards
   assert.equal(bounties.reduce((n, s) => n + s.count, 0), 2);
   assert.ok(bounties.every(s => s.bounty.ownerPlayerId === a.playerId && s.bounty.coins === 3 && s.mods.bountyId === 'personal'));
   assert.ok(spawns.filter(s => s.tag).every(s => s.mods.hpMul === m.gd.enemyScale(10).hpMul));
-  assert.equal(spawns.filter(s => s.enemyKey === spawn.enemyKey).reduce((n, s) => n + s.count, 0), spawn.count);
+  const extra = spawns.filter(s => s.enemyKey === WOLF_LORD && !s.tag);
+  assert.deepEqual(extra.map(shape), [spawn]);
+  assert.equal(extra[0].mods.independentLeader, true);
+  assert.equal(extra[0].mods.hpMul, m.gd.enemyScale(10).hpMul * 4);
+  assert.ok(!extra[0].bounty && !extra[0].mods.bountyId);
+  assert.ok(spawns.filter(s => s.tag).every(s => !s.mods.independentLeader));
   assert.equal(m.nextEnemiesFor(a).filter(isHuntTarget).length, 1);
   assert.equal(m.nextEnemiesFor(b).some(isHuntTarget), false);
+});
+
+test('an extra copy of the current leader takes its own damage and cannot replace the native boss lane or pool', t => {
+  const { m, h } = fixture(t, { round: 13 });
+  m.bossId = 'boss_2';
+  const [a] = m.order;
+  const view = read(m, a);
+  const native = m.gd.wave(m.gd.roundCfg(14).bossTemplates[m.bossId]).spawns.find(s => s.tag === 'boss');
+  assert.equal(native.key, gun);
+  const copy = { ...row(view), enemyKey: gun, count: 1 };
+  assert.equal(write(m, a, view, save([{ ...copy, routeIndex: native.routeIndex }])).error, 'INVALID_EDIT');
+  assert.equal(write(m, a, view, save([copy])).ok, true);
+  m.startRound(14);
+  h.toPrep(14);
+  m.startFinalAssault(false);
+  const { spec } = m.fields[0];
+  const added = spec.spawns.find(s => s.enemyKey === gun && !s.tag);
+  assert.deepEqual(shape(added), copy);
+  assert.equal(added.mods.independentLeader, true);
+  const battle = createBattleFromSpec(spec, m.ds);
+  battle.step();
+  const guns = battle.enemies.filter(e => e.defId === gun);
+  assert.equal(guns.length, 2);
+  const boss = guns.find(e => e.isBoss);
+  const extra = guns.find(e => !e.isBoss);
+  assert.equal(boss.bossPool, battle.sharedBoss);
+  assert.ok(!boss.mods.independentLeader && !extra.bossPool && extra.counted);
+  const hp = extra.hp, pool = battle.sharedBoss.hp;
+  battle.dealDamage({ source: null, target: extra, type: 'true', amount: 25 });
+  assert.equal(extra.hp, hp - 25);
+  assert.equal(battle.sharedBoss.hp, pool);
+  assert.deepEqual(battle.errors, []);
 });
 
 test('a solo FAST empty wave has no ordinary enemies but the hunt and a paid bounty still spawn', t => {

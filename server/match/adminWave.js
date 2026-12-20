@@ -9,7 +9,7 @@ import { OK, fail } from './match/common.js';
 
 const pending = new WeakMap();
 const active = new WeakMap();
-const protectedKeys = new WeakMap();
+const partKeys = new WeakMap();
 const multipliers = ['hpMul', 'atkMul', 'defMul', 'resMul', 'speedMul'];
 const rowKeys = ['enemyKey', 'count', 'time', 'interval', 'routeIndex'];
 const rowOf = ({ enemyKey, count, time, interval, routeIndex }) => ({ enemyKey, count, time, interval, routeIndex });
@@ -18,31 +18,48 @@ const within = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
 const exact = (v, keys) => !!v && typeof v === 'object' && !Array.isArray(v)
   && Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v, k));
 
-// Some parts have NORMAL or ELITE rank and appear without a tag in another leader's template.
-function fixedEnemies(gd) {
-  if (!protectedKeys.has(gd)) {
-    const keys = new Set(['enemy_9012_acloon']);
+// Season tables also list friendly summons and scripted boss attachments as direct
+// references (effect exclusions or branch entries). They cannot take an independent lane.
+const attached = new Set([
+  'enemy_9012_acloon', 'enemy_9024_acsgnt', 'enemy_9025_aclts', 'enemy_9026_acltm', 'enemy_9038_achest',
+  'enemy_9016_acstmr', 'enemy_9027_acfnca', 'enemy_9028_acfncb',
+]);
+
+function standalone(gd, key, enemy) {
+  if (!enemy || enemy.hitArea || enemy.tokenOnly || attached.has(key)) return false;
+  if (!partKeys.has(gd)) {
+    const keys = new Set();
     for (const wave of Object.values(gd.raw.waves || {})) {
-      for (const s of wave.spawns || []) if (s.tag === 'boss' || s.tag === 'part') keys.add(s.key ?? s.enemyKey);
+      for (const s of wave.spawns || []) if (s.tag === 'part') keys.add(s.key ?? s.enemyKey);
     }
-    protectedKeys.set(gd, keys);
+    partKeys.set(gd, keys);
   }
-  return protectedKeys.get(gd);
+  return !partKeys.get(gd).has(key);
 }
 
-const fixed = (gd, s) => !!s.tag || fixedEnemies(gd).has(s.enemyKey) || gd.enemy(s.enemyKey)?.rank === 'BOSS';
+// The editor may add a copy of a small leader. The actual encounter and its lanes stay fixed.
+function fixed(gd, s) {
+  const enemy = gd.enemy(s.enemyKey);
+  return !!s.tag || enemy?.rank === 'BOSS' || !standalone(gd, s.enemyKey, enemy);
+}
 
-function catalogue(gd, wave) {
-  const original = new Set(wave.spawns.map(s => s.enemyKey));
+function catalogue(gd) {
   const enemies = [];
   for (const [enemyKey, e] of Object.entries(gd.raw.enemies || {})) {
-    if (!e || !enemyKey || enemyKey.length > 256 || !['NORMAL', 'ELITE'].includes(e.rank)
-        || fixedEnemies(gd).has(enemyKey) || e.tokenOnly || e.notCountInTotal) continue;
-    // The official generator filters only the SPECIAL pick. Its attached units remain legal for this wave.
-    if (gd.inactiveEnemies.has(enemyKey) && !original.has(enemyKey)) continue;
-    enemies.push({ enemyKey, name: typeof e.name === 'string' ? e.name : enemyKey, fly: isFlyKey(gd, enemyKey), elite: e.rank === 'ELITE' });
+    if (!enemyKey || enemyKey.length > 256 || !standalone(gd, enemyKey, e)) continue;
+    // inactiveEnemies limits random generation. notCountInTotal controls scoring only.
+    enemies.push({ enemyKey, name: typeof e.name === 'string' ? e.name : enemyKey, fly: isFlyKey(gd, enemyKey),
+      elite: e.rank === 'ELITE', leader: e.rank === 'BOSS' });
   }
   return enemies;
+}
+
+// Some introductory waves only have a straight ground route. Offer that same pair
+// of gates to flyers, leaving the original indices and shared template untouched.
+function editorRoutes(wave, boss) {
+  if (boss || wave.routes.some(r => r.motion === 'FLY')) return wave.routes;
+  const direct = wave.routes.find(r => r.motion === 'WALK' && !r.checkpoints?.length && r.start && r.end);
+  return direct ? [...wave.routes, { motion: 'FLY', start: direct.start, end: direct.end, checkpoints: [] }] : wave.routes;
 }
 
 function lanes(gd, wave, boss) {
@@ -54,7 +71,7 @@ function lanes(gd, wave, boss) {
     if (isFlyKey(gd, s.enemyKey) !== (wave.routes[s.routeIndex]?.motion === 'FLY')) scripted.set(s.routeIndex, s.enemyKey);
   }
   const routes = [];
-  wave.routes.forEach((route, routeIndex) => {
+  editorRoutes(wave, boss).forEach((route, routeIndex) => {
     if (locked.has(routeIndex) || !['FLY', 'WALK'].includes(route?.motion)) return;
     const onlyEnemy = scripted.get(routeIndex);
     const fly = onlyEnemy ? isFlyKey(gd, onlyEnemy) : route.motion === 'FLY';
@@ -123,7 +140,7 @@ function fieldView(m, field) {
   return {
     round, boss, difficulty: gd.difficulty, edited: !!plan, curve, scale: plan ? { ...plan.scale } : defaults(round),
     rows: plan ? plan.layouts.get(wave.templateId).map(rowOf) : wave.spawns.filter(s => !fixed(gd, s)).map(rowOf),
-    routes: lanes(gd, wave, boss), enemies: catalogue(gd, wave),
+    routes: lanes(gd, wave, boss), enemies: catalogue(gd),
     timeLimit: boss ? (gd.bossLevelTime(round) || gd.bossOvertimeAfterReal) * gd.combatTimeScale : wave.timeLimit,
     // Leave room in the simulation for the leader, parts, personal bounties, hunt and mid-fight summons.
     maxRows: boss ? PLUGIN_SPAWN_ENTRIES - 4 : PLUGIN_SPAWN_ENTRIES,
@@ -204,6 +221,8 @@ function applyPlan(m, wave, plan) {
   const { gd } = m;
   const rows = plan.layouts.get(wave.templateId);
   const { scale } = plan;
+  const boss = !Number.isFinite(wave.timeLimit);
+  const routes = rows.some(r => r.routeIndex >= wave.routes.length) ? editorRoutes(wave, boss) : wave.routes;
   const mods = roundMods(gd.enemyScale(scale.scaleRound));
   for (const k of multipliers) if (scale[k] !== 1) mods[k] = (mods[k] ?? 1) * scale[k];
   if (scale.aspdAdd) mods.aspdAdd = (mods.aspdAdd ?? 0) + scale.aspdAdd;
@@ -216,8 +235,9 @@ function applyPlan(m, wave, plan) {
       const [s] = original.splice(index, 1);
       return { ...s, mods: { ...mods, slot: s.mods.slot } };
     }
-    return { ...row, mods: { ...mods, slot: classOf(gd, row.enemyKey) },
-      preview: previewInfo(gd, row.enemyKey, wave.routes[row.routeIndex], false, !Number.isFinite(wave.timeLimit)) };
+    const extra = { ...mods, slot: classOf(gd, row.enemyKey) };
+    if (gd.enemy(row.enemyKey).rank === 'BOSS') extra.independentLeader = true;
+    return { ...row, mods: extra, preview: previewInfo(gd, row.enemyKey, routes[row.routeIndex], false, boss) };
   });
   const spawns = [];
   let i = 0;
@@ -227,7 +247,7 @@ function applyPlan(m, wave, plan) {
   }
   spawns.push(...edited.slice(i));
   const retained = new Set(spawns.map(s => s.actionIndex));
-  return { ...wave, spawns, actions: wave.actions.filter(a => retained.has(a.index)) };
+  return { ...wave, routes, spawns, actions: wave.actions.filter(a => retained.has(a.index)) };
 }
 
 export function normalWaveFor(m, ps) {

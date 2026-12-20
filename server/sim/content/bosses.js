@@ -658,7 +658,9 @@ function kitBlade(ab, e, b, tpl) {
 // ---------------------------------------------------------------------------------------------------------------
 // 假想敌：铳 (boss_2 / boss_9) + 碎铳之簧
 
-const isGun = (o) => /enemy_9017_achunt/.test(o.defId);
+// An extra gun on an ordinary lane has no springs. Native springs must never
+// chase it or transfer damage to it, even when it is the latest gun to spawn.
+const isGun = (o) => /enemy_9017_achunt/.test(o.defId) && !o.mods?.independentLeader;
 const isSpring = (o) => /enemy_90(18|19|20)_actrp/.test(o.defId);
 
 function kitGun(ab, e, b) {
@@ -708,7 +710,7 @@ function kitGun(ab, e, b) {
       },
     },
   ];
-  if (hidden) {
+  if (hidden && !e.mods?.independentLeader) {
     // PRTS 未尽的告解: another gun OR spring keeps the reduction. Refresh on hit as well so the first hit and
     // a hit immediately after the last companion dies see the current condition, not a stale polling result.
     const confession = (b2, e2) => {

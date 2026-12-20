@@ -337,6 +337,14 @@ The rest of this section is the legacy server-run mode
 (`BAD_TARGET 'no such field'` otherwise, and the viewer keeps its stream). In the
 最终攻势 / 隐秘核心 living players can view either existing boss group and return to their own field; eliminated / departed players retain their existing spectating permissions.
 
+### 1.4a Administrator wave edits
+
+`server/match/adminWave.js` serves the R+1 picker and validates the saved rows against the same season
+catalogue. The picker includes standalone small leaders and ignores the random generator's difficulty
+exclusions. Large hit areas, boss parts and summon-only units stay unavailable. Only the edited field
+gets the replacement rows. Native encounters, bounties and hunts keep their tags, while additional
+leaders use `mods.independentLeader`. See [the match rules](design/match.md) §37.486.
+
 ### 1.5 AI player (bot.js)
 
 The synchronous prep orchestrator lives in `server/match/botPrep.js`. `bot.js` binds its existing actions through

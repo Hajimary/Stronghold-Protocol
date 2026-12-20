@@ -202,6 +202,24 @@ test('矩兽 tramples on its interval, overloads below half health, and 后兽 d
   assert.ok(!t3.s.flags.untargetable);
 });
 
+test('an independent 矩兽 still damages allies on death without clearing enemies or advancing 后兽', () => {
+  const h = fight({ units: [{ chessId: 't_wall', row: 9, col: 3 }] });
+  h.step();
+  const wall = h.unit('t_wall'), hp = wall.hp;
+  const boss = h.spawn(BEAST, { tag: 'boss', pos: [9, 10] });
+  const tail = put(h, TAIL, [9, 11]);
+  const bounty = h.spawn('enemy_1000_gopro_2', { tag: 'bounty', pos: [9, 6] });
+  const hunt = h.spawn('enemy_1535_wlfmster', { tag: 'belloneHunt', pos: [9, 6] });
+  const extra = h.spawn(BEAST, { mods: { independentLeader: true }, pos: [9, 8] });
+  h.b.kill(extra, null);
+  assert.ok(wall.hp < hp);
+  assert.ok(!extra.alive && boss.alive && bounty.alive && hunt.alive && tail.alive);
+  assert.ok(bounty.counted && tail.s.flags.untargetable);
+  h.b.kill(boss, null);
+  assert.ok(!bounty.alive && !tail.s.flags.untargetable, 'native death still clears the field and changes form');
+  h.invariants();
+});
+
 test('矩兽 alone: escorts walking past it are not 退场ed, and nothing reaches an operator outside its 1.6 trample while it lives', () => {
   const far = chessRec({ id: 't_far', profession: 'SNIPER', projectile: 'none', stats: { atk: 0, maxHp: 1e7, def: 0, res: 0, blockCnt: 0 }, rangeGrid: [[0, 0]], skill: null });
   const h = fight({

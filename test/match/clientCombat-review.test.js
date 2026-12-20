@@ -111,6 +111,24 @@ const plainKey = Object.keys(DATA.enemies).find((k) => {
 const uncountedKey = Object.keys(DATA.enemies).find((k) => gd.enemy(k) && gd.enemy(k).notCountInTotal);
 const perPlayer = (o = {}) => ({ killed: 0, total: 4, leaked: [], perfect: true, layerGains: {}, coins: 0, damageDealt: 0, bossDamage: 0, healingDone: 0, deaths: 0, unitsEnd: [], unitStats: [], ...o });
 
+test('validation accepts a phantom from an independent Lucien only for its own source', () => {
+  const parent = 'enemy_2016_csphtm', child = 'enemy_2017_csphts';
+  for (const kind of ['normal', 'unite']) {
+    const spec = buildBattleSpec({ battleId: 'lucien', fieldId: 'l', kind, seed: 1, round: 5, timeLimit: 60,
+      players: [{ playerId: 'h', units: [], bonds: {} }],
+      spawns: [{ enemyKey: parent, count: 1, time: 1, mods: { independentLeader: true }, sourcePlayerId: 'p_1' },
+        { enemyKey: plainKey, count: 1, time: 1, sourcePlayerId: 'p_2' }], flags: { layerGainsEnabled: false } });
+    const report = sourcePlayerId => ({ reason: 'timeout', time: 60, killed: 2, total: 2, errors: 0,
+      perPlayer: { h: perPlayer({ total: 2, killed: 2, perfect: false,
+        leaked: [{ enemyKey: child, counted: true, sourcePlayerId, uniteRuntime: kind === 'unite' }] }) } });
+    const result = validateClientResult(spec, report('p_1'), { gd });
+    assert.ok(result.ok, result.reason);
+    if (kind === 'unite') assert.equal(validateClientResult(spec, report('p_2'), { gd }).ok, false);
+    const withoutLucien = { ...spec, spawns: [{ ...spec.spawns[0], enemyKey: plainKey }, spec.spawns[1]] };
+    assert.equal(validateClientResult(withoutLucien, report('p_1'), { gd }).ok, false);
+  }
+});
+
 test('validation: leaks marked counted:false are only accepted for enemies that never count', () => {
   assert.ok(plainKey && uncountedKey);
   const spec = buildBattleSpec({ battleId: 'v1', fieldId: 'n:p', kind: 'normal', seed: 1, round: 3, timeLimit: 60,

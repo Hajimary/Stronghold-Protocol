@@ -72,18 +72,27 @@ function ScaleEditor({ wave, scale, update }) {
 
 function EnemyPicker({ wave, select, cancel }) {
   const [q, setQ] = useState('');
+  const [rank, setRank] = useState('all');
   const search = q.toLowerCase().trim();
-  const rows = wave.enemies.filter(e => (e.name + ' ' + e.enemyKey).toLowerCase().includes(search)
+  const rows = wave.enemies.filter(e => (rank === 'all' || rank === (e.leader ? 'leader' : e.elite ? 'elite' : 'normal'))
+    && (e.name + ' ' + e.enemyKey).toLowerCase().includes(search)
     && wave.routes.some(r => allowed(r, e)));
   return html`<section class="aw-picker">
     <div class="admin-row">
       <${Button} size="sm" icon="chevronLeft" onClick=${cancel}>${t('返回')}<//>
       <${TextField} size="sm" icon="search" autoFocus value=${q} onInput=${setQ}
         ariaLabel=${t('搜索中文名或 ID')} placeholder=${t('搜索中文名或 ID')} />
+      <select aria-label=${t('敌人')} value=${rank} onChange=${e => setRank(e.currentTarget.value)}>
+        <option value="all">${t('全部')}</option>
+        <option value="normal">${t('普通')}</option>
+        <option value="elite">${t('精英')}</option>
+        <option value="leader">${t('领袖')}</option>
+      </select>
+      <small>${rows.length} / ${wave.enemies.length}</small>
     </div>
     <div class="aw-candidates"><div class="am-grid">
       ${rows.map(e => html`<button type="button" class="am-option" key=${e.enemyKey} onClick=${() => select(e)}>
-        <b>${e.name}</b> <small class="t-mint">${e.fly ? t('飞行') : t('地面')} ${e.elite ? t('精英') : ''}</small>
+        <b>${e.name}</b> <small class="t-mint">${e.fly ? t('飞行') : t('地面')} ${e.leader ? t('领袖') : e.elite ? t('精英') : ''}</small>
         <small>${e.enemyKey}</small>
       </button>`)}
     </div>${!rows.length ? html`<p role="status">${t('未找到匹配的内容')}</p>` : null}</div>

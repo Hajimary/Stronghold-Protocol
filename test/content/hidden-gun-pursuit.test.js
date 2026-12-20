@@ -72,6 +72,30 @@ test('隐秘核心铳 pair: each gun calls on its own data timer (20 s after it 
   checkInvariants(h.b);
 });
 
+test('an independent 铳 neither grants nor receives confession, redirects spring damage or commands the native springs', () => {
+  const h = arena({ solo: true, manual: true, cooldown: 45 });
+  h.step();
+  const gun = h.spawn(GUN, { pos: [3, 5], tag: 'boss', mods: { speedMul: 0 } });
+  const extra = h.spawn(GUN, { pos: [3, 15], mods: { speedMul: 0, independentLeader: true } });
+  h.run(0.5);
+  assert.ok(extra.s.flags.unblockable && !extra.isBoss && !extra.bossPool);
+  assert.ok(!gun.findBuff('boss:confession') && !extra.findBuff('boss:confession'));
+  const spring = h.spawn('enemy_9018_actrpa', { pos: [3, 10], tag: 'part' });
+  const start = h.b.sharedBoss.hp, hp = extra.hp;
+  h.b.dealDamage({ source: h.unit('pursuit_wall'), target: spring, type: 'phys', amount: 10000 });
+  assert.ok(h.b.sharedBoss.hp < start);
+  assert.equal(extra.hp, hp);
+  h.run(0.5);
+  assert.ok(gun.findBuff('boss:confession') && !extra.findBuff('boss:confession'));
+  assert.ok(spring.mem.ab.dash?.gun === gun);
+  h.b.kill(gun, null);
+  const at = [spring.x, spring.y];
+  h.run(0.5);
+  assert.deepEqual([spring.x, spring.y], at, 'the copy cannot inherit the chase');
+  checkInvariants(h.b);
+  assert.equal(h.b.errorCount, 0);
+});
+
 test('隐秘核心铳: reaching a moving gun keeps pursuit, invulnerability and disarm for the full 5 s', () => {
   const h = arena({ solo: true, manual: true, cooldown: 45 });
   h.step();

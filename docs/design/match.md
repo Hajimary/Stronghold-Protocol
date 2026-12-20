@@ -544,6 +544,13 @@ players later pair, their most recent plan wins. The next round consumes the pla
 and restarts share the same edited spawns. Bosses, parts, bounties and hunts keep their standard handling.
 Saving does not restart the current battle or send a player notification.
 
+**Enemy catalogue (§37.486).** The server offers the season's standalone enemies, including small leaders
+and enemies outside the difficulty's random pool. Large hit areas, summon-only units and boss parts are
+excluded on both inspection and save. The picker filters by rank, name and ID. On introductory maps
+without flight routes, an edited flying spawn can use a straight flight between the existing gates.
+An added leader carries `mods.independentLeader` and no encounter tag. It cannot take over the shared
+boss HP bar, clear the wave on death or claim an existing bounty or hunt.
+
 ### Live bond layers (§37.478, §37.479)
 
 Battle triggers update the battle's bond counts when they fire. Both 叙拉古 effects adjust the attack
