@@ -15,10 +15,16 @@ function resize(battle, unit, buff, duration) {
 }
 
 export function installSiracusaDeployment(battle, pid, bb, members, stealth = false) {
+  // These durations are in unpaused real seconds. Keep the actual buffs and deadlines on the
+  // deterministic simulation clock, including the extra time earned from mid-battle layer changes.
+  const rate = battle.combatSpeed;
   const layers = () => bondLayers(battle, pid, 'siracusaShip');
-  const duration = l => num(bb.base_duration) + num(bb.duration_per_stack) * l;
+  const duration = l => (num(bb.base_duration) + num(bb.duration_per_stack) * l) * rate;
   const speed = l => num(bb.base_attack_speed) + num(bb.attack_speed_per_stack) * l;
-  const off = ({ unit }) => { unit.mem.siraStealthEnd = battle.time; };
+  const after = num(bb.end_duration) * rate;
+  // The buff pass consumes the current tick before battle.time advances. A dispel is immediate.
+  const expire = ({ unit }) => { unit.mem.siraAfterUntil = battle.time + battle.dt + after; };
+  const remove = ({ unit }) => { unit.mem.siraAfterUntil = battle.time + after; };
   battle.on('deploy', ({ unit }) => {
     if (!members.has(unit)) return;
     const L = layers(), dur = duration(L);
@@ -26,8 +32,8 @@ export function installSiracusaDeployment(battle, pid, bb, members, stealth = fa
     // Only the elite 少主's speed is permanent. Six-member stealth still expires.
     battle.addBuff(unit, { key: SPEED, duration: unit.defId === YOUNG_ELITE ? Infinity : dur, mods: { aspd: speed(L) } });
     if (!stealth) return;
-    unit.mem.siraStealthEnd = Infinity;
-    battle.addBuff(unit, { key: STEALTH, duration: dur, flags: { stealth: true }, status: 'stealth', onExpire: off, onRemove: off });
+    unit.mem.siraAfterUntil = 0;
+    battle.addBuff(unit, { key: STEALTH, duration: dur, flags: { stealth: true }, status: 'stealth', onExpire: expire, onRemove: remove });
   });
   battle.on('bondLayersChanged', ({ playerId, bondId }) => {
     if (playerId !== pid || bondId !== 'siracusaShip') return;

@@ -24,7 +24,7 @@
 import { DEFAULT_VERSION } from '../../../shared/versions.js';
 import { buildBattleSpec } from '../../sim/spec.js';
 import { createDelegatedRehearsalJob } from '../bot.js';
-import { morphBattleOpt } from '../../../shared/plugins/rules.js';
+import { matchBattleOptions } from './common.js';
 
 /**
  * Wall-clock ms the host has to answer a delegated rehearsal before the server runs the candidates itself. Long enough
@@ -64,7 +64,7 @@ export class MatchRehearsal {
     // the candidates as the JSON the browser simulates — the same preview inputs the server would build, so both
     // sides compare the same battles. No `cs`: a missing hash means the official data. A spec that names a content
     // set is refused by the page (public/js/battle/rehearsal.js); plugin rooms never get here (requireCs above).
-    const specs = inputs.map((o) => buildBattleSpec({ ...o, content: this.battleContent, ...morphBattleOpt(this.rules), version: this.data.config?.version?.id }));
+    const specs = inputs.map((o) => buildBattleSpec({ ...o, content: this.battleContent, ...matchBattleOptions(this), version: this.data.config?.version?.id }));
     // registered (and timed) before the frame goes out: an answer can only name a task the server already holds, and one
     // that comes back with the frame itself cannot race the timeout being armed
     this._rehearsalTasks.set(task.id, task);
@@ -109,7 +109,7 @@ export class MatchRehearsal {
     // content and rule options, so the pool and this thread simulate the same battles
     let handle;
     try {
-      const specs = inputs.map((o) => buildBattleSpec({ ...o, content: this.battleContent, ...morphBattleOpt(this.rules) }));
+      const specs = inputs.map((o) => buildBattleSpec({ ...o, content: this.battleContent, ...matchBattleOptions(this) }));
       handle = pool.submit('rehearsal', { specs, playerId: ps.playerId, cap: job.cap, ...(limits ? { limits } : {}) });
     } catch {
       return null; // a pool that cannot even accept the task: local run, as if it did not exist

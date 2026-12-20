@@ -29,9 +29,10 @@ const SOURCES = ['effects', 'bands', 'items', 'garrisons'];
 /**
  * An effect entry's description in the current language (the server copies a record's Chinese text: an effect's, a
  * strategy's, an item's, a 特质's — sentText; a reworded one, such as a multi-round 悬赏's, stays as sent).
- * @param {{ id?: string, iconId?: string, desc?: string }} e
+ * @param {{ id?: string, iconId?: string, desc?: string, descRef?: any }} e
+ * @param {any[]|null} [bonds] Live bond entries for the player whose strategy is being shown.
  */
-export function effectDesc(e) {
+export function effectDesc(e, bonds = null) {
   const desc = e.desc || '';
   const ref = e.descRef;
   if (ref?.kind === 'bandSkill') {
@@ -46,7 +47,11 @@ export function effectDesc(e) {
   if (ref?.kind === 'bondEffect') {
     const bond = typeof ref.bondId === 'string' ? data.lookup('bonds', ref.bondId) : null;
     const effect = typeof ref.effectId === 'string' ? data.lookup('effects', ref.effectId) : null;
-    if (bond && effect) return formatBondEffect(bondEffectRecord(bond, effect, ref.layers), ref.layers);
+    // 裁度's replacement row can come from a start-of-battle snapshot. Follow the same permanent
+    // and temporary layers as its bond popup, including when watching someone else's field.
+    const live = ref.bondId === 'siracusaShip' && bonds?.find(b => b.bondId === ref.bondId);
+    const layers = live ? (live.layers ?? 0) + (live.tempLayers ?? 0) : ref.layers;
+    if (bond && effect) return formatBondEffect(bondEffectRecord(bond, effect, layers), layers);
   }
   if (!desc) return desc;
   for (const file of SOURCES) {
@@ -63,8 +68,8 @@ export function effectDesc(e) {
   return desc;
 }
 
-/** @param {{ effects: any[] }} props */
-export function EffectsList({ effects, command = null }) {
+/** @param {{ effects: any[], command?: any, bonds?: any[]|null }} props */
+export function EffectsList({ effects, command = null, bonds = null }) {
   const list = (Array.isArray(effects) ? effects : []).filter((e) => e && (e.name || e.desc));
   if (!list.length) return null;
   const m = data.get('assets');
@@ -81,7 +86,7 @@ export function EffectsList({ effects, command = null }) {
         ${progress ? html`<span class="effect__progress num">${progress.badge}</span>` : null}
         <${Tooltip} key=${key} placement="bottom" text=${html`<div class="efftip">
         <b>${tName(e.name) || t('效果')}</b><span class="efftip__kind">${t(KIND[e.iconKind] || '')}${e.counterText ? ` · ${bountyCounterText(e)}` : e.counter != null ? ` · ${e.counter}` : ''}</span>
-        <${RichText} as="p" text=${effectDesc(e)} />
+        <${RichText} as="p" text=${effectDesc(e, bonds)} />
         <${StrategyProgress} effect=${e} />
       </div>`}>
       <span class=${`effect effect--${e.iconKind || 'x'} ${e.iconKind === 'band' ? bandArtClass(e.iconId) : ''}`.trim()}>

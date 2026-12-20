@@ -28,6 +28,7 @@
 //   waveTemplate  wave id (data/waves.json) or template object → routes + spawns + timeLimit
 //   routes        RouteSpec[] (default: template routes, or flat-stage routes 0..3 = walk low, walk high, fly low, fly high)
 //   timeLimit     seconds (default: template maxPlayTime, else 60; boss/hidden: Infinity)
+//   combatSpeed   simulation seconds per real second (default 1 for standalone tests)
 //   content       'full' | 'generic' | 'none' (default 'full')
 //   kits          { [baseChessId | standInCharId]: (bb, chess, def) => Kit } injected kits (take precedence over
 //                 kits/index.js; a stand-in's kit is keyed by its charId only)
@@ -252,7 +253,7 @@ export function makeBattle(opts = {}) {
   const userSetup = opts.setup;
   const battle = new Battle({
     seed: opts.seed ?? 1, kind, modeId: opts.modeId ?? 'mode_multi_normal', round: opts.round ?? 1, stage, rect: opts.rect,
-    timeLimit: timeLimit ?? (kind === 'boss' || kind === 'hidden' ? Infinity : 60), players, spawns, routes,
+    timeLimit: timeLimit ?? (kind === 'boss' || kind === 'hidden' ? Infinity : 60), combatSpeed: opts.combatSpeed, players, spawns, routes,
     sharedBoss: opts.sharedBoss ?? null, flags: { startOpCooldown: 0, ...opts.flags }, fieldId: opts.fieldId ?? 'test', data,
     content: opts.content ?? 'full', recordEvents: opts.recordEvents !== false, logger: opts.logger ?? quietLogger(opts.verbose),
     quiet: opts.verbose ? false : true, devices: opts.devices,

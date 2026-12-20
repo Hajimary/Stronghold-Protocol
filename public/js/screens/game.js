@@ -2029,6 +2029,9 @@ function MatchScreen() {
   // layers), so a flyout disc draws what the card it opens shows (§37.347 review); an eliminated seat draws no row
   const flyBonds = Object.fromEntries((Array.isArray(pub?.players) ? pub.players : []).filter((p) => p && typeof p.playerId === 'string' && p.alive !== false)
     .map((p) => [p.playerId, playerBonds({ pub, priv, myId, ownerId: p.playerId, live: liveLayers, temporary: tempLayersSnapshot, current: localLayers })]));
+  // On shared fields the camera can show the other half while the strategy column still belongs to us.
+  const effectOwner = watchingOther && field ? scoutPid : myId;
+  const effectBonds = effectOwner === strip.ownerId ? stripBonds : flyBonds[effectOwner];
   const popupNav = bondPopupNav(bondOpen, { stripBonds, stripOwnerId: strip.ownerId, players: pub?.players, seatBonds: flyBonds });
   const popupBondIds = popupNav.ids;
   const switchBond = direction => {
@@ -2178,7 +2181,7 @@ function MatchScreen() {
         observe=${cc ? { canObserve: (p) => observeTarget(p, pub, myId, { observing: watchingOther, ownDone: localDone, liveWatch: playerSettings.watchDuringBattle === true }), observing: watchingOther, onBack: backHome } : null}
         badges=${teamBadges} />
 
-      <div class="gm__effects"><${EffectsList} effects=${viewedEffects} command=${showPrep && priv?.command && !spectator ? html`<${BandCommand} command=${priv.command} priv=${priv} view=${view} editable=${editable} />` : null} /></div>
+      <div class="gm__effects"><${EffectsList} effects=${viewedEffects} bonds=${effectBonds} command=${showPrep && priv?.command && !spectator ? html`<${BandCommand} command=${priv.command} priv=${priv} view=${view} editable=${editable} />` : null} /></div>
 
       ${watchingOther && !combat ? html`<div class="gm__watching" role="status">
         <${GIcon} name="eye" /><span>${tParts('正在查看 {name} 的阵地（只读）', { name: html`<b>${watchedName}</b>` })}</span>

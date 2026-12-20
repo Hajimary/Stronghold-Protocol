@@ -1061,6 +1061,9 @@ Any `choice:` handler whose EffectRef reuses its own key must guard like this (o
   battle; the Battle / 联防 limit is `gd.combatTimeLimit(r)` = 2 × that in game seconds (`config.combatTimeScale`,
   default 2). Read as game seconds the rounds' own spawn schedules would not fit (R2's last flyer spawns at 43 s of
   45 s, R3's at 62 s of 55 s); × 2 every limit ≈ last spawn + one flyer crossing. docs/BALANCE.md §2.1.
+* **Siracusa timers** (§37.479): `matchBattleOptions` supplies `gameSpeed` as `combatSpeed` to direct battles,
+  client specs and AI rehearsals. This keeps deployment ASPD, equal-duration stealth and the post-stealth proc
+  window on the same real-time scale during play, spectating and resimulation. Pauses stop all three timers.
 * **SETTLE**: LP −min(counted leaks, 10) (after 联防: survivors attributed to their source, same cap); IN_BATTLE layer
   gains applied, each bond up to `BOND_LAYER_CAP` (999, `layerGainRoom`, as `PlayerState.addLayers`); kill-bounty coins (paid by the Battle to the killer — a 联防 helper included; a death no operator caused pays the card's owner, in 联防 the helper whose half it fell on: `Battle._bountyPayee`) and perfect-bounty coins
   (own phase perfect) go to pending funds; bounty rounds decrement; LP ≤ 0 ⇒ eliminated (all copies back to the pool).

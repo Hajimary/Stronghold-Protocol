@@ -615,7 +615,6 @@ function siracusaRolls(dmg) {
 
 function installSiracusa(battle, pid, bb, members) {
   const six = reached(battle, pid, 'siracusaShip', bb.power_bond_char_cnt);
-  const end = num(bb.end_duration, 0);
   installSiracusaDeployment(battle, pid, bb, new Set(members), six);
   if (!six) return;
   const c = prdConstant(num(bb.prob, 0));
@@ -624,7 +623,7 @@ function installSiracusa(battle, pid, bb, members) {
   const onDmg = (ctx) => {
     const u = ctx.source, t = ctx.target, dmg = ctx.dmg;
     if (!isEnemyTarget(t) || !siracusaRolls(dmg)) return;
-    const hidden = u.s.flags.stealth || battle.time <= num(u.mem.siraStealthEnd, -Infinity) + end + 1e-9;
+    const hidden = u.s.flags.stealth || battle.time < u.mem.siraAfterUntil - 1e-9;
     if (!hidden) return;
     st.n++;
     if (!(battle.rng() < Math.min(1, c * st.n))) return;

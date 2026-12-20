@@ -16,6 +16,8 @@
 //   formatPlaceholder(value, fmt) → '15%' / '3' for the official number formats ('0%', '0.0%', '0', '0.0')
 //   fillPlaceholders(src, values) → replace `{i:fmt}` / `{i}` by values[i] (unknown indexes kept)
 
+import { t } from '../../../shared/i18n.js';
+
 /** Official style id → our CSS modifier (css/screens/game-panels.css `.rt-*`). */
 const STYLE_CLASS = {
   'ba.vup': 'rt-vup',
@@ -169,6 +171,8 @@ export function formatBondEffect(bond, layers = 0) {
   const params = Array.isArray(bond.effectDescParams) ? bond.effectDescParams : [];
   const bb = bond.bb && typeof bond.bb === 'object' ? bond.bb : {};
   const L = Number.isFinite(Number(layers)) ? Math.max(0, Number(layers)) : 0;
+  const stealth = bond.effectId === 'bondeffect_siracusa';
+  const siracusa = stealth || bond.effectId === 'bondeffect_siracusa_2';
   const values = [];
   const formats = [];
   for (const p of params) {
@@ -181,8 +185,15 @@ export function formatBondEffect(bond, layers = 0) {
     let v = chance ? Math.max(0, Math.min(1, base + per * L)) : base + per * L;
     // 规程's own cap of the number (effectDescParamDataDict descParamMax: 萨尔贡's 60 %, the chances' 100 %, §37.208)
     if (Number(p.max) > 0) v = Math.min(v, Number(p.max));
-    values[p.index] = v;
+    // The deployment effect gains 0.4 real seconds per layer. Its data template rounds to whole seconds.
+    values[p.index] = siracusa && p.base === 'base_duration' ? String(Number(v.toFixed(1))) : v;
     formats[p.index] = p.format || '0';
   }
-  return fillPlaceholders(src, values, formats);
+  const text = fillPlaceholders(src, values, formats);
+  if (!siracusa || !text) return text;
+  // The six-member variant can be swapped by a strategy. Fear and abnormal statuses still use battle time.
+  const note = stealth
+    ? t('攻速、隐匿和脱隐后{seconds}秒均按现实时间计。', { seconds: bb.end_duration ?? 10 })
+    : t('部署攻速按现实时间计。');
+  return `${text}\n<@ba.acrem>${note}</>`;
 }

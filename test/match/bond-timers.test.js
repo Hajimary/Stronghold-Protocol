@@ -60,25 +60,26 @@ for (const worker of [false, true]) test(`runner ${worker ? 'Worker' : 'in-page'
   }
   for (const speed of [1, 2]) {
     runner.clear(); snapshots.length = 0;
-    const spec = { ...specOf(), cs: set.cs, battleId: `speed-${speed}` };
+    const spec = { ...specOf(), combatSpeed: speed, cs: set.cs, battleId: `speed-${speed}` };
     await runner.onStart({ battleId: spec.battleId, fieldId: spec.fieldId, authoritative: true, speed, spec });
     for (let i = 0; i < 10; i++) await frame(100);
     const e = runner._entries.get(spec.battleId), before = e.battle.snapshot();
+    assert.ok(Math.abs(before.t - speed) < 0.2, `simulation itself still runs at ${speed}×`);
     const left = before.bondTimers[0][1][0].remaining;
-    assert.ok(Math.abs(left - (32 - speed)) < 0.2, `${speed}×: ${left}`);
+    assert.ok(Math.abs(left - 31) < 0.2, `${speed}×: ${left}`);
     store.patch('match', { public: { phase: 'COMBAT', paused: true } }); await frame(5000);
     assert.deepEqual(e.battle.snapshot(), before);
     store.patch('match', { public: { phase: 'COMBAT', paused: false } }); for (let i = 0; i < 10; i++) await frame(100);
-    assert.ok(Math.abs(e.battle.snapshot().bondTimers[0][1][0].remaining - (left - speed)) < 0.2);
+    assert.ok(Math.abs(e.battle.snapshot().bondTimers[0][1][0].remaining - (left - 1)) < 0.2);
     assert.ok(snapshots.some(s => s.bondTimers?.length), 'production feed carries timer metadata');
   }
   runner.clear(); doc.hidden = true; // Catch-up yields via a timer; ordinary frames above stay manually driven.
-  const spec = { ...specOf(), cs: set.cs, battleId: 'watch', fieldId: 'n:p2' };
+  const spec = { ...specOf(), combatSpeed: 2, cs: set.cs, battleId: 'watch', fieldId: 'n:p2' };
   await runner.onStart({ battleId: 'watch', fieldId: 'n:p2', authoritative: false, watch: true, elapsed: 7, speed: 2, spec });
   const snap = runner._entries.get('watch').battle.snapshot();
   const id = snap.bondTimers[0][0];
   assert.equal(selectedBondTimers(snap, 'n:p1', id).length, 0);
-  assert.ok(Math.abs(selectedBondTimers(snap, 'n:p2', id)[0].remaining - 25) < 0.2, 'late join starts at caught-up sim time');
+  assert.ok(Math.abs(selectedBondTimers(snap, 'n:p2', id)[0].remaining - 28.5) < 0.2, '7 simulation seconds consume 3.5 real seconds on a 2× watch');
   runner.clear();
   await runner.onStart({ battleId: 'watch', fieldId: 'n:p2', authoritative: false, watch: true, elapsed: 7, speed: 2, spec });
   assert.equal(snapshots.at(-1).fieldId, 'n:p2');

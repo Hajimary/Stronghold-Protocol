@@ -9,16 +9,15 @@ import { personalAdditions, withBounties } from '../waves.js';
 import { normalWaveFor } from '../adminWave.js';
 import { planUnite } from '../unite.js';
 import { FieldRunner, DeadBattle } from '../fields.js';
-import { DELAYS, applyTempLayers } from './common.js';
+import { DELAYS, applyTempLayers, matchBattleOptions } from './common.js';
 import { previewPlayer } from '../preview.js';
-import { morphBattleOpt } from '../../../shared/plugins/rules.js';
 import { reconcileCommandChests } from '../bandCommands.js';
 import { battleProgress } from '../../sim/spec.js';
 
 export class MatchCombat {
   /** Construct a battle; a constructor failure yields a finished stand-in (clean result) and is logged. */
   newBattle(opts, { preview = false } = {}) {
-    const full = { resourceNumbers: !preview, data: this.ds, content: this.battleContent, logger: this.log, ...opts, ...morphBattleOpt(this.rules),
+    const full = { resourceNumbers: !preview, data: this.ds, content: this.battleContent, logger: this.log, ...opts, ...matchBattleOptions(this),
       ...(preview ? { logger: {}, quiet: true } : {}) };
     try {
       return new this.BattleClass(full);

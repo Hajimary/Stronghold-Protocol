@@ -389,6 +389,7 @@ test('the task carries the server\'s own candidates: seeds, wave, cap and the sc
     assert.equal(spec.flags.layerGainsEnabled, true);
     assert.equal(spec.cs, undefined, 'a vanilla rehearsal spec names no content set');
     assert.equal(spec.timeLimit, h.m.wave.timeLimit);
+    assert.equal(spec.combatSpeed, h.m.gameSpeed);
   }
   h.m.dispose();
 });

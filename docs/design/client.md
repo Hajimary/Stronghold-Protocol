@@ -1338,12 +1338,14 @@ The maintainer approved it on 2026-10-18. [ASSUMED] A convenience readout absent
 ammo count: labels, next-stack-expiry summary and upward rounding to 0.1 seconds are presentation choices.
 Official `activity_table` → `activity.AUTOCHESS_SEASON.act2autochess.bondInfoDict` says Sargon stacks expire
 independently, and Siracusa has deployment ASPD, equal-duration stealth and a separate ten-second post-stealth proc
-window. Show Sargon's stack count + next expiry, and separate Siracusa rows; never a bond-wide Sargon countdown.
+window. Show Sargon's stack count + next expiry, and separate Siracusa rows. Siracusa rows use the unpaused
+real seconds supplied by the snapshot (§37.479), including after a strategy swaps in stealth. Display the layer-scaled
+deployment duration with fractional seconds on the bond card. Sargon retains its independent simulation clocks.
 The card samples optional `b.snap.bondTimers` every 250 ms, holding the latest simulation values without wall-clock
 extrapolation. Pause/speed, early removal, death, reconnect, spectators and watched fields follow the same snapshots
 for in-page, Worker and server combat. No rows in prep, for expired effects or for dead/hidden/undeployed units.
 The field's latest snapshot replaces the list (omission clears it); field re-entry discards stale metadata.
-`shared/bondTimers.js` declares each exposed effect; currently only Siracusa/Sargon. No gameplay or golden change.
+`shared/bondTimers.js` declares each exposed effect and its time unit. The readout itself is display-only.
 
 设置 →「显示弹药与能量数量」 (`ammoEnergyCount`) is one switch, off by default. It replaces 「弹药数量」
 (`ammoCount`, PR #552 by @IceCodeNew) and 「秘术师能量」 (`mysticEnergy`, PR #636 by @zasx77771, GitHub #633).

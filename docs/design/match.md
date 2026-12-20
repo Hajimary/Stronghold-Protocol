@@ -544,7 +544,7 @@ players later pair, their most recent plan wins. The next round consumes the pla
 and restarts share the same edited spawns. Bosses, parts, bounties and hunts keep their standard handling.
 Saving does not restart the current battle or send a player notification.
 
-### Live bond layers (§37.478)
+### Live bond layers (§37.478, §37.479)
 
 Battle triggers update the battle's bond counts when they fire. Both 叙拉古 effects adjust the attack
 speed and remaining duration of a still-active deployment buff when its effective layer count changes.
@@ -552,6 +552,12 @@ The original deployment clock keeps running. The six-member stealth, where prese
 duration change. The elite 少主 retains unlimited attack-speed duration and ordinary stealth duration.
 Expired or removed effects stay gone. 联防 carries the own field's final layers without new gains.
 Only settlement persists that result once and runs the effects explicitly tied to the end of battle.
+
+By maintainer decision, 叙拉古 deployment ASPD and six-member stealth last `32 + 0.4 × layers` seconds
+of unpaused real play, independent of the match speed. The ten seconds after stealth ends use the same clock.
+At 390 layers the two deployment effects last 188 real seconds, or 376 simulation seconds at 2×. Layer gains
+only add the duration difference. A fresh deployment starts a new clock. Fear and the alternate six-member
+abnormal-status effect retain their original simulation timing.
 
 ### Bellone strategy (§37.470)
 

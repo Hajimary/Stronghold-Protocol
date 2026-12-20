@@ -60,10 +60,17 @@ for (const clientCombat of [false, true]) {
     const { h, m, ps, pid, client, battle, report } = startFight(t, clientCombat);
     const own = battle();
     const live = own.getPlayer(pid).bonds;
+    const duration = () => {
+      const vigil = own.getPlayer(pid).units.find(u => u.defId === VIGIL);
+      const active = vigil.findBuff('bond:siracusa');
+      return (active.timeLeft + own.time) / m.gameSpeed;
+    };
     checkViews(m, ps, 13, 0);
+    assert.ok(Math.abs(duration() - 37.2) < 1e-6);
     assert.ok(h.run(() => live[bond].layers > 13, { maxTime: 8000 }));
     assert.equal(own.finished, false);
     assert.equal(live[bond].layers, 15);
+    assert.ok(Math.abs(duration() - 38) < 1e-6, 'the first kill extends the live deployment by 0.8 real seconds');
     assert.equal(live.preciShip.layers, 2);
     if (client) report({ [pid]: { [bond]: live[bond].layers, preciShip: live.preciShip.layers } });
     h.sched.advance(200);

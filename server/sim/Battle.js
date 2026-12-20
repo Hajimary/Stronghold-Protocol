@@ -1,7 +1,7 @@
 // server/sim/Battle.js — one field simulation (normal / unite / boss / hidden). Public API: DESIGN §5.1.
 //
 //   const b = new Battle({ seed, kind, modeId, round, stage|stageId, rect, timeLimit, players, spawns, routes,
-//                          sharedBoss, flags, fieldId?, data?, content?, recordEvents?, logger? })
+//                          sharedBoss, flags, fieldId?, combatSpeed?, data?, content?, recordEvents?, logger? })
 //   b.step(); b.finished; b.forceEnd(reason); b.time; b.result(); b.snapshot(); b.drainEvents(); b.on/off(...)
 //
 // Construction creates every ally unit (undeployed) and installs content (kits + domain modules). The first
@@ -116,6 +116,8 @@ export class Battle {
     this.routes = (opts.routes ?? []).map((r) => normalizeRoute(r));
     /** Per-template enemy overrides `{ [enemyKey]: { stats: {…partial} } }` (waves.json `overrides`). */
     this.enemyOverrides = opts.enemyOverrides ?? {};
+    /** Simulation seconds per real second for effects that specify real-time durations. The tick stays fixed. */
+    this.combatSpeed = Number.isFinite(opts.combatSpeed) && opts.combatSpeed > 0 ? opts.combatSpeed : 1;
     this.dt = TICK;
     this.time = 0;
     this.tickCount = 0;

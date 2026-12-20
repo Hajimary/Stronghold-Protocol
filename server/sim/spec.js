@@ -2,7 +2,7 @@
 // by the server (headless / takeover / verification) and by browsers (the authoritative client and display replicas).
 // DESIGN §14. Pure ESM (served at /sim/spec.js): no Node API.
 //
-//   const spec = buildBattleSpec({ battleId, fieldId, kind, seed, modeId, round, stageId, rect, timeLimit, players,
+//   const spec = buildBattleSpec({ battleId, fieldId, kind, seed, modeId, round, stageId, rect, timeLimit, combatSpeed, players,
 //                                  spawns, routes, flags, enemyOverrides, waveId, bossId, content, boss, cs, vs })
 //   const battle = createBattleFromSpec(spec, dataSource, { sharedBoss?, BattleClass?, logger?, recordEvents?, quiet? })
 //
@@ -78,6 +78,8 @@ export function buildBattleSpec(o = {}) {
     rect: o.rect ?? null,
     // boss / hidden fields end by the shared pool or the match (null = no limit)
     timeLimit: !bossLike && tl > 0 && Number.isFinite(tl) ? tl : null,
+    // Keep the simulation's conversion rate with the spec even on a worker, takeover or replay.
+    ...(Number.isFinite(o.combatSpeed) && o.combatSpeed > 0 ? { combatSpeed: o.combatSpeed } : {}),
     players: Array.isArray(o.players) ? o.players : [],
     // a spawn at time Infinity never happens and is not counted (Battle._queueSpawn): leave it out
     spawns: (Array.isArray(o.spawns) ? o.spawns : []).filter((x) => !(x && Number(x.time) === Infinity)),
@@ -167,6 +169,7 @@ export function createBattleFromSpec(spec, dataSource, opts = {}) {
     stageId: s.stageId,
     rect: s.rect ?? undefined,
     timeLimit: s.timeLimit == null ? (bossLike ? Infinity : undefined) : s.timeLimit,
+    combatSpeed: s.combatSpeed,
     players: s.players ?? [],
     spawns: s.spawns ?? [],
     routes: s.routes ?? [],

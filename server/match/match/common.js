@@ -2,6 +2,12 @@
 // (server/match/match/*.js); server/match/Match.js re-exports FLOW_TICKER_PRIORITY, DELAYS and BAND_TURN_SECONDS.
 
 import { layerGainRoom } from '../../../shared/constants.js';
+import { morphBattleOpt } from '../../../shared/plugins/rules.js';
+
+/** Match rules shared by direct battles, wire specs and AI rehearsals, regardless of who simulates them. */
+export function matchBattleOptions(m) {
+  return { combatSpeed: m.gameSpeed, ...morphBattleOpt(m.rules) };
+}
 
 /**
  * Ticker priority of the remake's match-flow notices (隐秘核心已解锁, 联防阶段, a player out or gone): the official lines

@@ -18,7 +18,26 @@ const { EffectsList } = await import('../../public/js/ui/effectsList.js');
 const { effectDesc } = await import('../../public/js/ui/effectsList.js');
 const { commandDisplayText } = await import('../../shared/commandDisplay.js');
 const { bondEffectRecord } = await import('../../public/js/ui/bondEffect.js');
-const { formatBondEffect } = await import('../../public/js/ui/richText.js');
+const { formatBondEffect, richTextPlain } = await import('../../public/js/ui/richText.js');
+
+test('裁度 replacement follows the watched bond’s live and temporary layers without changing its snapshot', () => {
+  const band = values.bands.band_siracusa;
+  const replace = band.buffs.find(b => b.key === 'auto_chess_effect_replace');
+  const spec = { players: [{
+    playerId: 'p1', bandId: band.bandId, commandEffectId: band.effectId, playerEffects: [],
+    bondEffectOverrides: replace.bbStr, bonds: { siracusaShip: { layers: 5, count: 6, active: true } },
+  }] };
+  const row = spectateEffects(spec, ['p1']).find(e => e.descRef?.kind === 'bondEffect');
+  const desc = (bonds) => richTextPlain(effectDesc(row, bonds));
+  assert.match(desc(), /持续34秒/);
+  assert.match(desc([{ bondId: 'siracusaShip', layers: 389 }]), /持续187\.6秒/);
+  const boosted = desc([{ bondId: 'siracusaShip', layers: 389, tempLayers: 1 }]);
+  assert.match(boosted, /攻击速度\+337，持续188秒/);
+  assert.match(boosted, /隐匿和脱隐后10秒均按现实时间计/);
+  assert.match(desc([{ bondId: 'siracusaShip', layers: 0 }]), /持续32秒/);
+  assert.match(desc([{ bondId: 'sargonShip', layers: 100 }]), /持续34秒/);
+  assert.equal(row.descRef.layers, 5);
+});
 
 test('act3 spectating resolves the current skill, the opening replacement, and a retained passive', () => {
   const bands = values.bands, effects = values.effects, bonds = values.bonds;

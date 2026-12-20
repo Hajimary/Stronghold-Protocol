@@ -6,7 +6,7 @@
 // Options: mode, difficulty, humans (count) | seats (explicit), bots, spectators (spectator seat ids, opts.spectators),
 // seed, matchNo (the room's match number: part of the battleId prefix), data (default: real data/*.json),
 // fake (true → test/match/fakeBattle.js as BattleClass), script (FakeBattle.script), registry, instant (virtual
-// scheduler runs battles synchronously; default true), timerScale, battleContent, botRehearsal (default 0),
+// scheduler runs battles synchronously; default true), timerScale, combatSpeed, battleContent, botRehearsal (default 0),
 // botSliceMs (bot rehearsal slice budget; default: unbounded in virtual time), aiPicksLast (the room option
 // AI 队友最后选择: the drafts order every human seat before every AI seat), test (DESIGN §34.8; hostId then
 // defaults to the first human), hostId / botRehearsalDelegate /
@@ -78,6 +78,7 @@ export function makeMatch(o = {}) {
     BattleClass: o.fake ? FakeBattle : undefined,
     battleContent: o.battleContent,
     timerScale: o.timerScale,
+    combatSpeed: o.combatSpeed,
     // bot layout rehearsal (extra simulated battles per bot prep) is off unless a test asks for it: it multiplies the
     // simulation work of full-match suites; test/match/bot.test.js covers it
     botRehearsal: o.botRehearsal ?? 0,

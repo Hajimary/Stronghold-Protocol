@@ -12,6 +12,30 @@ import { bondEffectRecord } from '../../public/js/ui/bondEffect.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const load = (f) => JSON.parse(readFileSync(path.join(ROOT, 'data', f), 'utf8'));
 
+test('Siracusa shows fractional real deployment seconds for both seasons and their swapped effects', () => {
+  const upper = 'versions/act3autochess-v3_1/';
+  const lower = 'versions/act3autochess-v3_1_1/';
+  const stealth = load(lower + 'bonds.json').siracusaShip;
+  const abnormal = load(upper + 'bonds.json').siracusaShip;
+  const swappedStealth = bondEffectRecord(abnormal, load(upper + 'effects.json').bondeffect_siracusa);
+  const swappedAbnormal = bondEffectRecord(stealth, load(lower + 'effects.json').bondeffect_siracusa_2);
+  for (const record of [stealth, swappedStealth, abnormal, swappedAbnormal]) {
+    const desc = (layers) => richTextPlain(formatBondEffect(record, layers));
+    assert.match(desc(389), /持续187\.6秒/);
+    assert.match(desc(391), /持续188\.4秒/);
+    const text = desc(390);
+    assert.match(text, /攻击速度\+337，持续188秒/);
+    if ([stealth, swappedStealth].includes(record)) {
+      assert.match(text, /等时长的隐匿状态.*脱离隐匿10秒内.*24500.*恐惧目标3秒/);
+      assert.match(text, /攻速、隐匿和脱隐后10秒均按现实时间计/);
+    } else {
+      assert.match(text, record === abnormal ? /异常状态，持续1\.7秒/ : /异常状态，持续2\.7秒/);
+      assert.match(text, /部署攻速按现实时间计/);
+      assert.doesNotMatch(text, /隐匿|脱隐/);
+    }
+  }
+});
+
 test('regulation replacement displays use the selected effect bindings', () => {
   const unwrap = (f) => { const d = JSON.parse(readFileSync(path.join(ROOT, 'data/versions/act3autochess-v3_1', f), 'utf8')); return d[f.replace('.json', '')] || d; };
   const bonds = unwrap('bonds.json');

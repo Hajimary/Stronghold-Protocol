@@ -108,6 +108,7 @@ test('a prep rehearsal is submitted to the pool and its pick reaches the board',
   assert.ok(pool.submits.length > 0, 'the pool was handed the bot rehearsals');
   assert.equal(pool.submits[0].type, 'rehearsal');
   assert.ok(Array.isArray(pool.submits[0].payload.specs) && pool.submits[0].payload.specs.length >= 2);
+  assert.ok(pool.submits.every(task => task.payload.specs.every(spec => spec.combatSpeed === h.m.gameSpeed)));
   assert.ok(Number.isInteger(pool.submits[0].payload.cap) && pool.submits[0].payload.cap > 0);
   assert.equal(pool.received, pool.submits.length, 'every submitted task was answered');
   const stats = h.m.rehearsalPoolStats;

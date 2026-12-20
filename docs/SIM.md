@@ -58,6 +58,7 @@ const b = new Battle({
   rect,                         // optional; defaults: normal rows 9–12 × cols 0–10, unite cols 0–20, boss rows 0–5 × cols 0–20
   timeLimit,                    // game seconds (the match passes 2 × the round's combatTimeLimit, which data gives in
                                 // real seconds of the forced-2× battle — DESIGN §4); boss/hidden default Infinity (match force-ends)
+  combatSpeed,                  // simulation seconds per unpaused real second, omitted in old specs (1)
   players: [PlayerBattleInput], // DESIGN §5.1
   spawns: [SpawnSpec], routes: [RouteSpec],
   sharedBoss,                   // { hp, maxHp, damage(playerId, amount) } or null
@@ -1960,10 +1961,12 @@ server's digests (DESIGN §32.14.16). The match adds phase credits into its sing
 ### Community follow-up contracts (DESIGN §29)
 
 - Optional snapshot `bondTimers: [[unitId, [{ id, count, remaining }]]]` (#746, DESIGN §35.3) carries declared timed
-  bond effects for living, deployed, visible allies. `remaining` is the next independent stack's remaining simulation
-  seconds, rounded upward to 0.1; `count` is the number of active instances. `shared/bondTimers.js` declares buff keys
-  or a recorded end-time plus data-defined window; `content/bonds/timers.js` only reads them. Siracusa's post-stealth
-  duration uses the same bond blackboard as `core.js`, not a UI constant. No state or event mutation; omitted when
+  bond effects for living, deployed, visible allies. `remaining` is the next expiry, rounded upward to 0.1 seconds.
+  `count` is the number of active instances. `shared/bondTimers.js` declares buff keys or an absolute deadline.
+  Siracusa uses unpaused real seconds (§37.479). Its deployment buffs and post-stealth window multiply their
+  durations by `combatSpeed` once. The snapshot divides the remaining simulation time by this rate before rounding.
+  Both the proc and its readout use `siraAfterUntil` from the player's active effect, including strategy swaps.
+  Sargon still uses simulation seconds. The readout changes no state or events. The field is omitted when
   empty and excluded by the existing golden snapshot canon. [ASSUMED] Optional numeric presentation absent from
   the official HUD, approved by the maintainer 2026-10-18; the underlying durations are official bond rules.
 - Optional snapshot `coins: [[id, balance, cap]]` comes from `snapshot.js coinView`: a live allied Swire skill's nonnegative integer balance and blackboard cap, including zero. Invalid/missing entries are omitted; interpolation clears absent values.
