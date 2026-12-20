@@ -558,3 +558,10 @@ During commanded movement (§37.471), the default 少主 can use Vigil's optiona
 when the battle model lacks its own walk. The battle actor stays loaded for combat and status changes.
 A custom skin keeps its own appearance. [ASSUMED] Advance the walking cycle by two animation seconds
 per tile of interpolated travel. The client has no authority over travel time, blocking or death.
+
+### Elimination reports (§37.472)
+
+Before clearing an eliminated seat, capture its deployed operators, equipment IDs, permanent bonds and
+active-layer total using the same serializer as a surviving seat. Keep this detached snapshot until the
+match ends. A teammate playing on cannot change it. The public board still clears and its stock returns.
+Hand contents and temporary combat layers stay out of the report. Awards retain their existing rules.

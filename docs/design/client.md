@@ -1641,3 +1641,10 @@ The button and shortcut permit Ready with pending overflow after a confirmation 
 will be destroyed on battle entry; summons return next prep. Funds and unused-command reminders share the same
 dialog. Muting the command reminder never suppresses the overflow warning. Source: official multiplayer Ultimate
 screenshots supplied 2026-11-27.
+
+### Settlement and history (§37.472)
+
+The personal report and peak record use two rows of five slots, expanding to six columns for 11 or 12 units.
+Both forms of 少主 and 军师 show six equipment slots in two rows. Details and history replay show all equipped
+items for these units, including duplicates. Visible bonds are no longer limited to six. Stored full records
+allow 32 bonds and retain up to six items per Bellone unit. Existing history compaction rules still apply.

@@ -1267,6 +1267,11 @@ trophies, reward }] }`. Trophies and 卫戍认证 follow each row's OWN rounds p
 Hidden-Core trophy row only for the players still in when it was cleared — a teammate eliminated or departed earlier
 gets the table value of its own rounds. `onEnd(summary)` receives the same object (without `t`, plus `errors`).
 
+For an eliminated player, `lineup`, `bonds` and `stats.activatedLayers` come from a snapshot taken before
+the board is cleared. It includes the settled permanent layers and the equipment IDs in slot order
+(up to six per 少主 or 军师). The hand and transient battle layers are excluded. This does not keep a
+watchable board in `m.public`.
+
 `m.emote { playerId, id }`: `id` must be one of `shared/constants.js EMOTES` (`BAD_MSG` otherwise, also when `handle()`
 is called without protocol validation); 1 per second per player (`RATE`).
 

@@ -271,6 +271,7 @@ export class PlayerState {
       perfectStreak: 0,
     };
     this.eliminatedRound = null;
+    this.eliminationSnapshot = null; // final board and bonds for m.result only
     this.creditedKills = 0;
     this.lpAtFinal = null;
     /** last combat result for this player (unite carry state, bounties) */

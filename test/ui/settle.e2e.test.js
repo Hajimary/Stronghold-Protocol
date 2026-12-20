@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { CHROME, hasChrome, startRealServer } from '../e2e/client.mjs';
+import { png } from '../helpers/pluginFixtures.js';
 
 const enabled = process.env.SP_E2E === '1' && hasChrome();
 const languages = ['zh-CN', 'en', 'ja', 'ko', 'zh-TW'];
@@ -71,6 +72,53 @@ describe('settlement layout (#745, headless Chrome)', { skip: !enabled }, () => 
       else assert.ok(b.loaded);
     }
   }
+
+  test('Bellone equipment fits both settlement cards on desktop and phone', async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.setBypassServiceWorker(true);
+      await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+      // Exercise real image sizing even in a checkout without the optional resource pack.
+      await page.setRequestInterception(true);
+      page.on('request', (r) => {
+        if (new URL(r.url()).pathname.includes('/item/')) void r.respond({ contentType: 'image/png', body: png(64, 64, [90, 190, 150, 255]) });
+        else void r.continue();
+      });
+      await page.goto(`${server.base}/dev/game-mock.html?shot=1&render=fallback&phase=RESULT&variant=equipped`, { waitUntil: 'networkidle0' });
+      await page.waitForSelector('.sself__title');
+      await page.evaluate(async () => {
+        const { YOUNG, ADVISOR_ELITE } = await import('/shared/bellone.js');
+        const { store } = globalThis.__MOCK__;
+        const { me, match: { result } } = store.get();
+        const players = result.players.map((p) => {
+          if (p.playerId !== me.playerId) return p;
+          const gear = p.lineup.flatMap((u) => u.items);
+          const special = [YOUNG, ADVISOR_ELITE].map((id) => ({ id, tier: 6, items: [...gear, ...gear] }));
+          const regular = Array.from({ length: 10 }, (_, i) => p.lineup[i % p.lineup.length]);
+          return { ...p, lineup: [...regular, ...special] };
+        });
+        store.patch('match', { result: { ...result, players } });
+      });
+      await page.waitForFunction(() => [...document.querySelectorAll('.sop--six .has-item img')].filter((img) => img.naturalWidth).length === 12, { timeout: 5000 });
+      for (const [width, height] of [[1280, 720], [844, 390]]) {
+        await page.setViewport({ width, height });
+        const cards = await page.$$eval('.sop--six', async (els) => {
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const inside = (a, b) => a.width > 0 && a.height > 0 && a.left >= b.left - .5 && a.top >= b.top - .5 && a.right <= b.right + .5 && a.bottom <= b.bottom + .5;
+          return els.map((el) => {
+            const card = el.getBoundingClientRect(), art = el.querySelector('.sop__art').getBoundingClientRect();
+            const slots = [...el.querySelectorAll('.sop__slot')];
+            const boxes = slots.map((s) => s.getBoundingClientRect());
+            return card.left >= 0 && card.right <= innerWidth && boxes.length === 6 && boxes.every((box, i) => inside(box, card) && box.top >= art.bottom - .5
+              && inside(slots[i].querySelector('img').getBoundingClientRect(), box)
+              && boxes.every((b, j) => i === j || box.right <= b.left || b.right <= box.left || box.bottom <= b.top || b.bottom <= box.top));
+          });
+        });
+        assert.deepEqual(cards, [true, true], `${width}×${height}: all six images fit without overlap`);
+      }
+    } finally { await context.close(); }
+  });
 
   for (const lang of languages) for (const [width, height] of [[1280, 720], [844, 390]]) for (const noart of [false, true]) {
     test(`${lang} ${width}×${height} ${noart ? 'noart' : 'art'}`, async () => {

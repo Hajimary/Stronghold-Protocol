@@ -20,6 +20,7 @@ import {
 import { createStore, emptyMatch } from '../../public/js/store.js';
 import { normalizeResult } from '../../public/js/ui/gameLogic.js';
 import { PHASE } from '../../shared/constants.js';
+import { ADVISOR, ADVISOR_ELITE, BELLONE, YOUNG, YOUNG_ELITE } from '../../shared/bellone.js';
 
 /** A realistic m.result in the shape server/match/results.js buildResult emits (replayed byte-identically). */
 function baseResult(over = {}) {
@@ -116,6 +117,28 @@ describe('local stats: record building', () => {
     assert.equal(self.stats.bossDamage, 5000.5);
     assert.deepEqual(self.lineup, [{ id: 'char_290_vigna', golden: false, tier: 2, items: ['item_eq_1'] }]);
     assert.deepEqual(self.bonds, [{ bondId: 'steadShip', layers: 12, active: true }]);
+  });
+
+  test('an eliminated Bellone lineup keeps all six items in order and all third-season alliance layers through storage, import and replay', () => {
+    const items = ['hammer', 'shield', 'hammer', 'staff', 'bow', 'sword'];
+    const bonds = Array.from({ length: 26 }, (_, i) => ({ bondId: `bond${i}`, active: i > 12, layers: i * 10 }));
+    for (const [young, advisor] of [[YOUNG, ADVISOR], [YOUNG_ELITE, ADVISOR_ELITE]]) {
+      withStorage(() => {
+        const res = baseResult();
+        const lineup = [young, advisor].map((id) => ({ id, golden: young === YOUNG_ELITE, tier: 6, items }));
+        Object.assign(res.players[1], { bandId: BELLONE, lineup, bonds });
+        const ctx = { myId: 'p2', version: 'act3autochess@V3_1', now: 1000 };
+        assert.ok(recordResult(res, ctx));
+        assert.equal(recordResult(res, ctx), null, 'reconnect does not duplicate the settlement');
+        const exported = JSON.parse(JSON.stringify(exportStats(loadStats())));
+        exported.records[0].players[1].lineup[0].items.push('seventh');
+        const imported = importStats(exported, emptyStats());
+        const player = normalizeResult(recordToResult(imported.stats.records[0])).players[1];
+        assert.equal(player.alive, false);
+        assert.deepEqual(player.lineup, lineup);
+        assert.deepEqual(player.bonds, bonds);
+      });
+    }
   });
 
   test('a 自选 pick and a 补位 stand-in survive in the lineup, or the replayed card would draw the plain operator', () => {
@@ -482,6 +505,7 @@ describe('local stats: bounded storage', () => {
     assert.equal(rec.players.length, 6);
     assert.equal(rec.players[0].lineup.length, 12);
     assert.equal(rec.players[0].lineup[0].items.length, 4);
+    assert.equal(rec.players[0].bonds.length, 32);
     assert.equal(rec.players[0].name.length, 24);
     assert.equal(Object.keys(rec.players[0].stats).length, 24);
     assert.equal(rec.bigUnknown, undefined);

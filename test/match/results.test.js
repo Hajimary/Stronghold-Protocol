@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { assignTitles } from '../../server/match/results.js';
 import { GameData } from '../../server/match/gamedata.js';
 import { PHASE } from '../../shared/constants.js';
-import { DATA, makeMatch } from './harness.js';
+import { DATA, give, giveItem, legalTileFor, makeMatch } from './harness.js';
+import { getVersionData } from '../../server/data.js';
 
 const gd = new GameData(DATA, 'mode_multi_hard');
 const fake = (seat, s = {}, layers = 0, lp = 10) => ({
@@ -125,4 +126,47 @@ test('co-op trophies / victory follow each player\'s OWN rounds passed: a teamma
   assert.equal(row('p_1').victory, false, 'eliminated before the boss round: the clear is not its own');
   assert.equal(res.victory, true, 'the team result is still a win');
   m.dispose();
+});
+
+test('co-op elimination releases inventory but reports the final board and this round’s permanent layers', t => {
+  const data = getVersionData('act3autochess@V3_1');
+  const h = makeMatch({ data, mode: 'coop', humans: 2, seed: 4, fake: true }).start();
+  const { m } = h;
+  t.after(() => { m.dispose(); assert.deepEqual(h.logs.error, []); });
+  h.setStage('act3autochess_m12').toPrep(1, { band: 'band_fund' });
+  const out = m.order.find(p => p.bandId === 'band_fund');
+  const survivor = m.order.find(p => p !== out);
+  const ids = ['chess_char_1_18_a', 'chess_char_2_07_a', 'chess_char_2_08_a'];
+  const pieces = ids.map(id => give(m, out, id, 'board', legalTileFor(m, out, id)));
+  const item = 'chess_item_3_02_e_a';
+  assert.ok(out.equip(giveItem(m, out, item).uid, pieces[0].uid).ok);
+  const bench = give(m, out, 'chess_char_1_10_a');
+  const left = m.pool.left(bench.id);
+  out.lp = 1;
+  out.layers.siracusaShip = 37;
+  out.recompute();
+  assert.equal(out.activatedLayers(), 37);
+  m.lastResults.set(out.playerId, {
+    leaked: [{ counted: true }], layerGains: { siracusaShip: 5 }, tempLayerGains: { siracusaShip: 2 },
+  });
+  m.settle(null, null);
+  assert.equal(out.alive, false);
+  assert.equal(out.board.size, 0);
+  assert.equal(out.allChess().length, 0);
+  assert.equal(m.pool.left(bench.id), left + 1);
+  assert.deepEqual(m.publicView().players.find(p => p.playerId === out.playerId).bonds, []);
+  // While the survivor plays on, later writes must not change the departed player's result.
+  pieces[0].items.length = 0;
+  out.layers.siracusaShip = 1;
+  out.recompute();
+  h.toPrep(2);
+  m.finish({ victory: false, reason: 'defeat' });
+  for (const p of [out, survivor]) {
+    const row = h.lastTo(p.playerId, 'm.result').players.find(r => r.playerId === out.playerId);
+    assert.equal(row.eliminatedRound, 1);
+    assert.deepEqual(row.lineup.map(u => u.id).sort(), ids, 'deployed operators only');
+    assert.deepEqual(row.lineup.find(u => u.id === ids[0]).items, [item]);
+    const bond = row.bonds.find(b => b.bondId === 'siracusaShip');
+    assert.deepEqual([bond.count, bond.active, bond.layers, row.stats.activatedLayers], [3, true, 42, 42]);
+  }
 });

@@ -7,6 +7,7 @@
 // the player state).
 
 import { boardOrder, pieceDir } from '../board.js';
+import { settlementSnapshot } from '../results.js';
 import { equippedItemProgress } from '../itemProgress.js';
 import { garrisonShowTags } from '../showTags.js';
 import { syncCommand, commandBattleInput, keepsFunds } from '../bandCommands.js';
@@ -74,6 +75,8 @@ export class PlayerRound {
   // `effects` are kept: a 信标 gift still pending is delivered to the teammate at the next round start (builtin_gift is
   // flagged afterElimination — GitHub #86); nothing else of an eliminated player is dispatched.
   eliminate(round) {
+    // SETTLE has committed the round's permanent gains. Other seats may play on for many rounds.
+    this.eliminationSnapshot ??= settlementSnapshot(this.m.gd, this);
     delete this.tempLayers;
     this.alive = false;
     this.ready = false;

@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unscaled } from '../helpers/uiSize.js';
+import { ADVISOR_ELITE, YOUNG } from '../../shared/bellone.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 globalThis.fetch = async (url) => {
@@ -640,6 +641,18 @@ test('统计数据 replay wait (screens/stats.js ReplayWait): 返回统计 alway
   const room = ReplayWait({ ...base, otherInRoom: true, inRoom: true });
   assert.ok(textOf(room).includes('同盟中的数据由房间的版本决定，离开同盟后才能回看「第一期下半」的结算'));
   assert.equal(byId(room, 'stats-replay-back').length, 1);
+});
+
+test('卫戍成就 draws all six Bellone slots in order, retaining the two-slot layout for ordinary operators', () => {
+  const items = ['one', 'two', 'one', 'four', 'five', 'six'];
+  const version = 'act3autochess@V3_1_1';
+  const regular = Array.from({ length: 10 }, () => ({ id: 'other', items: items.slice(0, 2) }));
+  const lineup = [...regular, { id: YOUNG, items }, { id: ADVISOR_ELITE, items: items.slice(0, 4) }];
+  const peak = { record: { version }, player: { lineup }, bond: { bondId: 'b', layers: 10 } };
+  const gd = { m: null, config: { version: { id: version } }, chess: () => null, item: (name) => ({ name }) };
+  const cards = find(BondAchievement({ peak, gd }), (x) => x.type?.name === 'AchievementOperator').map((v) => v.type(v.props));
+  assert.deepEqual(cards.map((c) => byClass(c, 'st-achievement-unit__slot').length), [...regular.map(() => 2), 6, 6]);
+  assert.deepEqual(cards.map((c) => byClass(c, 'st-achievement-unit__item').map((x) => x.props.alt)), lineup.map((u) => u.items));
 });
 
 test('卫戍成就 (screens/stats.js BondAchievement): a peak of another version shows its alliance, never its lineup drawn with the data on screen', () => {

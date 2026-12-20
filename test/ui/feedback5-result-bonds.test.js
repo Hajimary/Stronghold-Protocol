@@ -43,3 +43,10 @@ test('result card bonds: a noStack bond shows no number and does not rank by its
   assert.equal(out.find((b) => b.bondId === 'yanShip').hideLayers, undefined);
   assert.equal(out.find((b) => b.bondId === 'yanShip').layers, 12, 'the stacking bonds keep their count');
 });
+
+test('result cards keep all visible bonds beyond the first six, including inactive stacks', () => {
+  const input = Object.keys(BONDS).filter((id) => !BONDS[id].noStack).slice(0, 10)
+    .map((bondId, i) => ({ bondId, layers: i + 1, active: i % 2 === 0 }));
+  assert.equal(input.length, 10);
+  assert.deepEqual(resultBonds(input, rec), input.slice().reverse());
+});

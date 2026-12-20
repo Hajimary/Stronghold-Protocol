@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { equippedLineup } from '../../public/dev/settle-fixture.js';
+import { YOUNG, ADVISOR, YOUNG_ELITE, ADVISOR_ELITE } from '../../shared/bellone.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 globalThis.fetch = async (url) => {
@@ -185,6 +186,20 @@ test('#745: equipped settlement rows render two bounded slots, with two/one/no i
   const css = readFileSync(path.join(ROOT, 'public/css/screens/settle.css'), 'utf8');
   assert.match(css, /\.sop__slot \{[^}]*min-width: 0;[^}]*min-height: 0;[^}]*minmax\(0, 1fr\)/);
   assert.match(css, /\.sop__slot img \{[^}]*max-width: 100%;[^}]*max-height: 100%;[^}]*object-fit: contain/);
+});
+
+test('Bellone settlement cards keep all six slots, including repeats and unequipped slots, before and after promotion', () => {
+  const gd = { m: data.get('assets'), chess: (id) => data.lookup('chess', id) };
+  const gear = equippedLineup().flatMap((u) => u.items);
+  for (const id of [YOUNG, ADVISOR, YOUNG_ELITE, ADVISOR_ELITE]) {
+    for (const items of [[], gear, [...gear, ...gear]]) {
+      const card = S.OpCard({ u: { id, tier: 6, items }, gd, i: 0 });
+      const slots = [...walk(card)].filter((v) => v.type === 'i');
+      assert.equal(slots.length, 6);
+      assert.deepEqual(slots.map((v) => v.props.title), Array.from({ length: 6 }, (_, k) => data.lookup('items', items[k])?.name || ''));
+      assert.equal(slots.filter((v) => v.props.children.props.src).length, items.length);
+    }
+  }
 });
 
 test('the mode tag names 规程\'s solo ladder like the official settlement (规程等级20), other modes by difficulty', async () => {

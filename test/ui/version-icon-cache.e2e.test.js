@@ -130,20 +130,10 @@ async function equipped(c, offer) {
 }
 
 async function finish(c, offer) {
-  // Forced elimination clears the server's lineup. Retain the bought/equipped lineup as a settlement UI fixture.
-  const lineup = await c.page.evaluate(() => globalThis.__SP__.store.get().match.private.board.map(p => ({
-    id: p.id, tier: p.tier, golden: p.golden, row: p.row, col: p.col, items: p.items.map(it => it.id),
-  })));
+  // Exercise the real elimination result so a lost lineup cannot be hidden by a client-side fixture.
   await command(c, 'lp', { value: 0 });
   await command(c, 'round', { round: 2 });
   await c.waitFor(s => s.result, 'settlement');
-  await c.page.evaluate(lineup => {
-    const { store } = globalThis.__SP__;
-    const s = store.get();
-    const result = { ...s.match.result, players: s.match.result.players.map(p =>
-      p.playerId === s.me.playerId ? { ...p, lineup } : p) };
-    store.set({ match: { ...s.match, result } });
-  }, lineup);
   await c.click('[data-testid="settle-intro"]', null, { optional: true, timeout: 3000 });
   await c.page.waitForSelector('.sop__slot.has-item img');
   assert.equal(await c.page.$eval('.sop__slot.has-item img', e => e.getAttribute('src')), offer.url, 'settlement lineup');

@@ -25,6 +25,7 @@ import { audio } from '../audio.js';
 import { sentText } from '../ui/lang.js';
 import { UnofficialMark, VersionTag } from '../ui/pluginTag.js';
 import { TestMark } from '../ui/testConsole.js';
+import { isBellonePiece } from '../../../shared/bellone.js';
 import { t, tParts, N_ } from '../../../shared/i18n.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
@@ -38,7 +39,7 @@ const STAT_ROWS = [
 ];
 
 /**
- * The bonds a result card lists (at most 6): the active ones and those holding layers, most layers first. A bond whose
+ * The bonds a result card lists: the active ones and those holding layers, most layers first. A bond whose
  * layers the game never shows (bonds.json `noStack`: 调和 协防干员 独行 绝技 — PRTS 卫戍协议：盟约 下半/PRTS盟约记录 「部分盟约不会
  * 显示叠加层数，但是叠加层数的特质/策略/装备等效果仍然对其生效」) counts none for the order and carries no number
  * (`hideLayers`), as on the bond strip since 0.1.4 (PR #66) — the card printed them until 0.2.0 (community report
@@ -49,7 +50,7 @@ export function resultBonds(bonds, bondRec = () => null) {
   const list = (Array.isArray(bonds) ? bonds : []).filter((b) => b && typeof b.bondId === 'string')
     .map((b) => (bondRec(b.bondId)?.noStack ? { ...b, hideLayers: true } : b));
   const shown = (b) => (b.hideLayers ? 0 : b.layers || 0);
-  return list.filter((b) => b.active || shown(b) > 0).sort((a, b) => shown(b) - shown(a)).slice(0, 6);
+  return list.filter((b) => b.active || shown(b) > 0).sort((a, b) => shown(b) - shown(a));
 }
 
 /**
@@ -60,8 +61,13 @@ export function LineupThumb({ u, gd, ownerId }) {
   const chess = u.kind === 'token' ? null : gd.chess(u.id);
   const dr = u.diy && chess ? diyRecordFor(chess, u.diy, { chess: data.get('chess'), backups: data.get('backups') }) : null;
   const si = !dr && chess ? cardStandIn(chess, { unit: u, backups: gd.backups }) : null;
-  return html`<${UnitThumb} kind=${u.kind === 'token' ? 'token' : 'chess'} id=${u.id} ownerId=${ownerId} skin=${u.skin} golden=${!!u.golden} tier=${u.tier} size="sm" rec=${dr || si}
+  const portrait = html`<${UnitThumb} kind=${u.kind === 'token' ? 'token' : 'chess'} id=${u.id} ownerId=${ownerId} skin=${u.skin} golden=${!!u.golden} tier=${u.tier} size="sm" rec=${dr || si}
     title=${si ? t('{name}（{note}）', { name: si.name, note: standInForText(chess.name) }) : undefined} />`;
+  if (u.kind === 'token' || !isBellonePiece(u.id) || !Array.isArray(u.items) || !u.items.length) return portrait;
+  return html`<span class="rcard__equipped">
+    ${portrait}
+    <span class="rcard__gear">${u.items.slice(0, 6).map((id, i) => html`<${UnitThumb} key=${i} kind="item" id=${id} size="xs" showTier=${false} />`)}</span>
+  </span>`;
 }
 
 function PlayerCard({ p, myId, titles, best, solo = false, skinOwnerId = null }) {
@@ -72,7 +78,7 @@ function PlayerCard({ p, myId, titles, best, solo = false, skinOwnerId = null })
   const titleName = sentText(p.title?.name, rawTitle?.name, titleRec?.name) || titleRec?.name || null;
   const stats = STAT_ROWS.filter(([k]) => Number.isFinite(p.stats[k])).slice(0, 7);
   const band = p.bandId ? gd.band(p.bandId) : null;
-  const lineup = p.lineup.slice(0, 10);
+  const lineup = p.lineup;
   const bonds = resultBonds(p.bonds, (id) => gd.bond(id));
   return html`<article class=${cx('rcard', p.playerId === myId && 'is-self', p.alive === false && 'is-dead')}>
     <header class="rcard__head">

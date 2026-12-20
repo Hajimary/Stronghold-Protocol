@@ -2,7 +2,7 @@
 // two pages, drawn with the official settlement sprites (assets `settle/*`, `elite/*`, `entry/season_logo_settle`;
 // docs/ASSETS.md) — every sprite falls back to text / plain CSS when the resource pack is not there.
 //   个人战报 (SelfPage): my own outcome (模拟完成, or 模拟中断 when the team lost or I was out before the end) over the
-//     terrain and its target point, the rounds I passed, the leaders I helped defeat, my final lineup (ten slots: tier,
+//     terrain and its target point, the rounds I passed, the leaders I helped defeat, my final lineup (ten or twelve slots: tier,
 //     elite level and gear of each operator), my bonds and their layers, my plate with the trophies, the level
 //     settlement — 获得卫戍认证 +N and 每日防卫目标 (data/config.json rewards) filling the LV bar — then 下一步.
 //   同盟 (TeamPage): one card per seat (its ace operator's art, the 评语, the rounds passed, the player plate, the
@@ -31,6 +31,7 @@ import { shownVersion, seasonOf } from '../versions.js';
 import { TestMark } from '../ui/testConsole.js';
 import { ladderName } from '../ui/hud.js';
 import { ResultView, resultBonds } from './result.js';
+import { isBellonePiece } from '../../../shared/bellone.js';
 import { DIFFICULTY_NAMES, DIFFICULTY_COLORS } from '../../../shared/constants.js';
 import { t } from '../../../shared/i18n.js';
 
@@ -367,16 +368,17 @@ export function OpCard({ u, gd, i, ownerId }) {
   }
   const v = unitView(u, gd);
   const lv = opLevel(v.rec);
-  return html`<div class=${cx('sop', v.tier && `sop--t${v.tier}`, v.golden && 'is-golden')} style=${`--i:${i}`} title=${v.title}>
+  const sixSlots = isBellonePiece(u.id);
+  return html`<div class=${cx('sop', v.tier && `sop--t${v.tier}`, v.golden && 'is-golden', sixSlots && 'sop--six')} style=${`--i:${i}`} title=${v.title}>
     <span class="sop__art"><${OperatorImage} m=${gd.m} chess=${v.rec} ownerId=${ownerId} skin=${u.skin} portrait avatarFallback portraitClass="is-portrait" avatarClass="is-avatar" fallback=${html`<span class="sop__glyph">${[...(v.name || '?')][0]}</span>`} /></span>
     <${Sprite} k="settle/operator_frame" class="sop__frame" />
     ${v.tier ? html`<b class="sop__tier">${ROMAN[v.tier]}</b>` : null}
     <span class="sop__lv"><${Sprite} k="settle/operator_lv_bg" class="sop__lvbg" /><${PromotionIcon} m=${gd.m} phase=${lv.phase} class="selite" /><b class="num">${lv.level}</b></span>
     ${v.si ? html`<span class="sop__si" data-standin=${v.si.charId}>${t('替补')}</span>` : null}
-    <span class="sop__slots">${[0, 1].map((k) => {
+    <span class="sop__slots">${Array.from({ length: sixSlots ? 6 : 2 }, (_, k) => {
       const it = v.items[k];
       return html`<i key=${k} class=${cx('sop__slot', it && 'has-item')} title=${it?.name || ''}>${it
-        ? html`<${Img} src=${itemIconUrl(gd.m, it)} fallback=${html`<b>${[...(it.name || '?')][0]}</b>`} />`
+        ? html`<${Img} src=${itemIconUrl(gd.m, it)} alt=${it.name} fallback=${html`<b>${[...(it.name || '?')][0]}</b>`} />`
         : html`<${Sprite} k="settle/operator_trap_bg" class="sop__trap" fallback=${html`<${NoInfo} />`} />`}</i>`;
     })}</span>
   </div>`;
@@ -453,7 +455,8 @@ function SelfPage({ r, res, raw, self, gd, prog, content, onNext, version = null
   const boss = cleared && r.bossId ? gd.boss(r.bossId) : null;
   const hidden = cleared && r.hiddenReached && r.hiddenBossId ? gd.boss(r.hiddenBossId) : null;
   const medals = [boss && { kind: 'boss', rec: boss, done: true, gd }, hidden && { kind: 'hidden', rec: hidden, done: r.hiddenCleared, gd }].filter(Boolean);
-  const slots = Array.from({ length: 10 }, (_, i) => self.lineup[i] || null);
+  const columns = self.lineup.length > 10 ? 6 : 5;
+  const slots = Array.from({ length: columns * 2 }, (_, i) => self.lineup[i] || null);
   const milestones = gd.config?.rewards?.milestones;
   useEffect(() => {
     audio.sfx(cleared ? 'settlementSucceed' : 'settlementFail');
@@ -487,9 +490,9 @@ function SelfPage({ r, res, raw, self, gd, prog, content, onNext, version = null
           <span class="splate__gain"><small><${Icon} name="crown" />${t('获得奖杯')}</small><b class="num">${self.trophies}</b></span>
         </div>
       </div>
-      <div class="sops">
-        <div class="sops__row sops__row--1">${slots.slice(0, 5).map((u, i) => html`<${OpCard} key=${i} u=${u} gd=${gd} ownerId=${self.playerId} i=${i} />`)}</div>
-        <div class="sops__row sops__row--2">${slots.slice(5).map((u, i) => html`<${OpCard} key=${i} u=${u} gd=${gd} ownerId=${self.playerId} i=${i + 5} />`)}</div>
+      <div class=${cx('sops', columns === 6 && 'sops--wide')}>
+        <div class="sops__row sops__row--1">${slots.slice(0, columns).map((u, i) => html`<${OpCard} key=${i} u=${u} gd=${gd} ownerId=${self.playerId} i=${i} />`)}</div>
+        <div class="sops__row sops__row--2">${slots.slice(columns).map((u, i) => html`<${OpCard} key=${i} u=${u} gd=${gd} ownerId=${self.playerId} i=${i + columns} />`)}</div>
       </div>
       <${BondBar} bonds=${self.bonds} gd=${gd} />
       <div class="settle__barbg" aria-hidden="true"><${Sprite} k="settle/bottom_bg" /></div>

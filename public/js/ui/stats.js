@@ -54,6 +54,7 @@
 // saveStats / their helpers.
 
 import { PHASE } from '../../../shared/constants.js';
+import { isBellonePiece } from '../../../shared/bellone.js';
 import { sanitizeName } from './playerName.js';
 import { DEFAULT_VERSION, versionById } from '../../../shared/versions.js';
 
@@ -140,7 +141,7 @@ const str = (v, max = 64) => (typeof v === 'string' && v.length ? v.slice(0, max
 const MAX_PLAYERS = 6; // the game seats 4
 const MAX_LINEUP = 12;
 const MAX_ITEMS = 4;
-const MAX_BONDS = 24;
+const MAX_BONDS = 32; // The third season has 26 alliances in each half.
 const MAX_STAT_KEYS = 24;
 const MAX_NAME = 24;
 
@@ -208,9 +209,11 @@ function normalizePlayerRow(raw, quit = false) {
   const lineup = (Array.isArray(p.lineup) ? p.lineup : []).filter(isObj).slice(0, MAX_LINEUP).map((u) => {
     // ids only — the tile position (row/col) is replay detail, not a statistic; items kept (配发装备统计); a 自选
     // pick and a 补位 stand-in kept too, or the replayed card would draw the plain operator
+    // Archive by chess id: the recorded version's chess data need not be loaded on import or replay.
+    const maxItems = isBellonePiece(u.id) ? 6 : MAX_ITEMS;
     const e = {
       id: str(u.id) || '', golden: bool(u.golden), tier: int(u.tier, 0),
-      items: (Array.isArray(u.items) ? u.items : []).filter((i) => typeof i === 'string' && i.length).slice(0, MAX_ITEMS).map((i) => i.slice(0, 64)),
+      items: (Array.isArray(u.items) ? u.items : []).filter((i) => typeof i === 'string' && i.length).slice(0, maxItems).map((i) => i.slice(0, 64)),
     };
     if (u.kind === 'token') e.kind = 'token';
     if (isObj(u.diy) && str(u.diy.charId)) {

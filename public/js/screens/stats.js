@@ -30,6 +30,7 @@
 
 import { useEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
 import { DIFFICULTIES, DIFFICULTY_NAMES, DIFFICULTY_COLORS } from '../../../shared/constants.js';
+import { isBellonePiece } from '../../../shared/bellone.js';
 import { html, Icon, MicroLabel, Spinner, Button, Modal, confirmDialog } from '../ui/components.js';
 import { useGameData, makeLookups, BandIcon, BondGlyph, Img } from '../ui/gameComponents.js';
 import { data, useData, localAsset } from '../data.js';
@@ -258,6 +259,7 @@ function RecordHeading({ title, manifest, class: cls }) {
 
 function AchievementOperator({ unit, gd }) {
   const base = gd.chess(unit.id);
+  const sixSlots = isBellonePiece(unit.id);
   const backups = data.get('backups');
   const chess = unit.diy && base ? diyRecordFor(base, unit.diy, { chess: data.get('chess'), backups })
     : base ? cardStandIn(base, { unit, backups }) || base : null;
@@ -270,10 +272,15 @@ function AchievementOperator({ unit, gd }) {
       <${Img} src=${uiUrl(gd.m, `statistics/achievementElite${chess.status.phase}`)} />
       <span>${fmtNum(chess.status.level)}</span>
     </div>` : null}
-    <div class="st-achievement-unit__items">${Array.from({ length: 2 }, (_, i) => html`<div key=${i} class="st-achievement-unit__slot"
-      style=${`background-image:url(${uiUrl(gd.m, 'statistics/achievementItemSlot')})`}>
-      ${unit.items?.[i] ? html`<${Img} src=${itemIconUrl(gd.m, gd.item(unit.items[i]))} class="st-achievement-unit__item" />` : html`<i aria-hidden="true"></i>`}
-    </div>`)}</div>
+    <div class=${cx('st-achievement-unit__items', sixSlots && 'is-six')}>${Array.from({ length: sixSlots ? 6 : 2 }, (_, i) => {
+      const id = unit.items?.[i];
+      const item = id && gd.item(id);
+      const name = item?.name || id;
+      return html`<div key=${i} class="st-achievement-unit__slot" title=${name}
+        style=${`background-image:url(${uiUrl(gd.m, 'statistics/achievementItemSlot')})`}>
+        ${id ? html`<${Img} src=${itemIconUrl(gd.m, item)} alt=${name} class="st-achievement-unit__item" />` : html`<i aria-hidden="true"></i>`}
+      </div>`;
+    })}</div>
   </li>`;
 }
 
@@ -288,6 +295,7 @@ export function BondAchievement({ peak, gd }) {
   const own = recordVersion(peak.record);
   const sameVersion = own === (gd.config?.version?.id ?? DEFAULT_VERSION);
   const lineup = sameVersion ? peak.player.lineup : null;
+  const wide = lineup?.length > 10;
   return html`<div class="st-achievement">
     <div class="st-achievement__peak">
       <span class="st-achievement__caption">${t('战果纪录')}</span>
@@ -295,8 +303,8 @@ export function BondAchievement({ peak, gd }) {
       <span>${t('盟约最高叠加')}</span><b class="num">${fmtNum(peak.bond.layers)}</b>
     </div>
     <div class="st-achievement__detail" style=${`background-image:url(${uiUrl(gd.m, 'statistics/achievementBg')})`}>
-      <ul class="st-achievement__lineup">${sameVersion ? null : html`<li class="st-achievement__other" data-testid="achievement-other-version">
-        <${VersionTag} version=${own} compact=${true} />${t('切换到「{version}」查看', { version: versionLabel(own) })}</li>`}${Array.from({ length: 10 }, (_, i) => lineup?.[i]
+      <ul class=${cx('st-achievement__lineup', wide && 'is-wide')}>${sameVersion ? null : html`<li class="st-achievement__other" data-testid="achievement-other-version">
+        <${VersionTag} version=${own} compact=${true} />${t('切换到「{version}」查看', { version: versionLabel(own) })}</li>`}${Array.from({ length: wide ? 12 : 10 }, (_, i) => lineup?.[i]
         ? html`<${AchievementOperator} key=${i} unit=${lineup[i]} gd=${gd} />`
         : html`<li key=${i} class="st-achievement-unit is-empty" aria-hidden="true"><i></i><span>${t('NO INFO')}</span>
           <div class="st-achievement-unit__items"><div class="st-achievement-unit__slot"><i></i></div><div class="st-achievement-unit__slot"><i></i></div></div>

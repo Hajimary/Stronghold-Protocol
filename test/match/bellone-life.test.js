@@ -8,7 +8,7 @@ import { GameData } from '../../server/match/gamedata.js';
 import { PHASE } from '../../shared/constants.js';
 import { strategyProgressModel } from '../../public/js/ui/strategyProgress.js';
 import { garrisonText } from '../../public/js/ui/showTags.js';
-import { makeMatch } from './harness.js';
+import { give, giveItem, legalTileFor, makeMatch } from './harness.js';
 
 const season = 'act3autochess@V3_1_1';
 const data = getVersionData(season);
@@ -125,4 +125,45 @@ test('boss settlement deducts each knockdown from the shared pool even on a clea
   assert.equal(ps.stats.lpLost, 1);
   h.runToEnd();
   assert.equal(h.ended.victory, false);
+});
+
+test('a lethal 少主 defeat keeps the deployed pair, both full equipment lists and active bonds in m.result', t => {
+  const h = makeMatch({ data, mode: 'solo', modeId: 'mode_single_12', seed: 11, instant: false, clientCombat: true, clients: false }).start();
+  const { m } = h;
+  t.after(() => { m.dispose(); assert.deepEqual(h.logs.error, []); });
+  h.setStage('act3autochess_m12').toPrep(1, { band: BELLONE });
+  m.startRound(3);
+  h.toPrep(3);
+  const ps = m.order[0];
+  const gear = numbers => numbers.map(n => `chess_item_3_${n}_e_a`);
+  const worn = new Map([
+    [YOUNG, gear(['02', '03', '04', '05', '06', '07'])],
+    [ADVISOR, gear(['08', '09', '10', '12', '13', '14'])],
+  ]);
+  for (const [id, items] of worn) {
+    const piece = ps.allChess().find(p => p.id === id);
+    const [row, col] = legalTileFor(m, ps, id);
+    assert.ok(ps.move(piece.uid, { area: 'board', row, col }, 'RIGHT').ok);
+    for (const item of items) assert.ok(ps.equip(giveItem(m, ps, item, 'temp').uid, piece.uid).ok);
+  }
+  const third = 'chess_char_1_18_a';
+  give(m, ps, third, 'board', legalTileFor(m, ps, third));
+  ps.layers.siracusaShip = 37;
+  ps.recompute();
+  assert.equal(ps.bonds.siracusaShip.active, true);
+  assert.ok(m.handle(ps.playerId, { t: 'g.ready', ready: true }).ok);
+  h.runToPhase(PHASE.COMBAT);
+  h.sched.advance(100);
+  const battle = m.fields[0].battle;
+  battle.kill(battle.allyUnits.find(u => u.defId === YOUNG));
+  m.runner.forceAll('cleared');
+  h.runToEnd();
+  const row = h.lastTo(ps.playerId, 'm.result').players[0];
+  assert.equal(row.eliminatedRound, 3);
+  assert.equal(row.stats.leaks, 0);
+  assert.equal(ps.board.size, 0);
+  assert.deepEqual(row.lineup.map(u => u.id).sort(), [YOUNG, ADVISOR, third].sort());
+  for (const [id, items] of worn) assert.deepEqual(row.lineup.find(u => u.id === id).items, items);
+  const bond = row.bonds.find(b => b.bondId === 'siracusaShip');
+  assert.deepEqual([bond.count, bond.active, bond.layers, row.stats.activatedLayers], [3, true, 37, 37]);
 });
