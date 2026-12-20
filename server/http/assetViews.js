@@ -122,12 +122,24 @@ export function rewriteManifest(doc, name, index) {
   return { doc: walk(doc), models, hashed, plain };
 }
 
+// Optional single-page base model (§37.471). It is installed independently of the battle manifest.
+const vigilBuildPath = '/assets/spine/op/char_427_vigil/build/build_char_427_vigil';
+const vigilBuild = {
+  skel: vigilBuildPath + '.skel', atlas: vigilBuildPath + '.atlas', textures: [vigilBuildPath + '.png'],
+  pma: false, atlasPageSize: 592, anims: { idle: 'Relax', move: { loop: 'Move' } }, animations: { Relax: 13.333, Move: 10.667 },
+};
+
 /**
  * The views of one server.
- * @param {{ dataDir: string, index?: ReturnType<typeof import('./assetIndex.js').createAssetIndex> | null, log?: object }} opts
+ * @param {{ dataDir: string, publicDir?: string, index?: ReturnType<typeof import('./assetIndex.js').createAssetIndex> | null, log?: object }} opts
  */
-export function createManifestViews({ dataDir, index, log = noopLog }) {
+export function createManifestViews({ dataDir, publicDir, index, log = noopLog }) {
   const dir = path.resolve(dataDir);
+  // Check once on server start. An incomplete installation should make no client requests.
+  const buildReady = publicDir && Promise.all(spineUrls(vigilBuild).map(async url => {
+    const file = await fsp.stat(path.join(publicDir, url)).catch(() => null);
+    return file?.isFile() && file.size > 0;
+  })).then(files => files.every(Boolean));
   /** @type {Map<string, { key: string, view: { body: Buffer, hash: string, hashed: number, plain: number } | null, models: string[][] }>} */
   const cache = new Map();
   /** @type {Map<string, Promise<any>>} */
@@ -143,7 +155,8 @@ export function createManifestViews({ dataDir, index, log = noopLog }) {
     const localFile = path.join(dir, 'local-assets.json');
     const localStat = name === 'assets.json' ? await fsp.stat(localFile).catch(() => null) : null;
     const indexed = index?.ready && index.size > 0;
-    if (!indexed && !localStat) return null;
+    const includeBuild = name === 'assets.json' && await buildReady;
+    if (!indexed && !localStat && !includeBuild) return null;
     const file = path.join(dir, name);
     const st = await fsp.stat(file).catch(() => null);
     if (!st || !st.isFile()) {
@@ -166,9 +179,10 @@ export function createManifestViews({ dataDir, index, log = noopLog }) {
       let local;
       try { local = JSON.parse(await fsp.readFile(localFile, 'utf8')); } catch { /* optional local art */ }
       const merged = mergeLocalChars(doc, local);
-      if (!indexed && merged === doc) return null;
+      if (!indexed && merged === doc && !includeBuild) return null;
       doc = merged;
     }
+    if (includeBuild && isObj(doc?.chars?.char_427_vigil?.spine)) doc.chars.char_427_vigil.spine.build = vigilBuild;
     // one synchronous step: the view and the model lists the index checks a model's URLs against
     const { doc: out, models, hashed, plain } = rewriteManifest(doc, name, indexed ? index : plainIndex);
     const body = Buffer.from(JSON.stringify(out));

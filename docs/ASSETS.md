@@ -27,6 +27,17 @@ After updating a checkout, run `npm run assets` to download them and regenerate 
 manifest keeps text stages and rarity badges, CSS discs, borders and badge backgrounds, and generic navigation arrows;
 optional decoration disappears. The UI never guesses `/assets/ui/` paths for missing entries.
 
+## Optional Bellone walk (§37.471)
+
+For an installation with the supplied Vigil base model, place the three files named
+`build_char_427_vigil.skel`, `build_char_427_vigil.atlas` and `build_char_427_vigil.png` together under
+`public/assets/spine/op/char_427_vigil/build/` (inside the mounted assets directory for Docker) before
+starting the server. The server registers a complete set in the served manifest at
+`chars.char_427_vigil.spine.build` and gives the three URLs a common model hash when indexing is on.
+The checked-in data stays unchanged. The 396 × 396 page uses a 592 × 592 atlas. The loader restores the
+page dimensions in memory once per model load and releases that texture with the cached skeleton.
+Missing files omit the entry, and a load error keeps the battle model visible.
+
 ## Original project application icons (#413)
 
 By the maintainer's revised decision of 2026-10-10, **沿用 0.2.x 的薄荷绿城堡并精修**.

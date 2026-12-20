@@ -40,8 +40,9 @@ async function pageTexture(PIXI, url) {
  * @param {{ skel: Blob, skelName: string, atlas: Blob, pages: Record<string, string> }} blobs  `pages`: atlas page
  *   name (its base name) → the blob URL of that picture
  * @param {any} [PIXI]
+ * @param {typeof pageTexture} [loadPage] Optional decoder for a downsampled atlas page.
  */
-export async function loadSpineFromBlobs(blobs, PIXI = globalThis.PIXI) {
+export async function loadSpineFromBlobs(blobs, PIXI = globalThis.PIXI, loadPage = pageTexture) {
   if (!PIXI?.spine?.TextureAtlas || !PIXI?.BaseTexture) throw new Error('PIXI / pixi-spine not loaded');
   const parser = spineLoadParser(PIXI);
   if (!parser) throw new Error('no pixi-spine load parser');
@@ -50,7 +51,7 @@ export async function loadSpineFromBlobs(blobs, PIXI = globalThis.PIXI) {
   /** @type {Map<string, any>} */
   const textures = new Map();
   for (const [name, url] of Object.entries(blobs.pages || {})) {
-    if (typeof url === 'string' && url) textures.set(baseName(name), await pageTexture(PIXI, url));
+    if (typeof url === 'string' && url) textures.set(baseName(name), await loadPage(PIXI, url));
   }
   // a page by its name in the atlas; with one picture and one name that differs (a renamed export), that picture
   const only = textures.size === 1 ? [...textures.values()][0] : null;

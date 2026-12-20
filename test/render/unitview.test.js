@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installFakePixi, fakeViewCtx } from './fakepixi.js';
+import { spineEntry } from '../../public/js/assets.js';
 import { presetCamera } from '../../public/js/render/projection.js';
 import { SnapshotBuffer } from '../../public/js/render/interp.js';
 import { unitTuple, animOf } from '../../server/sim/snapshot.js';
@@ -83,6 +84,117 @@ test('a commanded operator walks through interpolated positions, keeping deploy 
       assert.equal(v.actor.current, 'Idle');
     } finally { v.destroy(); }
   }
+});
+
+function vigilStore() {
+  const assets = store({ spine: true });
+  const build = {
+    skel: '/build.skel', atlas: '/build.atlas', textures: ['/build.png'], pma: false, atlasPageSize: 592,
+    anims: { idle: 'Relax', move: { loop: 'Move' } }, animations: { Relax: 13.333, Move: 10.667 },
+  };
+  const manifest = { chars: { char_427_vigil: { spine: { ...ASSETS.chars.char_427_vigil.spine, build } } } };
+  const acquired = [], released = [];
+  assets.spineEntry = (id, opts) => spineEntry(manifest, id, opts);
+  assets.spine.acquire = async entry => {
+    acquired.push(entry);
+    return { animations: Object.keys(entry.animations).map(name => ({ name })) };
+  };
+  assets.spine.release = entry => released.push(entry);
+  return { assets, build, acquired, released };
+}
+
+test('only moving 少主 uses the optional Move loop and the battle actor stays ready for combat', async () => {
+  const camera = cam();
+  for (const defId of [YOUNG, YOUNG_ELITE]) {
+    const { assets, build, acquired, released } = vigilStore();
+    const v = view({ kind: 'op', defId, spine: 'char_427_vigil', dir: 'RIGHT', x: 5, y: 7 }, {}, assets);
+    v.ctx.animRate = () => 2;
+    const pose = anim => {
+      v.sync({ x: 4.75, y: 7, vx: -1, vy: 0, hp: 1000, anim }, 1);
+      v.update(0.1, camera, 1);
+    };
+    try {
+      await tick();
+      const battle = v.actor;
+      const walk = v._walk.actor;
+      assert.equal(walk.spine.visible, false);
+      pose(ANIM.MOVE);
+      assert.equal(walk.current, 'Move');
+      assert.equal(walk.clock, 0.5, 'quarter tile at double playback speed');
+      assert.equal(walk.spine.visible, true);
+      assert.equal(v.body.visible, false);
+      assert.equal(walk.spine.scale.x, -walk.spine.scale.y);
+      assert.equal(v.root.position.y, v.screen.y);
+      pose(ANIM.MOVE);
+      assert.equal(walk.clock, 0.5, 'no stepping when the sampled position is unchanged');
+      v.sync({ x: 5, y: 7, vx: 1, vy: 0, hp: 1000, anim: ANIM.MOVE }, 1.1);
+      v.update(0.1, camera, 1.1);
+      assert.equal(walk.spine.scale.x, walk.spine.scale.y, 'turning right restores the natural mirror');
+      assert.equal(walk.clock, 1, 'reversing direction keeps stepping forward');
+      for (const anim of [ANIM.IDLE, ANIM.SKILL, ANIM.STUN]) {
+        pose(anim);
+        assert.equal(walk.spine.visible, false);
+        assert.equal(v.body.visible, true);
+        pose(ANIM.MOVE);
+        assert.equal(walk.spine.visible, true);
+      }
+      v.onAttack(null, 1);
+      pose(ANIM.MOVE);
+      assert.equal(v.actor, battle);
+      assert.equal(battle.mode, 'attack');
+      assert.equal(v.body.visible, true);
+      assert.equal(walk.spine.visible, false);
+      pose(ANIM.DIE);
+      assert.equal(v.actor.current, 'Die');
+      assert.equal(walk.spine.visible, false);
+      assert.equal(acquired.filter(e => e === build).length, 1);
+    } finally { v.destroy(); }
+    assert.deepEqual(released, acquired);
+  }
+});
+
+test('Vigil walking art is optional, scoped to battle and released even when it arrives late', async () => {
+  const info = { kind: 'op', defId: YOUNG, spine: 'char_427_vigil' };
+  const { assets, build, acquired, released } = vigilStore();
+  for (const v of [view(info, { prep: true }, assets), view({ ...info, skin: 'custom' }, {}, assets),
+    view({ ...info, defId: 'chess_char_3_14_a' }, {}, assets)]) {
+    await tick();
+    v.destroy();
+  }
+  assert.ok(!acquired.includes(build));
+  const acquire = assets.spine.acquire;
+  let finish;
+  assets.spine.acquire = e => e === build ? new Promise(resolve => { finish = resolve; }) : acquire(e);
+  const late = view(info, {}, assets);
+  await tick();
+  late.destroy();
+  finish({ animations: [{ name: 'Move' }] });
+  await tick();
+  assert.equal(released.filter(e => e === build).length, 1);
+
+  assets.spine.acquire = e => e === build ? Promise.reject(new Error('missing art')) : acquire(e);
+  const v = view(info, {}, assets);
+  try {
+    await tick();
+    v.sync({ x: 4.75, y: 7, vx: 1, hp: 1000, anim: ANIM.MOVE }, 1);
+    v.update(.2, cam(), 1);
+    assert.ok(v.body.visible && v.root.position.y < v.screen.y, 'fallback steps');
+    assert.equal(released.filter(e => e === build).length, 2);
+    assets.spine.acquire = acquire;
+    v.retryAssets();
+    await tick();
+    v.update(.2, cam(), 1);
+    assert.ok(v._walk.actor.spine.visible, 'retry after optional art becomes available');
+    const walk = v._walk.actor;
+    assets.hasBack = () => true;
+    v.sync({ x: 4.75, y: 7.25, vx: 0, vy: 1, hp: 1000, anim: ANIM.MOVE }, 2);
+    v.update(.2, cam(), 2);
+    await tick();
+    assert.equal(v.entryBack, true);
+    assert.equal(v._walk.actor, walk, 'a Front-to-Back turn reuses the walk');
+    assert.equal(walk.clock, 0.5, 'a vertical step covers the same distance');
+  } finally { v.destroy(); }
+  assert.equal(released.filter(e => e === build).length, 3);
 });
 
 test('resting bench operators shrink at the feet and move forward within the original pick tile', () => {

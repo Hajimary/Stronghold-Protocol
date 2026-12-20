@@ -553,3 +553,8 @@ create an unequipped copy without field controls. Deploy them from their own boa
 The next prep after a kill promotes both in place, retaining their equipment. The personal board does
 not move when a battle unit walks. Each death of 少主 costs one extra LP at settlement, including deaths
 in reinforcement. The shared LP pool pays this cost when a boss fight settles.
+
+During commanded movement (§37.471), the default 少主 can use Vigil's optional base-building Move
+when the battle model lacks its own walk. The battle actor stays loaded for combat and status changes.
+A custom skin keeps its own appearance. [ASSUMED] Advance the walking cycle by two animation seconds
+per tile of interpolated travel. The client has no authority over travel time, blocking or death.

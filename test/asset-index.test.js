@@ -408,3 +408,32 @@ test('without the index (assetIndex: false) the manifest goes out as committed a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('optional Vigil Move uses all three installed files, a shared model hash and no changes to the source manifest', async () => {
+  const stem = '/assets/spine/op/char_427_vigil/build/build_char_427_vigil';
+  const source = JSON.stringify({ chars: { char_427_vigil: { spine: { front: { skel: '/front.skel' } } } } });
+  const dir = tree({ 'data/assets.json': source, ['public' + stem + '.skel']: 'skel', ['public' + stem + '.atlas']: 'atlas' });
+  const publicDir = path.join(dir, 'public'), dataDir = path.join(dir, 'data');
+  async function served(assetIndex) {
+    const srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, publicDir, dataDir, assetIndex });
+    try {
+      await srv.assetIndex?.whenReady();
+      const spine = JSON.parse((await get(srv.port, '/data/assets.json')).body).chars.char_427_vigil.spine;
+      assert.equal(spine.front.skel, '/front.skel');
+      return spine.build;
+    } finally { await srv.close(); }
+  }
+  try {
+    assert.equal(await served(false), undefined);
+    fs.writeFileSync(path.join(publicDir, stem + '.png'), 'page');
+    const plain = await served(false);
+    assert.equal(plain.skel, stem + '.skel');
+    assert.equal(plain.anims.move.loop, 'Move');
+    assert.equal(plain.atlasPageSize, 592);
+    const hashed = await served({ cacheFile: null, delayMs: 0 });
+    assert.match(hashed.skel, /^\/assets\/~[a-f0-9]{16}\//);
+    assert.equal(hashed.atlas, hashed.skel.replace(/\.skel$/, '.atlas'));
+    assert.deepEqual(hashed.textures, [hashed.skel.replace(/\.skel$/, '.png')]);
+    assert.equal(fs.readFileSync(path.join(dataDir, 'assets.json'), 'utf8'), source);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

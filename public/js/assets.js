@@ -209,7 +209,7 @@ export function subProfIconUrl(m, sub) {
 /**
  * Spine manifest entry for a unit asset id (operator charId, token id, enemy id). `opts.back` asks for the Back
  * model (operators only; falls back to Front). Enemy aliases are resolved transparently. Returns the Spine
- * object of docs/ASSETS.md or null.
+ * object of docs/ASSETS.md or null. `opts.build` asks only for an installed base-building model.
  * `opts.local` (the data/local-assets.json manifest): an enemy or token whose official model only the local client has
  * (`spineLocal`, e.g. 灼热源石虫 — user feedback after 0.1.0, D3 — and most 自选 summons) gets that model when the
  * manifest lists every one of its files; the returned entry's `fallback` is the web model (an enemy's alias; a token's
@@ -223,6 +223,10 @@ export function spineEntry(m, id, opts) {
   const s = str(id);
   if (!s) return null;
   const ch = get(get(m, 'chars'), s) || get(get(m, 'chars'), baseCharId(s));
+  if (opts?.build) {
+    const build = ch?.spine?.build;
+    return !opts.skin && validSpine(build) ? build : null;
+  }
   if (ch) {
     const wanted = opts && str(opts.skin) ? String(opts.skin) : null;
     if (wanted) {
@@ -671,10 +675,40 @@ export function loadImageElement(url) {
   });
 }
 
+// The supplied 396 px page uses the 592 px atlas coordinate system. Scale the whole page
+// once, preserving all rotations, offsets and mesh UVs. The spine LRU owns this texture
+// directly, since it never enters PIXI.Assets. Keep each load independent across retries.
+const buildTextures = new WeakMap();
+async function loadScaledSpine(PIXI, entry) {
+  const read = async (url) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`model file unavailable: ${url}`);
+    return response.blob();
+  };
+  const [{ loadSpineFromBlobs }, skel, atlas, img] = await Promise.all([
+    import('./themeSpine.js'), read(entry.skel), read(entry.atlas), loadImageElement(entry.textures[0]),
+  ]);
+  const page = document.createElement('canvas');
+  page.width = page.height = entry.atlasPageSize;
+  page.getContext('2d').drawImage(img, 0, 0, page.width, page.height);
+  const texture = new PIXI.BaseTexture(page);
+  try {
+    const data = await loadSpineFromBlobs({
+      skel, skelName: entry.skel, atlas, pages: { [entry.textures[0]]: entry.textures[0] },
+    }, PIXI, async () => texture);
+    buildTextures.set(data, texture);
+    return data;
+  } catch (error) {
+    texture.destroy();
+    throw error;
+  }
+}
+
 /** Default Spine loader: PIXI.Assets.load(skel) → spineData (needs globalThis.PIXI + PIXI.spine). */
 export async function loadSpineData(entry, opts) {
   const PIXI = globalThis.PIXI;
   if (!PIXI || !PIXI.Assets || !PIXI.spine) throw new Error('PIXI / pixi-spine not loaded');
+  if (Number.isInteger(entry.atlasPageSize) && entry.atlasPageSize > 0 && entry.atlasPageSize <= 2048) return loadScaledSpine(PIXI, entry);
   if (opts && opts.fresh) forgetPendingSpine(entry, opts.keep);
   const res = await PIXI.Assets.load(entry.skel);
   const data = res && (res.spineData || res);
@@ -764,11 +798,16 @@ export function spinePages(entry) {
  * the same URL hands out that doomed asset): the returned promise settles (never rejects) once every one has run, and
  * the spine LRU makes a new load of the skeleton wait for it (RefLru header).
  * @param {object} entry manifest spine entry { skel, atlas?, textures? }
- * @param {any} [_value] the unloaded spineData (unused)
+ * @param {any} [_value] the unloaded spineData (owns the texture for a scaled atlas)
  * @param {Set<string>} [keep] page URLs not to unload
  * @returns {Promise<void>|undefined}
  */
 export function unloadSpineData(entry, _value, keep) {
+  if (buildTextures.has(_value)) {
+    buildTextures.get(_value)?.destroy();
+    buildTextures.delete(_value);
+    return;
+  }
   const PIXI = globalThis.PIXI;
   const skel = entry && entry.skel;
   if (!skel || !PIXI?.Assets?.unload) return undefined;
@@ -931,7 +970,10 @@ export function createAssets(options) {
       // a late value of an entry that was dropped while loading, with the key already loading/cached again: the
       // PIXI caches are shared by URL, so unloading would pull the resources out from under the new entry
       const cur = spine.map.get(key);
-      if (cur && rec && cur !== rec) return;
+      if (cur && rec && cur !== rec) {
+        if (buildTextures.has(value)) unloadSpineData(null, value);
+        return;
+      }
       const e = spineEntries.get(key) || { skel: key };
       spineEntries.delete(key);
       const keep = new Set();

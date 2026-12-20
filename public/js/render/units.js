@@ -88,6 +88,7 @@
 import { progressLabel } from '../itemProgress.js';
 import { MoteRing } from './motes.js';
 import { UF, ANIM } from '../../../shared/constants.js';
+import { isYoung } from '../../../shared/bellone.js';
 import { SpineActor } from './spine.js';
 import { skillAttackMode } from './skillAttack.js';
 import { MANIFOLD, isManifold, manifoldCopyForm, manifoldAttackForm } from './manifold.js';
@@ -877,6 +878,7 @@ export class UnitView {
   _dropModel() {
     this._spineReq = (this._spineReq || 0) + 1;
     if (this.actor) this._dropActor();
+    this._dropWalk();
     this._spineBusy = false;
     this._spineHidden = false;
     this._resolved = null;
@@ -959,6 +961,7 @@ export class UnitView {
       && !(want.local && want.fallback && want.fallback.skel === this._resolved.skel);
     if (this.actor) {
       if (moved) { this._retryAt = 0; this._loadSpine(true); }
+      else this._syncWalk(true);
       return;
     }
     if (!this._spineBusy || moved) { this._retryAt = 0; this._loadSpine(true); return; }
@@ -1020,6 +1023,7 @@ export class UnitView {
       this.baseTint = (!entry.local && ALIAS_TINT[id]) || 0xffffff;   // the web alias of a local-only model
       this.body.addChild(this.actor.spine);
       this.spineReady = true;
+      this._syncWalk(retry);
       this.swapT = swap ? 1 : 0;
       this.actor.spine.alpha = swap ? 1 : 0;
       // measure the clips it can play now (sampled over the next frames, render/app.js stepClipBounds): its impostor box
@@ -1518,6 +1522,44 @@ export class UnitView {
 
   _releaseEntry(entry) {
     try { this.ctx.assets?.spine?.release(entry); } catch { /* ignore */ }
+  }
+
+  // Only 少主 borrows Vigil's base-building Move. Keep the battle actor (and its attack/skill
+  // state) in place. A Front ⇄ Back turn reuses it. Never change a skin into the default outfit.
+  _syncWalk(retry = false) {
+    if (this.prep || this.isEnemy || this.info.kind !== 'op' || this.info.skin || !isYoung(this.info.defId)) {
+      if (this._walk) this._dropWalk();
+      return;
+    }
+    const a = this.ctx.assets;
+    const entry = !this.actor.has(this.actor.roles.move?.loop) && a.spineEntry(this.info.spine, { build: true });
+    if (this._walk && entry?.skel === this._walk.entry.skel) return;
+    this._dropWalk();
+    if (!entry?.anims?.move?.loop) return;
+    const walk = this._walk = { entry, actor: null, x: this.x, y: this.y };
+    a.spine.acquire(entry, retry ? { retry: true } : undefined).then(data => {
+      if (this._walk !== walk) { this._releaseEntry(entry); return; }
+      walk.actor = new SpineActor(data, entry);
+      if (!walk.actor.has(entry.anims.move.loop)) { this._dropWalk(); return; }
+      walk.actor.spine.stateData.defaultMix = 0; // no cross-fade from the base's Relax
+      walk.actor.setBase('move');
+      walk.actor.spine.visible = false;
+      this.root.addChild(walk.actor.spine);
+    }).catch(() => {
+      if (this._walk === walk) this._walk = null;
+      walk.actor?.destroy();
+      this._releaseEntry(entry);
+    });
+  }
+
+  _dropWalk() {
+    const walk = this._walk;
+    if (!walk) return;
+    this._walk = null;
+    this.body.visible = true;
+    if (!walk.actor) return; // a pending acquire releases its own entry when it settles
+    walk.actor.destroy();
+    this._releaseEntry(walk.entry);
   }
 
   /**
@@ -2127,10 +2169,20 @@ export class UnitView {
     const lx = this.lungeDir.x * lungeK, ly = this.lungeDir.y * lungeK;
     let bx = p.x, by = p.y;
     if (lungeK) { const q = cam.project(this.x + lx, this.y + ly, this.z + this.hover + this.lift, LG_P); bx = q.x; by = q.y; }
-    // Neither of Vigil's battle skeletons ships Move. Prefer a skin's real loop when present.
-    // [ASSUMED] Otherwise give Idle two short steps per tile, phase-locked to the sampled grid
-    // position so pauses and speed changes never slide the feet. HUD, shadow and hit tests stay put.
-    else if (this._walkingOp() && !this.actor?.has(this.actor.roles.move?.loop)) {
+    // A commanded walk may replace only a resting pose. Start, attacks, skill transitions,
+    // stuns and death keep their own clips. Leave the HUD, shadow and hit tests in place.
+    const walking = this._walkingOp() && (!this.actor || (this.actor.mode === 'base' && !this.actor.has(this.actor.roles.move?.loop)));
+    const walk = this._walk;
+    const walker = walk?.actor;
+    let walkDistance = 0;
+    if (walker) {
+      walkDistance = Math.abs(this.x - walk.x) + Math.abs(this.y - walk.y);
+      walk.x = this.x; walk.y = this.y;
+      walker.spine.visible = walking;
+      this.body.visible = !walking;
+    }
+    // [ASSUMED] While the optional model is missing, give Idle two position-locked steps per tile.
+    if (!lungeK && walking && !walker) {
       by -= s * 0.04 * Math.sin((this.x + this.y) * 2 * Math.PI) ** 2;
     }
     this.root.position.set(bx, by);
@@ -2185,7 +2237,17 @@ export class UnitView {
       // nor redrawn — it would draw the same pixels again; the actor's clock still runs
       const held = !clipFlip && this.actor.poseHeld();
       // (an impostor needs its box: while its model's clips are still being measured the unit is drawn directly)
-      if (interval > 0 && this.ctx.renderer && this._impBox()) {
+      if (walking && walker) {
+        // Both skeletons use the same origin, scale and facing. The walk has its own bounds:
+        // draw directly and refresh any cached battle pose on the first frame back.
+        this.actor.clock += animDt;
+        if (this.imp) this.imp.dirty = true;
+        walker.spine.scale.set(sc * flip, sc);
+        walker.spine.tint = tint;
+        // [ASSUMED] 16 steps of ~109 px in 10.67 s (~2 clip seconds per 320 px tile).
+        // Interpolated distance already includes playback speed, pauses and movement buffs.
+        walker.update(2 * walkDistance);
+      } else if (interval > 0 && this.ctx.renderer && this._impBox()) {
         if (clipFlip && this.imp) this.imp.dirty = true;   // masks on / off: the slot is redrawn either way
         this._updateImpostor(sc, flip, tint, animDt, interval, held);
       } else {
@@ -2901,6 +2963,7 @@ export class UnitView {
     this.destroyed = true;
     if (this.moteRing) { this.moteRing.destroy(); this.moteRing = null; }
     this._dropActor();
+    this._dropWalk();
     this.shadow.destroy();
     this.blockIcon.destroy();
     if (this.facingArrow) this.facingArrow.destroy();

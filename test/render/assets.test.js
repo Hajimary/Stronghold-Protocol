@@ -124,6 +124,18 @@ describe('URL helpers (synthetic manifest)', () => {
     assert.equal(unitPictureUrl(M, 'trap_x'), null);
   });
 
+  test('a base-building model is opt-in and never replaces a battle or skin model', () => {
+    const id = 'char_427_vigil';
+    const spine = { front: SP('front'), back: SP('back'), build: SP('build') };
+    const m = { chars: { [id]: { spine } } };
+    assert.equal(spineEntry(m, id), spine.front);
+    assert.equal(spineEntry(m, id, { back: true }), spine.back);
+    assert.equal(spineEntry(m, id + '_2', { build: true }), spine.build);
+    assert.equal(spineEntry(m, id, { build: true, skin: 'different' }), null);
+    assert.equal(spineEntry(M, 'char_002_amiya', { build: true }), null);
+    assert.equal(spineEntry(null, id, { build: true }), null);
+  });
+
   test('audio', () => {
     assert.equal(bgmEntry(M, 'prep').loop, '/bgm/prep.mp3');
     assert.equal(bgmEntry(M, 'boss_1').loop, '/bgm/b1.mp3');
@@ -604,4 +616,47 @@ describe('spine unload frees the atlas page images too', () => {
       assert.equal((await p2).from, e.skel);
     } finally { f.restore(); }
   });
+});
+
+// Optional local pack. Exercise the same decoder, atlas size and GPU ownership as a battle.
+const walkChrome = process.env.CHROME_PATH;
+const walkReady = process.env.RENDER_E2E === '1' && walkChrome && existsSync(walkChrome)
+  && existsSync(new URL('../../public/assets/spine/op/char_427_vigil/build/build_char_427_vigil.skel', import.meta.url));
+test('Vigil Move decodes, advances and frees its scaled atlas twice in Chromium', {
+  skip: !walkReady && 'requires RENDER_E2E=1, CHROME_PATH and the installed Vigil base model', timeout: 60000,
+}, async t => {
+  const { startServer } = await import('../../server/index.js');
+  const puppeteer = (await import('puppeteer-core')).default;
+  const server = await startServer({ host: '127.0.0.1', port: 0, quiet: true, assetIndex: false });
+  t.after(() => server.close());
+  const browser = await puppeteer.launch({ executablePath: walkChrome, headless: true,
+    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(server.url + '/?render=fallback', { waitUntil: 'domcontentloaded' });
+  const passes = await page.evaluate(async () => {
+    const PIXI = await (await import('/js/render/app/pixi.js')).ensurePixi();
+    const { spineEntry, loadSpineData, unloadSpineData } = await import('/js/assets.js');
+    const manifest = await (await fetch('/data/assets.json')).json();
+    const entry = spineEntry(manifest, 'char_427_vigil', { build: true });
+    const result = [];
+    for (let i = 0; i < 2; i++) {
+      const data = await loadSpineData(entry);
+      const actor = new PIXI.spine.Spine(data);
+      actor.autoUpdate = false;
+      actor.state.setAnimation(0, entry.anims.move.loop, true);
+      actor.update(0);
+      const foot = actor.skeleton.findBone('F_L_Foot_a');
+      const x = foot.worldX;
+      const page = actor.skeleton.slots.map(slot => slot.getAttachment()?.region?.texture?.baseTexture).find(Boolean);
+      for (let frame = 0; frame < 8; frame++) actor.update(1 / 30);
+      const moved = Math.abs(x - foot.worldX) > 1;
+      const valid = page.valid && page.width === 592 && page.height === 592;
+      actor.destroy({ children: true, texture: false, baseTexture: false });
+      await unloadSpineData(entry, data);
+      result.push(valid && moved && page.destroyed);
+    }
+    return result;
+  });
+  assert.deepEqual(passes, [true, true]);
 });
