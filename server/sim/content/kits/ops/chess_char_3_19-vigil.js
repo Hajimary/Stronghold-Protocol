@@ -2,6 +2,8 @@
 // Conventions of the tier-3 kits: ../shared/tier3.js; kit contract and rules: ../README.md.
 
 import { num, defOf, talentBb, selectedId, altSkills, alive, fx, textCount, tacticalPoint } from '../shared/tier3.js';
+import { statBuff } from '../shared/tier1.js';
+import { YOUNG_ELITE, isYoung } from '../../../../../shared/bellone.js';
 import { stepOf, STEP_PER_TICK } from '../../../../../shared/plugins/steps.js';
 import { installWolfTacticalPoint, wolfReturnNow, wolfShadowInterval, wolfTacticalPoint } from '../../tokens.js';
 
@@ -295,6 +297,12 @@ export default {
         }),
       }),
       install(battle, unit) {
+        // Ordinary operators start immobile. The strategy's movement orders use the card's speed.
+        if (isYoung(unit.defId)) {
+          unit.base.moveSpeed = unit.def.stats.moveSpeed;
+          unit.markDirty();
+        }
+        if (unit.defId === YOUNG_ELITE) statBuff(battle, unit, 'talent:bellone:young', { hpPct: 1.5, atkPct: 1.2 });
         if (sel === 'skchr_vigil_1') installCall(battle, unit);
         if (sel === 'skchr_vigil_2') installGift(battle, unit);
       },

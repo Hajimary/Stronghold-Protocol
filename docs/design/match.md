@@ -534,3 +534,22 @@ together, using the original wave and participants. A fresh battle input uses is
 so that grants do not run twice. Restore opening boss LP and damage accounting before replay.
 A solo pause remains paused. A settled field is closed to writes. There is no next-round queue.
 Successful writes advance a match-wide revision and invalidate test replay when applicable.
+
+### Bellone strategy (§37.470)
+
+In both 规程 seasons one player may draft 贝洛内帮 in a normal strategy slot. It starts with 1 LP.
+The tutorial has no hunt. FAST starts the hunt on round 5 and every other eligible mode on round 10.
+A personal, two-phase Wolf Lord joins the owner's wave until the final form is killed by the owner's side.
+An escape costs no LP and never enters reinforcement. A timeout or escape retries next round. The
+hunter must finish before the first boss round or be eliminated before pairing and merging LP.
+The whole room stops offering bounties that add that enemy. Regular enemies still cost LP as usual.
+
+The hunter receives 少主 in the first prep and 军师 in the third. Their owners cannot obtain ordinary
+Vigil or Demetr. Ordinary operators remain available to teammates. Each unique six-tier piece carries
+six items, retains its original bonds and talents and uses S3. No normal recruitment, sale, gifting,
+conversion, consumption, promotion or admin replacement can bypass the strategy. Overflow is retained.
+[ASSUMED] Switch effects skip both when summoning a replacement from the bench, as that would
+create an unequipped copy without field controls. Deploy them from their own board slots.
+The next prep after a kill promotes both in place, retaining their equipment. The personal board does
+not move when a battle unit walks. Each death of 少主 costs one extra LP at settlement, including deaths
+in reinforcement. The shared LP pool pays this cost when a boss fight settles.

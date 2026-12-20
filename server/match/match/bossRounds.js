@@ -5,6 +5,7 @@
 // RESULT.
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { youngLoss } from '../../../shared/bellone.js';
 import { PHASE, GEO } from '../../../shared/constants.js';
 import { createRng, deriveSeed } from '../../sim/rng.js';
 import { creditedKillsOf } from '../../sim/spec.js';
@@ -597,7 +598,7 @@ export class MatchBoss {
     this._stopClientCombat();
     // the end condition the server registered first decides (client-side combat: _endFinal — pool 0 → victory, team LP 0
     // → defeat); a boss field's final result may never turn a defeat into a victory (user playtest #6 item 5)
-    const victory = this._finalEnding ? this._finalEnding === 'cleared' : this.bossPool.hp <= 0;
+    let victory = this._finalEnding ? this._finalEnding === 'cleared' : this.bossPool.hp <= 0;
     for (const f of this.fields) {
       const res = resultOf(f);
       this._collectSimErrors(f, res);
@@ -606,6 +607,13 @@ export class MatchBoss {
         const pp = res.perPlayer && res.perPlayer[pid];
         const ps = this.players.get(pid);
         if (pp) this.lastResults.set(pid, pp);
+        const loss = youngLoss(ps, pp);
+        if (loss) {
+          // Final Assault uses one shared LP pool. Charge at settlement, including a simultaneous clear.
+          this._teamLpLoss(loss);
+          ps.stats.lpLost += loss;
+          if (this.teamLp <= 0) victory = false;
+        }
         if (ps) applyTempLayers(this.gd, ps, pp);
         if (pp && ps) {
           ps.stats.dmgDealt += Number(pp.damageDealt) || 0;
@@ -626,7 +634,7 @@ export class MatchBoss {
           // Same keeper as SETTLE. The battle (or a validated client report) already applied the flag: 盟约 reports
           // an empty map, 规程 reports what the fight added. Temporary layers stay on their own ledger above.
           commitBattleLayerGains(this.gd, ps, pp.layerGains, (p, ev, ctx) => this.dispatch(p, ev, ctx));
-          this.dispatch(ps, 'onBattleResult', { result: pp, lpLoss: 0, perfect: !!pp.perfect, boss: true });
+          this.dispatch(ps, 'onBattleResult', { result: pp, lpLoss: loss, perfect: !loss && !!pp.perfect, boss: true });
           ps.recompute();
         }
       }

@@ -7,6 +7,7 @@
 //
 // This module must not import battle.js (battle.js imports it).
 
+import { isBellonePiece } from '../../../../shared/bellone.js';
 import * as S from '../support/index.js';
 import { absoluteRangeKeys } from '../../targeting.js';
 import { COLS } from '../../constants.js';
@@ -321,7 +322,7 @@ function summonFromBench(battle, it) {
   const bench = ps?.input?.bench;
   if (!ps || !Array.isArray(bench) || !bench.length) return null;
   const need = ids(it.bbStr.switch_bond_id);
-  const picks = bench.filter((e) => e && e.kind === 'chess'
+  const picks = bench.filter((e) => e && e.kind === 'chess' && !isBellonePiece(e.chessId)
     && (!need.length || need.every((b) => (Array.isArray(e.bonds) ? e.bonds : []).includes(b)))
     && !battle.allyUnits.some((u) => u.uid === e.uid))
     .sort((a, b) => (b.idx | 0) - (a.idx | 0));

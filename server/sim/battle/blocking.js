@@ -34,12 +34,16 @@ export class BattleBlocking {
     for (let r = r0 - 1; r <= r0 + 1; r++) {
       if (r < 0 || r >= ROWS) continue;
       for (let c = c0 - 1; c <= c0 + 1; c++) {
-        // A diagonal tile centre is out of reach for ordinary tile-centred blockers.
-        if (c < 0 || c >= COLS || (!fly && r !== r0 && c !== c0)) continue;
+        if (c < 0 || c >= COLS) continue;
         const o = this._occ[r * COLS + c];
         if (!o || o.mem?.lethaniaPursuit) continue;
+        // A diagonal tile centre is out of reach for ordinary tile-centred blockers. A walking operator
+        // occupies the nearest tile but makes contact at its continuous position, even when halted mid-step.
+        const walking = o.mem?.belloneWalk;
+        if (!fly && !walking && r !== r0 && c !== c0) continue;
         if (!this._blockerFor(o, e, w, fly)) continue;
-        const d2 = (e.x - c) * (e.x - c) + (e.y - r) * (e.y - r);
+        const dx = e.x - (walking ? o.x : c), dy = e.y - (walking ? o.y : r);
+        const d2 = dx * dx + dy * dy;
         const k = fly ? 1 + (o.s.blockRadiusScale || 0) : 1;
         const r2 = o.kind === 'device' ? BLOCK_RADIUS_SQ.device : fly ? BLOCK_RADIUS_SQ.fly * k * k : BLOCK_RADIUS_SQ.ground;
         if (d2 < r2 && d2 < bd) { u = o; bd = d2; }

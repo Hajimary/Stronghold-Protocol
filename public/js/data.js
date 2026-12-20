@@ -44,6 +44,8 @@
 // default data's record ids (versionFiles). `localeName` still maps Chinese names.
 
 import { useEffect, useReducer } from '../vendor/hooks.module.js';
+import { t } from '../../shared/i18n.js';
+import { localizeBellone } from '../../shared/belloneData.js';
 import { applyFileOverlay } from '../../shared/i18nData.js';
 import { canonicalLang } from '../../shared/i18nPacks.js';
 
@@ -299,13 +301,14 @@ export function createDataStore(opts = {}) {
       if (!o || (versioned && !(content && o.contentId === content.id))) return [];
       return [o.pluginOverlay?.files?.[name], o.files?.[name]];
     }).filter(Boolean);
-    if (!fileOverlays.length) return null;
+    if (!fileOverlays.length && !(versioned && (name === 'bands' || name === 'chess'))) return null;
     let l = localized.get(name);
     if (!l || l.lang !== locale || l.base !== e.value || l.versioned !== versioned) {
       let value = e.value;
       for (const fo of fileOverlays.reverse()) {
         try { value = applyFileOverlay(e.value, fo, value).value; } catch (err) { console.warn(`[data] ${name}: overlay not applied`, err); }
       }
+      if (versioned) value = localizeBellone(name, value, t);
       l = { lang: locale, base: e.value, versioned, value, index: null };
       localized.set(name, l);
     }

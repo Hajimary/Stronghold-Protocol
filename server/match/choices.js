@@ -137,12 +137,12 @@ function itemCard(gd, id) {
  * Build the draft cards for an SP round.
  * @returns {{ family: string, name: string, desc: string, eventId: string|null, cards: object[] } | null}
  */
-export function generateDraft(gd, rng, round, { stageId = null, bondAvailable = null, itemAvailable = null } = {}) {
+export function generateDraft(gd, rng, round, { stageId = null, bondAvailable = null, itemAvailable = null, bountyAvailable = null } = {}) {
   const sch = scheduleFor(gd, round);
   const fams = Array.isArray(sch.families) && sch.families.length ? sch.families.map((f) => [f.family, f.weight]) : [['supply', 1]];
   let family = weightedPick(rng, fams) || 'supply';
   const n = Number.isInteger(sch.cards) && sch.cards > 0 ? Math.min(sch.cards, 6) : formatCount(gd);
-  const opts = { stageId, bondAvailable, round, itemAvailable };
+  const opts = { stageId, bondAvailable, round, itemAvailable, bountyAvailable };
   let cards = buildCards(gd, rng, family, n, sch, opts);
   if (!cards.length && family !== 'supply') { family = 'supply'; cards = buildCards(gd, rng, family, n, sch, opts); }
   if (!cards.length) return null;
@@ -311,10 +311,10 @@ function structuredBounty(rng, kind, spec, byId) {
  * eligible cards of that kind when it falls short (test fixtures with a restricted card list), shuffled into place —
  * the official card positions vary — and cut to `n` (solo 3 [ASSUMED]).
  */
-function bountyDraftCards(gd, rng, n, sch, round) {
+function bountyDraftCards(gd, rng, n, sch, round, bountyAvailable) {
   const kind = typeof sch.bountyDraft === 'string' ? sch.bountyDraft : bountyDraftKind(round);
   const all = Array.isArray(gd.choices.cards && gd.choices.cards.bounty) ? gd.choices.cards.bounty : [];
-  const eligible = all.filter((c) => c && draftBounty(c, kind) && gd.enemy(c.enemyKey));
+  const eligible = all.filter((c) => c && draftBounty(c, kind) && gd.enemy(c.enemyKey) && (!bountyAvailable || bountyAvailable(c)));
   const byId = new Map(eligible.map((c) => [c.effectId, c]));
   const spec = gd.choices.bountyDrafts && gd.choices.bountyDrafts[kind];
   const out = spec ? structuredBounty(rng, kind, spec, byId) : [];
@@ -384,8 +384,8 @@ export function tacticDraftCards(gd, rng, n, { stageId = null, bondAvailable = n
   return out;
 }
 
-function buildCards(gd, rng, family, n, sch, { stageId = null, bondAvailable = null, round = 1, itemAvailable = null } = {}) {
-  if (family === 'bounty') return bountyDraftCards(gd, rng, n, sch, round);
+function buildCards(gd, rng, family, n, sch, { stageId = null, bondAvailable = null, round = 1, itemAvailable = null, bountyAvailable = null } = {}) {
+  if (family === 'bounty') return bountyDraftCards(gd, rng, n, sch, round, bountyAvailable);
   if (family === 'shop') {
     const cards = shopDraftCards(gd, rng, n, round, itemAvailable);
     if (cards) return cards;
@@ -493,8 +493,8 @@ function applyDefault(m, ps, card) {
         const gain = Math.min(PLUGIN_GAIN_COUNT_MAX, count);
         for (let i = 0; i < gain; i++) {
           const extra = typeof ps.diyStockEntries === 'function' ? ps.diyStockEntries() : null;
-          const id = m.pool.roll(m.rngMeta, { maxTier: Math.max(1, ps.shop.level), filter: hasBond, extra })
-            || m.pool.roll(m.rngMeta, { maxTier: 6, filter: hasBond, extra });
+          const id = m.pool.roll(m.rngMeta, { player: ps, maxTier: Math.max(1, ps.shop.level), filter: hasBond, extra })
+            || m.pool.roll(m.rngMeta, { player: ps, maxTier: 6, filter: hasBond, extra });
           if (id) ps.acquireChess(id, { source: 'choice' });
         }
         handled = true;

@@ -7,6 +7,7 @@
 // comment_icon_N_M titles and trophy_level6–8 (the owner's report of 2026-11-14, §37.201).
 
 import { localAsset } from '../data.js';
+import { bandIconUrl } from '../strategyArt.js';
 
 const str = (v) => (typeof v === 'string' && v ? v : null);
 const obj = (v) => (v && typeof v === 'object' ? v : null);
@@ -140,10 +141,7 @@ export function bondIconUrl(m, bondId) {
   return bondId ? str(obj(obj(m)?.bonds)?.[bondId]) : null;
 }
 
-/** Band (strategy) icon. */
-export function bandIconUrl(m, bandId) {
-  return bandId ? str(obj(obj(m)?.bands)?.[bandId]) : null;
-}
+export { bandIconUrl };
 
 /** Item icon for an items.json record (by trapId / iconId) or a raw trap id. */
 export function itemIconUrl(m, item) {

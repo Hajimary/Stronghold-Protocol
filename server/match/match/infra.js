@@ -6,6 +6,7 @@
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
 import { buildDeployMap } from '../board.js';
+import { reservedChess } from '../pool.js';
 
 export class MatchInfra {
   /** Run a callback with error isolation, then flush the views. */
@@ -95,7 +96,8 @@ export class MatchInfra {
   botFor(ps) { return this.seatBots[ps.seat] ?? this.bot; }
 
   /** All acquisition paths share the regulation ban, including named rewards and grants outside the pool. */
-  chessExcluded(rec) {
+  chessExcluded(rec, player = null) {
+    if (reservedChess(rec, player?.bandId)) return true;
     return this.gd.regulationBondDraw && this.gd.bondsExclude(rec, new Set([...this.disabledBonds, ...this.staticInactiveBonds]));
   }
 

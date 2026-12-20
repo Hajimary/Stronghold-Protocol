@@ -40,6 +40,7 @@
 import { createRng, deriveSeed } from '../sim/rng.js';
 import { PLUGIN_ACTION_UNITS } from '../../shared/plugins/limits.js';
 import { gateOf } from '../../shared/constants.js';
+import { HUNT_TAG, WOLF_LORD, huntDue } from '../../shared/belloneHunt.js';
 
 const ACLOON = 'enemy_9012_acloon';
 const DEFAULT_PLACEHOLDERS = Object.freeze({
@@ -473,6 +474,13 @@ export function bountySpawns(gd, round, wave, bounties, playerId, { solo = false
   return bountyPlan(gd, round, wave, bounties, playerId, side).specs;
 }
 
+// Share the insertion timing, route and scaling of walker bounties, without creating a payable or transferable
+// bounty. Derive it afresh for each personal field (including a rehearsal or restart), never on the shared wave.
+export function personalAdditions(gd, round, ps) {
+  if (!huntDue(ps, gd, round)) return ps.bounties;
+  return [...ps.bounties, { hunt: true, card: { enemyKey: WOLF_LORD, count: 1 } }];
+}
+
 /** Runs of consecutive equal markers: [{ v, start, len }]. */
 function runsOf(list) {
   const out = [];
@@ -537,8 +545,10 @@ function bountyPlan(gd, round, wave, bounties, playerId, side) {
         routeIndex,
         count: run.len,
         interval: run.len > 1 ? step : 0,
-        mods: { ...roundMods(scale), slot: classOf(gd, c.enemyKey), bountyId: b.id },
-        tag: 'bounty',
+        mods: { ...roundMods(scale), slot: classOf(gd, c.enemyKey), ...(b.hunt ? {} : { bountyId: b.id }) },
+        tag: b.hunt ? HUNT_TAG : 'bounty',
+        // An escaped hunt target costs no LP and never enters 联防. The battle still waits for it to be resolved.
+        ...(b.hunt ? { countInTotal: false } : {}),
         ownerPlayerId: playerId,
         preview: previewInfo(gd, c.enemyKey, routes[routeIndex], false, leader),
       };
@@ -582,7 +592,7 @@ export function previewOf(spawns) {
   let seq = 0;
   for (const s of spawns || []) {
     if (!s || typeof s.enemyKey !== 'string' || s.tag === 'part') continue;
-    const tag = s.tag === 'boss' ? 'boss' : s.tag === 'bounty' ? 'bounty' : null;
+    const tag = s.tag === 'boss' || s.tag === 'bounty' || s.tag === HUNT_TAG ? s.tag : null;
     const pv = s.preview && typeof s.preview === 'object' ? s.preview : {};
     out.push({
       enemyKey: s.enemyKey,

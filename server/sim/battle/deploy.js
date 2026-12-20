@@ -6,6 +6,8 @@
 import { COLS } from '../constants.js';
 import { unitInfo } from '../snapshot.js';
 import { fin } from './util.js';
+import { isYoung } from '../../../shared/bellone.js';
+import { isHuntTarget } from '../../../shared/belloneHunt.js';
 
 export class BattleDeploy {
   /**
@@ -161,7 +163,14 @@ export class BattleDeploy {
       unit.buffs = kept;
       unit.markDirty();
       if (unit.kind === 'op' && !permanent) {
-        if (reason === 'killed') { const pp = this._pp(unit.ownerId); if (pp) pp.deaths++; }
+        if (reason === 'killed') {
+          const pp = this._pp(unit.ownerId);
+          if (pp) {
+            pp.deaths++;
+            // Kept on the battle result so restarting a field discards that attempt's loss.
+            if (isYoung(unit.defId)) pp.youngDeaths = (pp.youngDeaths || 0) + 1;
+          }
+        }
         const mul = unit.persist.redeployMul * unit.s.redeployMul;
         unit.respawnAt = this.time + Math.max(0, unit.base.respawnTime * mul);
         if (this.isDown(unit)) this._layBody(unit); // before `die` / `death`: the body's tile is final for them
@@ -175,6 +184,9 @@ export class BattleDeploy {
       this._enemiesDirty = true;
       if (reason === 'killed') {
         const pp = this._pp(unit.ownerId);
+        // Only final removal survives the Wolf Lord's first-form revive in kill(). Bellone fields run on the
+        // server, so this personal objective is never sourced from a client's b.result.
+        if (pp && isHuntTarget(unit) && killer?.side === 'ally' && killer.ownerId === unit.ownerId) pp.belloneHunted = true;
         if (unit.counted) {
           this.killed++;
           if (pp) pp.killed++;

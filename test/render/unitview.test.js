@@ -10,6 +10,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installFakePixi, fakeViewCtx } from './fakepixi.js';
 import { presetCamera } from '../../public/js/render/projection.js';
+import { SnapshotBuffer } from '../../public/js/render/interp.js';
+import { unitTuple, animOf } from '../../server/sim/snapshot.js';
+import { ANIM } from '../../shared/constants.js';
+import { YOUNG, YOUNG_ELITE } from '../../shared/bellone.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ASSETS = JSON.parse(readFileSync(path.join(ROOT, 'data/assets.json'), 'utf8'));
@@ -42,6 +46,44 @@ function view(info, opts = {}, assets = store()) {
   const ctx = fakeViewCtx(fake.P, { assets, cam: cam });
   return new UnitView(ctx, { id: 1, side: 'ally', kind: 'chess', defId: 'char_x', tier: 3, x: 5, y: 12, maxHp: 1000, ...info }, opts);
 }
+
+test('a commanded operator walks through interpolated positions, keeping deploy facing and attack priority', async () => {
+  const u = { id: 1, defId: YOUNG, side: 'ally', kind: 'op', moving: true, x: 5, y: 7, dir: 'RIGHT',
+    hp: 1000, s: { maxHp: 1000, flags: {} }, buffs: [], blocking: [], alive: true, deployedAt: 0, lastAttackAt: 0 };
+  assert.equal(animOf(u, 5), ANIM.MOVE);
+  assert.equal(animOf({ ...u, defId: YOUNG_ELITE }, 5), ANIM.MOVE);
+  assert.equal(animOf({ ...u, defId: 'chess_char_3_14_a' }, 5), ANIM.IDLE);
+  assert.equal(animOf({ ...u, lastAttackAt: 5 }, 5), ANIM.ATTACK);
+  assert.equal(animOf({ ...u, alive: false }, 5), ANIM.DIE);
+  const buf = new SnapshotBuffer();
+  for (const [t, x] of [[5, 5], [5.5, 4.5], [6, 4]]) {
+    buf.push({ t, units: [unitTuple({ ...u, x, moving: x > 4 }, t)] }, t / 2);
+  }
+  const mid = buf.sample(5.25).get(1);
+  assert.equal(mid.x, 4.75);
+  const camera = presetCamera('normal', { width: 1280, height: 720 });
+  for (const loop of [null, 'Move_Loop']) {
+    const assets = store({ spine: true });
+    const entry = ASSETS.chars.char_427_vigil.spine.front;
+    assets.spineEntry = () => loop ? { ...entry, anims: { ...entry.anims, move: { loop } },
+      animations: { ...entry.animations, [loop]: 1 } } : entry;
+    assets.spine.acquire = async (e) => ({ animations: Object.keys(e.animations).map(name => ({ name })) });
+    const v = view({ ...u, spine: 'char_427_vigil' }, {}, assets);
+    try {
+      await tick();
+      v.sync(mid, 5.25); v.update(.2, camera, 5.25);
+      assert.equal(v.actor.current, loop || 'Idle');
+      assert.equal(v.dir, 'RIGHT'); assert.equal(v.visFacing, -1);
+      assert.equal(v.x, 4.75);
+      assert.equal(v.shadow.position.y, v.screen.y);
+      if (loop) assert.equal(v.root.position.y, v.screen.y, 'native walking clip');
+      else assert.ok(v.root.position.y < v.screen.y, 'idle steps without lifting shadow or HUD');
+      v.sync(buf.sample(6).get(1), 6); v.update(.2, camera, 6);
+      assert.equal(v.x, 4); assert.equal(v.root.position.y, v.screen.y);
+      assert.equal(v.actor.current, 'Idle');
+    } finally { v.destroy(); }
+  }
+});
 
 test('resting bench operators shrink at the feet and move forward within the original pick tile', () => {
   for (const camera of [cam(), presetCamera('bossPrep', { width: 1280, height: 720, side: 'R' })]) {

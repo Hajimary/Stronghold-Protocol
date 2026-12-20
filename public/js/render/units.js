@@ -27,7 +27,7 @@
 // DOWN, mirrored for LEFT; the orange ground wedge "›" of prep board pieces points along `dir` (rotated on the ground
 // plane). `setDir(dir)` re-orients a live view (swapping Front ⇄ Back without a fallback flash). In battle the MODEL of
 // an operator or summon also turns toward the target of each attack as that attack starts, and keeps that facing until
-// the next attack (display only, render/facing.js, DESIGN §37.329: PR #730 by @Seals-awa). Enemies flip by the
+// the next attack or commanded walk (display only, render/facing.js, DESIGN §37.329: PR #730 by @Seals-awa). Enemies flip by the
 // sign of their horizontal velocity (with hysteresis). A dead or knocked-out operator facing UP falls and lies with its
 // Front model — 131 of the 135 Back skeletons have no Die clip (GitHub issue #25: the Back model went on with its
 // attack loop under the redeploy ring) — and stands up again with the Back model (`_wantsBack`, `_syncModel`).
@@ -1270,6 +1270,11 @@ export class UnitView {
     if (this.isEnemy && !this.slide?.keepFacing && Math.abs(s.vx) > 0.08) this.visFacing = s.vx < 0 ? -1 : 1;
     // a scripted sign (心虚设计师, b.snap face) wins while the unit stands: a block freezes vx, so velocity never turns it
     if (this.isEnemy && (s.face === -1 || s.face === 1) && !this.slide) this.visFacing = s.face;
+    // A walking operator looks along the interpolated path between shots. Keep both the deployed
+    // direction and the skill's first-cast target intact. The normal turn handles the Back model.
+    if (this._walkingOp() && (s.vx || s.vy)) {
+      this.face.turn(s.vx, s.vy, { canBack: this._hasBackModel() });
+    }
     if ((prevFlags ^ this.flags) & UF.SKILL) this.setSkill(!!(this.flags & UF.SKILL));
     if (this.anim === ANIM.DIE && this.alive) this.die();
     if (this.actor && this.alive) this.actor.setBase(this._baseFromAnim());
@@ -1653,8 +1658,8 @@ export class UnitView {
   /**
    * An attack of this operator / summon starts now (its wind-up was accepted, or its strike came with no wind-up): turn
    * the model toward that attack's target (render/facing.js, DESIGN §37.329; PR #730 by @Seals-awa, on the rules the
-   * maintainer fixed on 2026-10-21 / 10-23). Display only. Nothing else turns it: no turn back when the clip ends, the
-   * target dies or leaves, or time passes — the next attack's start decides again. No turn for an area attack, while
+   * maintainer fixed on 2026-10-21 / 10-23). Display only. No turn back when the clip ends, the
+   * target dies or leaves, or time passes. No turn for an area attack, while
    * stunned / frozen / asleep, or when the clip's official face mode says `none`; `Default` goes back to the deployed
    * facing; `FirstCastTarget` keeps the running skill's first target.
    * @param {{ x: number, y: number }|null|undefined} target
@@ -1689,6 +1694,11 @@ export class UnitView {
   /** The model cannot start an attack (its stun clip plays in place): no turn. */
   _heldFacing() {
     return this.anim === ANIM.STUN || !!(this.flags & (UF.STUNNED | UF.FROZEN | UF.SLEEP));
+  }
+
+  _walkingOp() {
+    return this.anim === ANIM.MOVE && this.info.kind === 'op' && this.face && this.alive && !this.prep
+      && !this.slide && !this._pendingAttack && !this._heldFacing();
   }
 
   /**
@@ -2117,6 +2127,12 @@ export class UnitView {
     const lx = this.lungeDir.x * lungeK, ly = this.lungeDir.y * lungeK;
     let bx = p.x, by = p.y;
     if (lungeK) { const q = cam.project(this.x + lx, this.y + ly, this.z + this.hover + this.lift, LG_P); bx = q.x; by = q.y; }
+    // Neither of Vigil's battle skeletons ships Move. Prefer a skin's real loop when present.
+    // [ASSUMED] Otherwise give Idle two short steps per tile, phase-locked to the sampled grid
+    // position so pauses and speed changes never slide the feet. HUD, shadow and hit tests stay put.
+    else if (this._walkingOp() && !this.actor?.has(this.actor.roles.move?.loop)) {
+      by -= s * 0.04 * Math.sin((this.x + this.y) * 2 * Math.PI) ** 2;
+    }
     this.root.position.set(bx, by);
     this.root.alpha = alpha;
     this.root.zIndex = unitDepthKey(cam, this.x, this.y, this.lift);

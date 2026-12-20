@@ -42,6 +42,7 @@
 // DESIGN §35.53), after the strategy's grants of that dispatch (global → band → bonds → garrisons).
 
 import { GEO, gateOf } from '../../../../shared/constants.js';
+import { HUNT_TAG } from '../../../../shared/belloneHunt.js';
 import { bbCap } from '../../../../shared/plugins/officialBounds.js';
 import { burstLimit } from '../../../../shared/plugins/steps.js';
 import { createRng } from '../../rng.js';
@@ -470,7 +471,7 @@ function duckParams(bandId = DUCK_BAND, commandEffectId = null) {
 /** The identity of a wave unit: its action (`actionIndex`), else the spec's place among the list's own specs. */
 const unitAction = (s, pos) => (Number.isInteger(s.actionIndex) ? s.actionIndex : `#${pos}`);
 /** A spawn the swap never counts as the wave's own: bounty units (per player) and earlier swaps. */
-const notOwn = (s) => !s || s.tag === 'bounty' || s.tag === 'duck';
+const notOwn = (s) => !s || s.tag === 'bounty' || s.tag === 'duck' || s.tag === HUNT_TAG;
 
 /**
  * The round's swaps (exported for tests): `{ action, k, enemyKey }` — the k-th unit of a wave action becomes enemyKey.

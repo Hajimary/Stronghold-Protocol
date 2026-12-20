@@ -32,10 +32,11 @@ function ProgressList({ list }) {
 
 /**
  * @param {{ pub:any, myId:string, watching:string|null, hud:any, myDone:boolean, onWatch:(fieldId:string)=>void, spectating?: boolean,
+ *   move?: null | { armed: boolean, moving: boolean, toggle: () => void },
  *   client?: null | { progress?: any[]|null, observing?: { name: string }|null, onBack?: () => void,
  *                     layers?: Array<{ key: string, label: string, self: boolean, watch: boolean }>, layer?: string, onLayer?: (k: string) => void } }} props
  */
-export function CombatHud({ pub, myId, watching, hud, myDone, onWatch, spectating = false, spectator = false, client = null }) {
+export function CombatHud({ pub, myId, watching, hud, myDone, onWatch, spectating = false, spectator = false, client = null, move = null }) {
   // `spectator`: a spectator seat (community report #26) watches like an eliminated player, under its own caption
   if (client) return ClientHud({ hud, myDone, spectating, spectator, client });
   const fields = (Array.isArray(pub?.fields) ? pub.fields : []).filter((f) => f && f.live !== false);
@@ -44,11 +45,17 @@ export function CombatHud({ pub, myId, watching, hud, myDone, onWatch, spectatin
   const canCycle = fields.length > 1;
   return html`<div class="chud">
     <${DpCounter} dp=${hud?.dp} />
-    <div class="chud__bottom">
+    <div class=${cx('chud__bottom', move && 'chud__bottom--move')}>
       ${myDone ? html`<div class="chud__msg" role="status"><${Icon} name="hourglass" /><span>${t('作战结束，等待队友完成作战')}</span></div>` : null}
       ${spectating ? (spectator ? html`<div class="chud__msg" role="status"><${GIcon} name="eye" /><span>${t('观战中')}</span></div>`
         : html`<div class="chud__msg chud__msg--dead" role="status"><${Icon} name="close" /><span>${t('你已被淘汰，正在观战')}</span></div>`) : null}
-      ${fields.length ? html`<div class=${cx('vswitch', !canCycle && 'is-single')}>
+      ${move ? html`<div class="chud__move">
+        ${move.armed ? html`<span role="status">${t('点击高亮地块移动')}</span>` : null}
+        <button type="button" aria-pressed=${move.armed} onClick=${move.toggle}>
+          ${move.armed ? t('取消') : move.moving ? t('更改目的地') : t('移动少主')}
+        </button>
+      </div>` : null}
+      ${fields.length && (!move || (!move.armed && canCycle)) ? html`<div class=${cx('vswitch', !canCycle && 'is-single')}>
         <button type="button" class="vswitch__arrow" disabled=${!canCycle} aria-label=${t('上一个战场')}
           onClick=${() => { const n = cycleField(fields, watching, -1); if (n && n !== watching) onWatch(n); }}><${Icon} name="chevronLeft" /></button>
         <span class="vswitch__label">${label}</span>

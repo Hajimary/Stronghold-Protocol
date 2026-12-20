@@ -1543,3 +1543,16 @@ Highest-layer selection considers stacking bonds only. See [official recordings]
 
 Covenant versions retain hidden permanent and temporary balances, highest-layer targeting, totals and helper
 ranking as recorded by PRTS. The existing covenant 余 strategy still skips `noStack` targets.
+
+### Bellone strategy (§37.470)
+
+The match host and page derive the same hidden pieces and strategy after verifying the season files
+([shared/belloneData.js](../shared/belloneData.js)). The shop uses a player-specific exclusion in addition to
+the normal pool. The prep entry point grants or promotes in place. Only a tagged personal Wolf Lord
+can set the hunt flag. Room-wide bounty filtering does not change the shared table.
+See [the match rules](design/match.md#bellone-strategy-37470).
+
+A draft containing this strategy uses server combat. The owner sees the controllable id on the field
+and reachable tiles and path on snapshots. The intent `g.belloneMove {battleId,row,col}` uses stage
+coordinates. Spectators, other players, paused or stale attempts and unreachable tiles are rejected.
+A restart rebuilds from the prep board and discards the superseded field's deaths and hunt outcome.

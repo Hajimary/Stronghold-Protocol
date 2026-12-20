@@ -825,7 +825,10 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     const h = fight(t, {
       bonds: { kazimierzShip: bond(6, 0) },
       pieces: [piece('reg_kz', ['kazimierzShip'], { rangeGrid: [[0, 0], [-1, 0]] }), bench],
-      contentInfo: { handPieces: [{ slot: 3, id: 'reg_kz_bench', bonds: ['kazimierzShip'], position: 'MELEE' }] },
+      contentInfo: { handPieces: [
+        { slot: 3, id: 'reg_kz_bench', bonds: ['kazimierzShip'], position: 'MELEE' },
+        { slot: 4, id: 'chess_bellone_young_a', bonds: ['kazimierzShip'], position: 'MELEE' },
+      ] },
     });
     h.step();
     const u = h.unit('reg_kz');
@@ -838,6 +841,7 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     h.b.dealDamage({ source: null, target: u, amount: 1e9, type: 'true' });
     assert.equal(u.alive, false);
     assert.equal(u.removed, true);
+    assert.equal(living(h, 'chess_bellone_young_a').length, 0);
     const next = living(h, 'reg_kz_bench');
     assert.equal(next.length, 1);
     assert.equal(next[0].tileR, 10);

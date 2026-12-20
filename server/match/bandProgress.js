@@ -1,7 +1,13 @@
+import { BELLONE } from '../../shared/bellone.js';
+import { huntStartRound } from '../../shared/belloneHunt.js';
 import { commandSkill, paramsOf } from './bandCommands.js';
 
 // Read-only strategy counters. The content handlers remain the sole owners of these values.
 export function bandProgressView(ps) {
+  if (ps.bandId === BELLONE) {
+    const start = huntStartRound(ps.gd);
+    return { progressType: 'bellone', hunted: !!ps.belloneHunted, start, due: ps.m.round >= start };
+  }
   const skill = ps.command ? commandSkill(ps) : null;
   const source = ps.command ? skill : ps.gd.band(ps.bandId);
   if (!source) return null;

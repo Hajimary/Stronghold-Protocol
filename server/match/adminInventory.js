@@ -1,6 +1,7 @@
 // Private inventory projection and edits for a single seat. The caller owns authorization, the
 // match/seat identity, phase gate and battle restart. Validation never changes the round or seat.
 import { BOND_LAYER_CAP } from '../../shared/constants.js';
+import { isBellonePiece } from '../../shared/bellone.js';
 import { parseKey, pieceDir } from './board.js';
 import { offBondCounts } from './bondsMeta.js';
 import { OK, fail } from './player/common.js';
@@ -22,12 +23,12 @@ const stackable = (gd, rec) => !(gd.regulationLayers && rec.noStack);
 function availableChess(ps, id) {
   const rec = ps.gd.chess(id);
   return rec && (!rec.isDiy || (rec.diyFor && ps.diyStock.has(ps.gd.baseIdOf(id))))
-    && !ps.m.bondChoiceOpen?.() && !ps.m.chessExcluded(rec) ? rec : null;
+    && !ps.m.bondChoiceOpen?.() && !ps.m.chessExcluded(rec, ps) ? rec : null;
 }
 
 function formChange(ps, piece, elite) {
   const { gd } = ps;
-  if (piece.kind !== 'chess' || gd.isGolden(piece.id) === elite) return null;
+  if (piece.kind !== 'chess' || isBellonePiece(piece.id) || gd.isGolden(piece.id) === elite) return null;
   const base = gd.baseIdOf(piece.id);
   const id = elite ? gd.goldenIdOf(base) : base;
   if (!id || !gd.chess(id) || gd.isGolden(id) !== elite || gd.baseIdOf(id) !== base) return null;
@@ -160,6 +161,7 @@ export function editInventory(ps, op, apply = false) {
   if (!isUid(uid)) return fail('INVALID_EDIT');
   const loc = ps.find(uid);
   if (!loc || loc.piece.id !== id) return fail('STALE_PIECE');
+  if (isBellonePiece(id)) return fail('BAD_TARGET');
   const { piece } = loc;
   if (piece.kind !== 'chess' && piece.kind !== 'item') return fail('BAD_TARGET');
   if (kind === 'remove') {

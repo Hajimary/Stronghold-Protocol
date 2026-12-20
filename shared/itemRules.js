@@ -1,6 +1,20 @@
 // shared/itemRules.js — item restrictions the official text states and the match enforces.
 // Pure ESM: the data build, the server and the browser share one predicate.
 
+import { isBellonePiece } from './bellone.js';
+
+// Reject these effects before consuming the item or replacing equipment on a full carrier.
+const LOCKED_CARRIER_EFFECTS = new Set([
+  'use_equip_upgrade_char', 'equip_round_start_upgrade_char', 'char_chess_transformation_equip',
+  'use_equip_recruit_new_char_and_give_char_to_player_most_bond', 'use_equip_give_char_to_player_most_bond',
+  'equip_tier_recr_gift', 'sell_char_count_gain_equip_owner_original',
+]);
+
+export function itemBlockedByBellone(item, chessId) {
+  return isBellonePiece(chessId) && Array.isArray(item?.buffs)
+    && item.buffs.some(b => LOCKED_CARRIER_EFFECTS.has(b?.key));
+}
+
 /** Official sentences 「无法装备给自编干员」 (later seasons) and 「无法装备给自选干员」 (act1). */
 export const NO_DIY_RE = /无法装备给自[编选]干员/;
 

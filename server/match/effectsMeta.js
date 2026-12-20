@@ -41,6 +41,8 @@
 
 import { dispatchOperatorTraits, operatorTraitHandler } from './operatorTraits.js';
 import { itemKey } from './gamedata.js';
+import { isBellonePiece } from '../../shared/bellone.js';
+import { itemBlockedByBellone } from '../../shared/itemRules.js';
 import { boardOrder, parseKey, tileKey } from './board.js';
 import { pieceBonds as bondsOfPiece } from './bondsMeta.js';
 import { charge } from '../sim/content/dsl/budget.js';
@@ -715,12 +717,12 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
         // [ASSUMED] For mixed candidates, use the existing per-tier copy weight; no official weights are published.
         for (const id of new Set(opts.tierExemptChess)) {
           const rec = gd.chess(id);
-          if (rec?.recruitTierExempt !== true || !rec.isHidden || rec.isGolden || rec.isDiy || m.pool.has(id) || m.chessExcluded(rec)) continue;
+          if (rec?.recruitTierExempt !== true || !rec.isHidden || rec.isGolden || rec.isDiy || m.pool.has(id) || m.chessExcluded(rec, ps)) continue;
           exempt.push([id, { tier: gd.tierOf(id), left: gd.poolCopies(id), tierExempt: true }]);
         }
         if (exempt.length) extra = [...(extra || []), ...exempt];
       }
-      return m.pool.roll(rng, { maxTier: Number.isInteger(opts.maxTier) ? opts.maxTier : 6, tier: Number.isInteger(opts.tier) ? opts.tier : null, filter: f, extra, ignoreCounts: opts.ignoreCounts === true });
+      return m.pool.roll(rng, { player: ps, maxTier: Number.isInteger(opts.maxTier) ? opts.maxTier : 6, tier: Number.isInteger(opts.tier) ? opts.tier : null, filter: f, extra, ignoreCounts: opts.ignoreCounts === true });
     },
     rollItem: (opts = {}) => rolls.rollItemId(opts),
     /**
@@ -731,7 +733,7 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
       shopLevel: ps.shop.level,
       // a shared-pool draw also takes the player's 自选 stock, its bonds read through the player's view (rollChess)
       extra: typeof ps.diyStockEntries === 'function' ? ps.diyStockEntries() : null, chessOf: (id) => gd.chess(id),
-      ...opts,
+      ...opts, player: ps,
     }),
     /**
      * Run another owned chess's 特质 of `eventType` now (SERVER_GAIN / SERVER_PREP_START / SERVER_PREP_FIN /
@@ -769,6 +771,7 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
       const il = ps.find(itemUid);
       const cl = ps.find(chessUid);
       if (!il || il.piece.kind !== 'item' || il.area === 'equipped' || !cl || cl.piece.kind !== 'chess' || cl.area === 'equipped') return false;
+      if (itemBlockedByBellone(gd.item(il.piece.id), cl.piece.id)) return false;
       ps._detach(il);
       ps._attach(cl.piece, il.piece);
       ps.checkItemMerges();
@@ -777,7 +780,7 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
     },
     destroyPiece: (uid) => {
       const l = ps.find(uid);
-      if (!l) return false;
+      if (!l || isBellonePiece(l.piece.id)) return false;
       ps._detach(l);
       if (l.piece.kind === 'chess') {
         ps.removeTokensOf(l.piece.uid);
@@ -801,7 +804,7 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
       if (!Number.isInteger(i) || i < 0 || i >= ps.shop.slots.length) return false;
       if (slot == null) { ps.shop.slots[i] = null; ps.dirty(); return true; }
       const kind = slot.kind === 'item' ? 'item' : 'chess';
-      if (kind === 'chess' ? !gd.chess(slot.id) || m.chessExcluded(gd.chess(slot.id)) : !gd.item(slot.id)) return false;
+      if (kind === 'chess' ? !gd.chess(slot.id) || m.chessExcluded(gd.chess(slot.id), ps) : !gd.item(slot.id)) return false;
       const basePrice = Number.isFinite(slot.price) ? Math.max(0, Math.trunc(slot.price)) : kind === 'chess' ? gd.chessPrice(slot.id) : gd.itemPrice(slot.id);
       // a card put in while the whole shop is frozen is frozen too, as a reroll marks it (economy.js): the lock shows the
       // shop locked, and 巫恋's 售出 swap left an unfrozen card under it that the combat start then cleared (community
@@ -833,6 +836,7 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
 
     // ---- bounties / choices
     addBounty: (card) => m.addBounty(ps, card),
+    bountyAvailable: (card) => m.bountyAvailable(card),
     offerBountyChoice: (cards, sourceItemId) => m.offerBountyChoice(ps, cards, sourceItemId),
     openSkillChangeDraft: choiceId => openSkillChangeDraft(ps, choiceId, ctx),
 

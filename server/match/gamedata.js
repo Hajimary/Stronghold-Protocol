@@ -18,6 +18,7 @@ import { standInRecord } from '../../shared/standIn.js';
 import { MAX_OFFER_SLOTS } from './player/common.js';
 import { diyBringLimitsOf } from '../../shared/diyBring.js';
 import { equipmentCapacity } from '../../shared/itemRules.js';
+import { isBellonePiece } from '../../shared/bellone.js';
 
 const own = (map, id) => (map && typeof map === 'object' && typeof id === 'string' && Object.hasOwn(map, id) && map[id] && typeof map[id] === 'object' ? map[id] : null);
 const numOr = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -256,6 +257,8 @@ export class GameData {
   }
 
   goldenIdOf(id) {
+    // The _a → _b fallback must not turn a hunt into a normal or battle-only promotion.
+    if (isBellonePiece(id)) return null;
     const c = this.chess(this.baseIdOf(id));
     if (c && c.goldenId && this.chess(c.goldenId)) return c.goldenId;
     const alt = typeof id === 'string' ? id.replace(/_a$/, '_b') : null;

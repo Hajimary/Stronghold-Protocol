@@ -16,6 +16,7 @@ import { bodyInKeys } from '../../body.js';
 import { COLS } from '../../constants.js';
 import { tileKeyOf } from '../../targeting.js';
 import { msg } from '../../../../shared/i18n.js';
+import { isBellonePiece, YOUNG_ELITE } from '../../../../shared/bellone.js';
 import { bbCap } from '../../../../shared/plugins/officialBounds.js';
 import { captureLethaniaBirthMode, lethaniaSummon, pursueGroundEnemy } from './lethania.js';
 
@@ -314,7 +315,8 @@ function handSwitch(battle, dead, bondId, { meleeOnly = false, cap = Infinity, c
   const r = dead.tileR, c = dead.tileC;
   for (const p of pieces) {
     const slotKey = `${pid}:${p.slot}`;
-    if (st.taken.has(slotKey)) continue;
+    // A switch creates a new, unequipped unit. Unique strategy pieces deploy only from their actual board slot.
+    if (st.taken.has(slotKey) || isBellonePiece(p.id)) continue;
     if (meleeOnly && String(p.position || '').toUpperCase() !== 'MELEE') continue;
     // Same predicate as summonFromBench: any ally unit with this uid, removed included (a failed
     // spawn stays in allyUnits). Skip before dead.removed, so a later candidate that cannot stand
@@ -601,7 +603,7 @@ function installSiracusa2(battle, pid, effectId, members) {
     const dur = num(bb.base_duration) + num(bb.duration_per_stack) * L;
     if (!(dur > 0)) return;
     battle.addBuff(unit, {
-      key: 'bond:siracusa', duration: dur,
+      key: 'bond:siracusa', duration: unit.defId === YOUNG_ELITE ? Infinity : dur,
       mods: { aspd: num(bb.base_attack_speed) + num(bb.attack_speed_per_stack) * L },
     });
   });

@@ -15,6 +15,7 @@ import { data, useData } from '../data.js';
 import { net } from '../net.js';
 import { toast } from './toasts.js';
 import { t } from '../../../shared/i18n.js';
+import { BELLONE, isBelloneOriginal, isBellonePiece } from '../../../shared/bellone.js';
 import { actionForKey } from './gameLogic/shortcuts.js';
 import { settingsStore } from './settings.js';
 import { formatAuditLine, newestFirst, testRefusalText } from './testAudit.js';
@@ -180,7 +181,11 @@ export function TestConsole() {
   const tokenIds = cmd === 'token' ? ownedTokenIds(owned) : null;
   const choices = tokenIds
     ? tokenIds.map((key) => [key, (data.get('tokens') || {})[key] || {}])
-    : Object.entries(table ? data.get(table) || {} : {});
+    : Object.entries(table ? data.get(table) || {} : {}).filter(([key, rec]) => {
+      if (cmd === 'chess') return !isBellonePiece(key) && !(mine?.bandId === BELLONE && isBelloneOriginal(rec));
+      if (cmd === 'strategy' && pub.phase !== 'BAND_DRAFT') return key !== BELLONE && mine?.bandId !== BELLONE;
+      return true;
+    });
   const names = new Map((pub.players || []).map((p) => [p.playerId, p.name]));
   const log = newestFirst(pub.testLog);
   const send = (command, args) => {

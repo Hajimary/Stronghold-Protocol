@@ -5,6 +5,7 @@
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
 import { PHASE, ERR } from '../../../shared/constants.js';
+import { BELLONE } from '../../../shared/bellone.js';
 import { buildNormalWave, buildBossWave } from '../waves.js';
 import { pairPlayers, bossPairSalt } from '../finalAssault.js';
 import { createRng, deriveSeed } from '../../sim/rng.js';
@@ -346,6 +347,8 @@ export class MatchPhases {
       this.markPrivate(ps);
     }
     void timeout;
+    // Real-time movement is authoritative on the field clock, including shared and re-run battles.
+    if (this.order.some(ps => ps.bandId === BELLONE)) this.clientCombat = false;
     if (this.gd.diyBringLimits) this.enterCustomCheck();
     else this.enterBattleCheck();
   }
@@ -358,7 +361,7 @@ export class MatchPhases {
     const banned = [];
     for (const slotId of Object.keys(ps?.diy || {})) {
       const rec = ps._diyRecords.get(slotId);
-      if (rec && this.gd.bondsExclude(rec, off)) banned.push(slotId);
+      if (rec && (this.gd.bondsExclude(rec, off) || this.chessExcluded(rec, ps))) banned.push(slotId);
     }
     return banned;
   }
@@ -497,6 +500,19 @@ export class MatchPhases {
     this.wave = null;
     this.bossWaves = null;
     this.bossPairsRound = null;
+    // A failed personal hunt cannot be rescued by the shared boss LP pool. Resolve it before pairing or preparing
+    // the survivors. Elimination is final even if a test command or a bonus put this one-life strategy above 1 LP.
+    if (r >= this.gd.bossRound) {
+      const failed = this.alivePlayers().filter(ps => ps.bandId === BELLONE && !ps.belloneHunted);
+      for (const ps of failed) {
+        ps.lp = 0;
+        ps.stats.lpLost++;
+      }
+      if (failed.length) {
+        this.eliminateBroken();
+        if (!this.alivePlayers().length) { this.finish({ victory: false, reason: 'eliminated' }); return; }
+      }
+    }
     const alive = this.alivePlayers();
     // the round's enemies (shared composition, generated now so the prep preview is exact). Planned BEFORE the players'
     // round start: its recompute() checks the board on the field the player deploys on this round (deployFieldOf reads

@@ -6,6 +6,7 @@
 import { itemProgress } from '../itemProgress.js';
 import { itemShowTags, garrisonShowTags } from '../showTags.js';
 import { PHASE } from '../../../shared/constants.js';
+import { BELLONE, isBellonePiece } from '../../../shared/bellone.js';
 import { boardOrder, pieceDir } from '../board.js';
 import { bondList, offBondCounts } from '../bondsMeta.js';
 import { bountyText, bountyCard } from '../choices.js';
@@ -122,6 +123,7 @@ export class PlayerViews {
       lp: this.lp,
       funds: this.funds,
       bandId: this.bandId,
+      ...(this.bandId === BELLONE ? { belloneHunted: !!this.belloneHunted } : {}),
       ...(this.command ? { command: commandView(this), commandDraft: commandDraftView(this) } : {}),
       ready: this.ready,
       canReady: this.alive && !this.tempBlocksReady && !this.personalChoice && !this.commandDrafts.length && this.m.phase === PHASE.PREP,
@@ -155,6 +157,8 @@ export class PlayerViews {
       hand: this.hand.map((p) => (p ? this.pieceView(p) : null)),
       temp: (this.equipHand ? this.temp.slice(0, this.gd.tempSize) : this.temp).map((p) => (p ? this.pieceView(p) : null)),
       ...(this.equipHand ? { stashCount: this.tempPieces().length } : {}),
+      ...(this.equipHand && this.bandId === BELLONE
+        ? { protectedStashCount: this.tempPieces().filter(p => isBellonePiece(p.id)).length } : {}),
       board,
       // 「同盟盟约速查」浮窗（PR #922 批注）：自己的场上干员，供该浮窗使用。刻意按观众裁剪——m.public 是一条面向
       // 所有座位与观战席的广播，放 boardOps 会绕过 g.watch。队友的干员通过屏上的侦察 / 战场视图，或通过 peek

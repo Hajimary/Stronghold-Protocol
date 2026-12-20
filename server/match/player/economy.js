@@ -5,11 +5,13 @@
 // the player state).
 
 import { ERR, PHASE, layerGainRoom } from '../../../shared/constants.js';
+import { isBellonePiece } from '../../../shared/bellone.js';
 import { ruleOption } from '../../../shared/plugins/rules.js';
 import { freeSlot } from '../board.js';
 import { computeBonds } from '../bondsMeta.js';
 import { OK, fail } from './common.js';
 import { syncCommand } from '../bandCommands.js';
+import { reservedChess } from '../pool.js';
 
 export class PlayerEconomy {
   addFunds(n, { reason = '' } = {}) {
@@ -70,7 +72,7 @@ export class PlayerEconomy {
 
   _rollChessSlot() {
     // the slotted 自选 pieces join the draw once the 调度中心 reaches their slot's level (player/diy.js diyRollEntries)
-    const id = this.m.pool.roll(this.m.rngShop, { maxTier: this.shop.level, extra: this.diyRollEntries() });
+    const id = this.m.pool.roll(this.m.rngShop, { player: this, maxTier: this.shop.level, extra: this.diyRollEntries() });
     return id ? { kind: 'chess', id, basePrice: this.gd.chessPrice(id), frozen: false, sold: false } : null;
   }
 
@@ -113,7 +115,7 @@ export class PlayerEconomy {
     const fresh = new Set();
     for (let i = 0; i < nChess; i++) {
       const kept = keep(oldChess[i], 'chess');
-      if (kept) slots.push(kept);
+      if (kept && !reservedChess(this.gd.chess(kept.id), this.bandId)) slots.push(kept);
       else { slots.push(this._rollChessSlot()); fresh.add(i); }
     }
     for (let i = 0; i < nItem; i++) slots.push(keep(oldItems[i], 'item') ?? this._rollItemSlot());
@@ -162,6 +164,7 @@ export class PlayerEconomy {
       if (cur && cur.frozen) continue;
       if (hasBond(cur)) continue;
       const id = this.m.pool.roll(this.m.rngShop, {
+        player: this,
         maxTier: this.shop.level,
         filter: (cid) => {
           const rec = this.gd.chess(cid);
@@ -189,6 +192,7 @@ export class PlayerEconomy {
     const { chess: nChess, item: nItem } = this.gd.shopSlots(this.shop.level);
     const ok = Array.isArray(queued) && queued.length === nChess + nItem && queued.every((s, i) => {
       const kind = i < nChess ? 'chess' : 'item';
+      if (s && kind === 'chess' && reservedChess(this.gd.chess(s.id), this.bandId)) return false;
       return !!s && s.kind === kind && (kind === 'chess' ? !!this.gd.chess(s.id) : !!this.gd.item(s.id));
     });
     if (!ok) return false;
@@ -254,7 +258,7 @@ export class PlayerEconomy {
     if (slot.kind === 'chess') {
       const rec = this.gd.chess(slot.id);
       // a DIY slot sells only as this player's own 自选 piece (a slotted slot's record carries `diyFor`)
-      if (!rec || (rec.isDiy && !rec.diyFor) || this.m.chessExcluded(rec)) return fail(ERR.BAD_TARGET);
+      if (!rec || (rec.isDiy && !rec.diyFor) || this.m.chessExcluded(rec, this)) return fail(ERR.BAD_TARGET);
       // Already displayed operators stay purchasable after stock runs out (#498; 路标月报#2,
       // BV1eLXXBqEgF 2:50–2:57: nine owned + four shop offers => thirteen owned).
       // acquireChess records every copy, including the deficit; future rolls still exclude empty stock.
@@ -328,6 +332,7 @@ export class PlayerEconomy {
     const loc = this.find(uid);
     if (!loc) return fail(ERR.BAD_TARGET);
     if (loc.piece.kind !== 'chess') return fail(ERR.BAD_TARGET, loc.piece.kind === 'item' ? 'items cannot be sold' : 'tokens cannot be sold');
+    if (isBellonePiece(loc.piece.id)) return fail(ERR.BAD_TARGET);
     const piece = loc.piece;
     // Returned equipment can always wait in the overflow queue, even when all fifteen visible slots are occupied.
     this._detach(loc);

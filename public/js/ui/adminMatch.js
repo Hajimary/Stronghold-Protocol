@@ -2,6 +2,7 @@
 // including its version and plugins, and its instance / match / seat identifiers.
 import { useEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { BOND_LAYER_CAP, PHASE_NAMES } from '../../../shared/constants.js';
+import { isBellonePiece } from '../../../shared/bellone.js';
 import { t, N_ } from '../../../shared/i18n.js';
 import { accountError, accountRequest } from '../account.js';
 import { html, Button, Modal, Tabs, TextField, confirmDialog } from './components.js';
@@ -63,12 +64,12 @@ function PieceRow({ piece, pieces, disabled, apply, pick }) {
       <small>${position(piece)} · #${uid}</small>
       ${gear.length ? html`<small class="t-mint">${gear.join(' / ')}</small>` : null}
     </div>
-    <div class="admin-controls">
+    ${isBellonePiece(id) ? null : html`<div class="admin-controls">
       ${kind === 'chess' ? html`
         ${elite && canDemote !== false ? action('demote') : canPromote ? action('promote') : null}
         ${action('replace', true)}` : area === 'equipped' ? action('unequip') : canEquip !== false ? action('equip', true) : null}
       ${action('remove')}
-    </div>
+    </div>`}
   </div>`;
 }
 

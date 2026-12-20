@@ -59,7 +59,8 @@
 //   his located tile; 无敌, untargetable, 孤立, no attack, blocks nothing (blockCnt 0) — PRTS 牵绊 备注.
 // Melee, ground-only (data canHitFly false: no anti-air); ground enemies target him normally (no 起飞 / 迷彩 / 隐匿).
 
-import { num, talentBb, traitBb, skillRec, up, onHitBy, toggleBuff, once } from '../shared/tier1.js';
+import { num, talentBb, traitBb, skillRec, up, onHitBy, toggleBuff, statBuff, posKey, once } from '../shared/tier1.js';
+import { ADVISOR_ELITE, isAdvisor, isYoung } from '../../../../../shared/bellone.js';
 import { stepOf, STEP_PER_TICK } from '../../../../../shared/plugins/steps.js';
 import { isElite } from '../shared/tier6.js';
 import { absoluteRangeKeys, sortEnemyTargets } from '../../../targeting.js';
@@ -68,6 +69,11 @@ const S1 = 'skchr_demetr_1';
 const S2 = 'skchr_demetr_2';
 const S3 = 'skchr_demetr_3';
 export const BOND = 'token_10065_demetr_dmtpos';
+// Neither third-period pack ships 清算's token. Mirror the inert marker in data/backups.json for 军师.
+const ADVISOR_BOND = {
+  name: '牵绊', subProfessionId: 'notchar1', rangeGrid: [[0, 0]], attackKind: 'melee', canHitFly: false,
+  stats: { maxHp: 1000, atk: 100, def: 100, cost: 0, blockCnt: 0, bat: 1 },
+};
 /** S3's search area when the data carries none (x-2: the 5 × 5 square around him without its corners). */
 const X2 = Object.freeze([[2, -1], [2, 0], [2, 1], [1, -2], [1, -1], [1, 0], [1, 1], [1, 2], [0, -2], [0, -1], [0, 0], [0, 1],
   [0, 2], [-1, -2], [-1, -1], [-1, 0], [-1, 1], [-1, 2], [-2, -1], [-2, 0], [-2, 1]]);
@@ -197,6 +203,7 @@ function installMeansTick(battle) {
 
 export default {
   char_4037_demetr: (bb, chess) => {
+    const advisor = isAdvisor(chess?.chessId);
     const tb = traitBb(chess);       // FGT-Y: attack_speed / hp_ratio
     const t0 = talentBb(chess, 0);   // 家族手段 (FGT-Y stage 3: def −0.08, max_add_on_scale 0.5)
     const t1 = talentBb(chess, 1);   // 街头直觉
@@ -222,13 +229,17 @@ export default {
       if (occ) return occ === st.bond;
       return !battle.isReservedTile(r, c);
     };
-    /** The first ground enemy of the x-2 around his located tile standing on a tile he may take. */
-    const pickTarget = (battle, unit, st) => {
-      const keys = absoluteRangeKeys(area, st.home[0], st.home[1], unit.dir, 0);
+    /** The first ground enemy in the given range standing on a tile he may take. */
+    const pickTarget = (battle, unit, st, keys) => {
       const list = battle.enemiesInKeys(keys, unit, { canHitFly: false, groundOnly: true })
         .filter((e) => !e.isFlying && tileOk(battle, unit, st, Math.round(e.y), Math.round(e.x)));
       sortEnemyTargets(battle, unit, list, unit.profile?.priority ?? null);
       return list[0] ?? null;
+    };
+    // 军师 always uses the current range of his own 少主, including after a move on a shared field.
+    const assistTarget = (battle, unit, st) => {
+      const young = battle.allyUnits.find(a => a.kind === 'op' && a.ownerId === unit.ownerId && isYoung(a.defId) && up(a) && !a.hidden);
+      return young && pickTarget(battle, unit, st, young.rangeKeys);
     };
     const retreatBond = (battle, st) => {
       if (st.bond && st.bond.alive) battle.retreat(st.bond, { reason: 'expired', permanent: true });
@@ -242,13 +253,19 @@ export default {
       const fromX = unit.x, fromY = unit.y;
       if (!battle.moveRedeploy(unit, r, c)) return false;
       battle.fx('teleport', { x: unit.x, y: unit.y, id: unit.id, fromX, fromY });
-      if (!home && !(st.bond && st.bond.alive)) st.bond = battle.spawnToken(unit, BOND, hr, hc, { untargetable: true, kit: bondKit() });
+      if (!home && !(st.bond && st.bond.alive)) {
+        const def = advisor && !battle.tokenDef(BOND, unit) ? ADVISOR_BOND : undefined;
+        st.bond = battle.spawnToken(unit, BOND, hr, hc, { untargetable: true, kit: bondKit(), def });
+      }
       return true;
     };
     /** FlyToTarget(Second): move onto the next target's tile; false without one (or when he cannot act). */
-    const flyTo = (battle, unit, st) => {
+    const flyTo = (battle, unit, st, assistOnly = false) => {
       if (!up(unit) || !unit.canAct || st.undead) return false;
-      const t = pickTarget(battle, unit, st);
+      const assist = advisor && assistTarget(battle, unit, st);
+      // The extra check runs during the skill too. Never re-trigger deployment while already in position.
+      if (assistOnly && (!assist || (Math.round(assist.y) === unit.tileR && Math.round(assist.x) === unit.tileC))) return false;
+      const t = assist || pickTarget(battle, unit, st, absoluteRangeKeys(area, st.home[0], st.home[1], unit.dir, 0));
       if (!t || !moveTo(battle, unit, st, Math.round(t.y), Math.round(t.x))) return false;
       st.next = battle.time + idle;
       return true;
@@ -275,6 +292,7 @@ export default {
           onTick({ battle, unit }) {
             const st = unit.mem.demetrS3;
             if (!st) return;
+            if (advisor && flyTo(battle, unit, st, true)) { st.retarget = false; return; }
             // the elite / leader he attacked last fell: FlyToTargetSecond at once (one try; the idle timer runs on)
             if (st.retarget) {
               st.retarget = false;
@@ -344,6 +362,24 @@ export default {
         } },
       ],
       install(battle, unit) {
+        if (advisor && unit.skill?.id === S3) {
+          // Timed DEFAULT skills check addTriggerRange every tick. Keep the original x-2 trigger and
+          // allow a distant legal assist to start 清算 even when nobody is near 军师.
+          unit.skill.setTrigger('DEFAULT');
+          unit.skill.addTriggerRange(() => {
+            const ranges = [absoluteRangeKeys(area, unit.tileR, unit.tileC, unit.dir, 0)];
+            const target = assistTarget(battle, unit, {});
+            if (target) ranges.push([posKey(target)]);
+            return ranges;
+          });
+        }
+        if (unit.defId === ADVISOR_ELITE) {
+          statBuff(battle, unit, 'talent:bellone:advisor', { hpPct: 2, spRecoveryMul: 2 });
+          // A separate attack roll, multiplicative with 清算's own roll below. No equipment proc damage.
+          onHitBy(battle, unit, (c) => {
+            if (c.dmg.isAttack && battle.rng.chance(0.15)) c.dmg.amount *= 1.8;
+          });
+        }
         // FGT-Y: 生命值高于50%时攻击速度+10
         const aspd = num(tb.attack_speed);
         if (aspd) toggleBuff(battle, unit, 'trait:demetr:aspd', () => unit.hpRatio > num(tb.hp_ratio, 0.5), { aspd });

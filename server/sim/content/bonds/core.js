@@ -45,6 +45,7 @@ import * as items from '../items.js';
 import { FORCED_EXIT } from '../../constants.js';
 import { damageAttackType, isHpLoss } from '../../attack.js';
 import { msg } from '../../../../shared/i18n.js';
+import { YOUNG_ELITE } from '../../../../shared/bellone.js';
 import { bbCap } from '../../../../shared/plugins/officialBounds.js';
 import { textFinite } from '../../../../shared/plugins/textNumber.js';
 import * as reg from './regulation.js';
@@ -620,7 +621,9 @@ function installSiracusa(battle, pid, bb, members) {
     const L = S.bondLayers(battle, pid, 'siracusaShip');
     const dur = num(bb.base_duration, 0) + num(bb.duration_per_stack, 0) * L;
     if (!(dur > 0)) return;
-    battle.addBuff(unit, { key: 'bond:siracusa', duration: dur, mods: { aspd: num(bb.base_attack_speed, 0) + num(bb.attack_speed_per_stack, 0) * L } });
+    // Only the elite 少主's speed is permanent. The six-member stealth keeps its deployment timer.
+    battle.addBuff(unit, { key: 'bond:siracusa', duration: unit.defId === YOUNG_ELITE ? Infinity : dur,
+      mods: { aspd: num(bb.base_attack_speed, 0) + num(bb.attack_speed_per_stack, 0) * L } });
     if (!six) return;
     unit.mem.siraStealthEnd = Infinity;
     const off = ({ unit: u }) => { u.mem.siraStealthEnd = battle.time; };

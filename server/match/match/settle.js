@@ -4,6 +4,8 @@
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
 import { PHASE } from '../../../shared/constants.js';
+import { youngLoss } from '../../../shared/bellone.js';
+import { huntDue } from '../../../shared/belloneHunt.js';
 import { uniteSurvivors } from '../unite.js';
 import { buildResult } from '../results.js';
 import { FLOW_TICKER_PRIORITY, DELAYS, applyTempLayers, commitBattleLayerGains } from './common.js';
@@ -37,8 +39,13 @@ export class MatchSettle {
     const alive = this.alivePlayers();
     for (const ps of alive) {
       const r = this.lastResults.get(ps.playerId) || { leaked: [], perfect: true, coins: 0, layerGains: {}, killed: 0, damageDealt: 0 };
+      // Keep the board unchanged through 联防 and settlement. Promotion happens at the next preparation.
+      if (r.belloneHunted === true && huntDue(ps, this.gd, this.round)) ps.belloneHunted = true;
       const counted = (r.leaked || []).filter((l) => l && l.counted !== false).length;
-      const loss = uniteRan && plan.leakers.includes(ps) ? Math.min(cap, survivors.get(ps.playerId) || 0) : Math.min(cap, counted);
+      const up = uniteResult?.perPlayer?.[ps.playerId];
+      const leakers = uniteRan && plan.leakers.includes(ps) ? survivors.get(ps.playerId) || 0 : counted;
+      // A successful defense can prevent a leak, never a death already recorded in the personal field.
+      const loss = Math.min(cap, leakers) + youngLoss(ps, r) + youngLoss(ps, up);
       if (this.uniteResultView) this.uniteResultView.losses[ps.playerId] = loss;
       ps.lp -= loss;
       ps.stats.lpLost += loss;
@@ -46,14 +53,13 @@ export class MatchSettle {
       ps.stats.kills += Number(r.killed) || 0;
       ps.stats.dmgDealt += Number(r.damageDealt) || 0;
       ps.stats.healing += Number(r.healingDone) || 0;
-      if (r.perfect !== false && counted === 0) ps.stats.perfectRounds++;
+      if (r.perfect !== false && counted === 0 && loss === 0) ps.stats.perfectRounds++;
       // 完美连胜 (§37.148): a round that cost no LP (the official 完美作战: AUTOCHESS_REST_NO_HP_LOSS) adds to the streak.
       // A leaker whose counted leaks a teammate's 联防 stopped (loss 0) still ends it: its own battle let enemies through
       // (the owner, 2026-11-14 「自己漏了但是队友成功联防漏怪的人的完美连胜也该中断」, §37.201)
       ps.stats.perfectStreak = loss > 0 || counted > 0 ? 0 : (ps.stats.perfectStreak || 0) + 1;
       // bounty coins (own battle + unite kills) are credited to the next prep
       let coins = Math.max(0, Math.trunc(Number(r.coins) || 0));
-      const up = uniteResult && uniteResult.perPlayer && uniteResult.perPlayer[ps.playerId];
       if (up) {
         coins += Math.max(0, Math.trunc(Number(up.coins) || 0));
         ps.stats.dmgDealt += Number(up.damageDealt) || 0;
@@ -72,7 +78,7 @@ export class MatchSettle {
       this._charDamageTickers(ps, r);
       // Preserve the own-battle pool through SETTLE. Conversion runs when the next prep actually opens.
       applyTempLayers(this.gd, ps, r);
-      this.dispatch(ps, 'onBattleResult', { result: r, lpLoss: loss, perfect: counted === 0 && r.perfect !== false, unite: uniteResult || null });
+      this.dispatch(ps, 'onBattleResult', { result: r, lpLoss: loss, perfect: counted === 0 && loss === 0 && r.perfect !== false, unite: uniteResult || null });
       ps.recompute();
     }
     this.eliminateBroken();

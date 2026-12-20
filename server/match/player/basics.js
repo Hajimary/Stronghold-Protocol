@@ -8,6 +8,7 @@
 // the player state).
 
 import { PHASE } from '../../../shared/constants.js';
+import { isBellonePiece } from '../../../shared/bellone.js';
 import { msg, dn } from '../../../shared/i18n.js';
 import { checkLoadout, checkLoadoutOps, cultivationCharIds, checkNotOwned, resolveLoadout, charPotentialChanges, checkSkinSelection, operatorCharIds } from '../../../shared/protocol.js';
 import { cultivationOf } from '../../../shared/potential.js';
@@ -40,6 +41,7 @@ export class PlayerBasics {
    * temp (_putTemp); a piece put there by other means counts as due at the current (or next) prep.
    */
   tempDue(piece) {
+    if (isBellonePiece(piece?.id)) return Infinity;
     if (piece && this.equipHand && this.temp.slice(0, TEMP_SIZE).includes(piece)) return Infinity;
     const due = piece ? this._tempDue.get(piece.uid) : undefined;
     return Number.isInteger(due) ? due : this.prepsEnded;

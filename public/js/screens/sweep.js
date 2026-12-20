@@ -21,6 +21,7 @@
 import { useMemo, useState } from '../../vendor/hooks.module.js';
 import { html, Button, Icon, Modal, TierChip, roman } from '../ui/components.js';
 import { Img, RichText, GIcon } from '../ui/gameComponents.js';
+import { bandArtClass } from '../strategyArt.js';
 import { bondIconUrl, bandIconUrl, enemyIconUrl, factionIconUrl, chessAvatarUrl, itemIconUrl } from '../ui/assetUrls.js';
 import { attackInterval, fmtNum } from '../ui/gameLogic.js';
 import { abilityRows } from '../ui/abilityLines.js';
@@ -140,11 +141,11 @@ export function equipReportGroups(items) {
 // ---- small pieces ------------------------------------------------------------------------------------------------------
 
 /** The big square at the top of the left panel (bracket corners, a ring behind a glyph or the art). */
-function Hero({ src, glyph = false, art = false, item = false, name, sub = null, fallback, badge = null }) {
+function Hero({ src, glyph = false, art = false, bandId = null, item = false, name, sub = null, fallback, badge = null }) {
   return html`<div class=${cx('sw-hero', item && 'sw-hero--item')}>
     <span class=${cx('sw-hero__box', glyph && 'is-glyph', art && 'is-art', item && 'is-item')}>
       <i class="sw-hero__c sw-hero__c--tl"></i><i class="sw-hero__c sw-hero__c--br"></i>
-      <span class="sw-hero__img"><${Img} src=${src} fallback=${fallback} /></span>
+      <span class=${cx('sw-hero__img', bandArtClass(bandId))}><${Img} src=${src} fallback=${fallback} /></span>
       ${badge}
     </span>
     <h3 class="sw-hero__name">${name}</h3>
@@ -234,7 +235,7 @@ function BandPanel({ band, m }) {
   const modes = (Array.isArray(band.modeTypeList) ? band.modeTypeList : []).filter((k) => MODE_NAME[k]);
   const bonds = (Array.isArray(band.bondIds) ? band.bondIds : []).map((id) => data.lookup('bonds', id)).filter(Boolean);
   return html`<div class="sw-detail">
-    <${Hero} src=${bandIconUrl(m, band.bandId)} art=${true} name=${band.name}
+    <${Hero} src=${bandIconUrl(m, band.bandId)} art=${true} bandId=${band.bandId} name=${band.name}
       fallback=${html`<span class="sw-hero__txt">${[...(band.name || '?')][0]}</span>`} />
     <div class="sw-facts">
       <span class="sw-pill">${t('初始生命值')}<b class="num">${band.totalHp ?? '—'}</b></span>
@@ -253,7 +254,7 @@ function BandsTab({ m, sel, onSel }) {
   const all = (data.list('bands') || []).filter((b) => b && b.bandId).sort((a, b) => (a.sortId ?? 99) - (b.sortId ?? 99));
   return html`<${Section} name=${t('策略')} glyph=${html`<${Icon} name="rook" />`} count=${all.length}>
     ${all.map((b) => html`<${Tile} key=${b.bandId} kind="band" on=${sel === b.bandId} onClick=${() => onSel(b.bandId)} title=${b.name}>
-      <span class="sw-face"><${Img} src=${bandIconUrl(m, b.bandId)} fallback=${html`<span class="sw-face__txt">${[...(b.name || '?')][0]}</span>`} /></span>
+      <span class=${cx('sw-face', bandArtClass(b.bandId))}><${Img} src=${bandIconUrl(m, b.bandId)} fallback=${html`<span class="sw-face__txt">${[...(b.name || '?')][0]}</span>`} /></span>
       <span class="sw-tile__cap">${b.name}</span>
       <span class="sw-tile__hp num" title=${t('初始生命值')}>${b.totalHp}</span>
     <//>`)}

@@ -6,6 +6,7 @@
 // 「装备定期存折的文案错误的把函数写进去了」).
 
 import { t } from '../../../shared/i18n.js';
+import { isBellonePiece, isYoung } from '../../../shared/bellone.js';
 import { HAROLD_LAYERS, haroldBonuses, isHaroldGarrison } from '../../../shared/harold.js';
 
 const SHOW_TAG = /\{showtag_value_(\d+)\}/g;
@@ -54,6 +55,15 @@ export function garrisonText(g, piece = null, { plain = false, chess = null } = 
   }
   const text = plain ? g?.desc : g?.descRaw || g?.desc;
   const base = fillShowTags(text, piece?.garrisonTags?.[g?.garrisonId], garrisonShowStart(g));
+  if (isBellonePiece(chess?.chessId) && chess.garrisonIds?.[0] === g?.garrisonId) {
+    return [base, ...(isYoung(chess.chessId) ? [
+      t('仅可在地面行走，阻挡敌人时停下攻击，清除阻挡后继续移动。阵亡时，回合结算扣除1点生命。'),
+      t('狩猎精锐后，生命上限+150%，攻击力+120%，已激活的叙拉古部署攻速加成永久生效。'),
+    ] : [
+      t('三技能期间优先闪身攻击少主范围内的地面敌人，技能结束后归位。'),
+      t('狩猎精锐后，生命上限+200%，技力恢复速度+100%，普攻有15%概率造成180%伤害，与三技能倍率相乘。'),
+    ])].join('\n');
+  }
   // Extend only Harold's season 3 primary 特质. His separate 获得时 record stays unchanged.
   if (!isHaroldGarrison(chess) || chess.garrisonIds[0] !== g?.garrisonId) return base;
   const { sp, atkPercent } = haroldBonuses(chess.isGolden);

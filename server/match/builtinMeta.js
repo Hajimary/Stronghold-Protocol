@@ -30,6 +30,7 @@
 
 import { getData } from '../data.js';
 import { itemKey } from './gamedata.js';
+import { reservedChess } from './pool.js';
 import { msg, dn } from '../../shared/i18n.js';
 import { chessIsDiy } from '../../shared/itemRules.js';
 
@@ -57,8 +58,9 @@ function rollSameBond(ctx, bonds, maxTier, exclude = null) {
 }
 
 /** 信标: the living teammate (not the caller) with the most members of `bonds` ("相应盟约人数最多"), ties at random; null without one. */
-function mostBondMate(ctx, bonds, minCount = 0) {
-  const mates = ctx.teammates();
+function mostBondMate(ctx, bonds, chessId, minCount = 0) {
+  // A strategy ban is permanent. Never queue a pending gift for a seat that cannot receive it.
+  const mates = ctx.teammates().filter(t => !reservedChess(ctx.chessRecord(chessId), t.bandId()));
   if (!mates.length) return null;
   let best = -1;
   let pick = [];
@@ -199,7 +201,7 @@ const ITEM_HANDLERS = {
       }
       if (ids.length) ctx.offerChess(ids, { source: 'item', tier });
       // co-op: next prep, send the original chess to the teammate with the most members of its bonds
-      const to = mostBondMate(ctx, bonds);
+      const to = mostBondMate(ctx, bonds, original);
       if (to) ctx.addEffect({ id: `gift:${ev.item.uid}`, key: 'effect:builtin_gift', hidden: true, battle: false, params: { toPlayerId: to.playerId, chessId: original, bonds } });
     },
   },
@@ -234,7 +236,7 @@ const ITEM_HANDLERS = {
       if (!target) return;
       if (chessIsDiy(ctx.chessRecord(target.id))) { ev.error = 'BAD_TARGET'; ev.detail = 'diy'; return; }
       const bonds = ctx.pieceBonds(target.uid);
-      const to = mostBondMate(ctx, bonds, 1);
+      const to = mostBondMate(ctx, bonds, target.id, 1);
       ctx.destroyPiece(target.uid);
       if (to) ctx.addEffect({ id: `gift:${ev.item.uid}`, key: 'effect:builtin_gift', hidden: true, battle: false, params: { toPlayerId: to.playerId, chessId: target.id, bonds } });
       else ctx.grantChess(target.id);
@@ -286,7 +288,8 @@ const ITEM_HANDLERS = {
       const rec = ctx.gd.item(ev.item.id);
       const perfectOnly = !!(rec && typeof rec.desc === 'string' && rec.desc.includes('完美'));
       const cards = ((ctx.data.choices && ctx.data.choices.cards && ctx.data.choices.cards.bounty) || [])
-        .filter((c) => c && c.tier <= 2 && (perfectOnly ? c.payout === 'perfect' : c.payout === 'kill') && ctx.gd.enemy(c.enemyKey) && !ctx.gd.inactiveEnemies.has(c.enemyKey));
+        .filter((c) => c && c.tier <= 2 && (perfectOnly ? c.payout === 'perfect' : c.payout === 'kill') && ctx.gd.enemy(c.enemyKey)
+          && !ctx.gd.inactiveEnemies.has(c.enemyKey) && ctx.bountyAvailable?.(c) !== false);
       const card = ctx.rng.pick(cards);
       if (!card) { ev.error = 'BAD_TARGET'; ev.detail = 'no bounty available'; return; }
       ctx.addBounty(card);
@@ -347,7 +350,7 @@ const ITEM_HANDLERS = {
         if (id) ids.push(id);
       }
       if (ids.length) ctx.offerChess(ids, { source: 'item', tier, picks: Math.min(picks, ids.length) });
-      const to = mostBondMate(ctx, bonds);
+      const to = mostBondMate(ctx, bonds, original);
       if (to) ctx.addEffect({ id: `gift:${ev.item.uid}`, key: 'effect:builtin_gift', hidden: true, battle: false, params: { toPlayerId: to.playerId, chessId: original, bonds } });
     },
   },
@@ -523,7 +526,9 @@ const EFFECT_HANDLERS = {
       const p = ref.params || {};
       const rec = p.chessId ? ctx.gd.chess(p.chessId) : null;
       if (!rec) { ctx.removeEffect(ref.id); return; }
-      const to = ctx.player(p.toPlayerId) || mostBondMate(ctx, Array.isArray(p.bonds) ? p.bonds : rec.bonds || []);
+      const receiver = ctx.player(p.toPlayerId);
+      const to = receiver && !reservedChess(rec, receiver.bandId()) ? receiver
+        : mostBondMate(ctx, Array.isArray(p.bonds) ? p.bonds : rec.bonds || [], p.chessId);
       if (!to) { ctx.removeEffect(ref.id); return; }
       if (!to.grantChess(p.chessId)) return;
       ctx.removeEffect(ref.id);

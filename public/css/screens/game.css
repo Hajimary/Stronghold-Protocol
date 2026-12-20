@@ -998,6 +998,14 @@
 .gm.is-boss .gm__ui-slot { bottom: .3rem; max-height: calc(50% - 1.2rem); }
 .chud__bottom { position: absolute; left: 50%; bottom: .3rem; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .12rem; pointer-events: none; }
 .chud__bottom > * { pointer-events: auto; }
+.chud__bottom--move { flex-direction: row; }
+.chud__move {
+  display: flex; align-items: center; white-space: nowrap; color: var(--mint-400); font-size: max(.18rem, 12px);
+  background: rgba(8, 11, 10, .94); border: 1px solid var(--mint-500);
+}
+.chud__move span { padding: 0 .16rem; }
+.chud__move button { min-height: max(.48rem, 32px); padding: 0 .2rem; border: 0; background: var(--mint-500); color: var(--text-on-mint); font-size: inherit; font-weight: 700; }
+.chud__move button:hover { background: var(--mint-400); }
 .chud__msg {
   display: flex; align-items: center; gap: .1rem; padding: .1rem .3rem; font-size: .19rem; color: var(--text-hi);
   background: rgba(8, 11, 10, .90); background: color-mix(in srgb, var(--bg-ink) 90%, transparent); border: 1px solid var(--line-2); border-radius: .3rem; white-space: nowrap;

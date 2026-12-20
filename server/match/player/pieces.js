@@ -9,6 +9,7 @@
 import { tileKey, boardOrder, freeSlot } from '../board.js';
 import { TEMP_SIZE } from './common.js';
 import { N_, msg, dn } from '../../../shared/i18n.js';
+import { isBellonePiece } from '../../../shared/bellone.js';
 
 export class PlayerPieces {
   /** Free slot in the card's regular row (equipment has its own row only in 规程). */
@@ -25,7 +26,9 @@ export class PlayerPieces {
     const rec = piece.kind === 'item' ? this.gd.item(piece.id) : piece.kind === 'token' ? this.gd.token(piece.id) : this.fieldRecord(this.gd.chess(piece.id));
     this.m.toast(this, 'warn', msg(piece.kind === 'item'
       ? N_('装备区已满，{name}进入暂存') : N_('手牌已满，{name}进入暂存'), { name: dn(rec?.name || piece.id) }));
-    this.m.toast(this, 'warn', N_('有空位时自动移入；休整期结束时仍在暂存的单位将被销毁'));
+    this.m.toast(this, 'warn', isBellonePiece(piece.id)
+      ? N_('少主和军师会保留在暂存区，有空位时自动移入整备区。')
+      : N_('有空位时自动移入；休整期结束时仍在暂存的单位将被销毁'));
   }
 
   _stowSplit(piece, { allowTemp = true, preferIdx = null } = {}) {

@@ -5,6 +5,8 @@
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
 import { PHASE, ERR } from '../../../shared/constants.js';
+import { BELLONE } from '../../../shared/bellone.js';
+import { isWolfBounty } from '../../../shared/belloneHunt.js';
 import { generateDraft, applyCard, bountyBattles, isMultiRoundBounty, bountyCard } from '../choices.js';
 import { onPickCard } from '../botEmotes.js';
 import { weightedPick } from '../waves.js';
@@ -14,8 +16,17 @@ import { OK, fail, DELAYS } from './common.js';
 const PERSONAL_OFFER_SIZE = 3;
 
 export class MatchSpDraft {
+  // The reservation is match-wide from the strategy draft onward. Never mutate shared data or disable the enemy
+  // itself: other rooms still draw that bounty, while the hunter needs the enemy in this room.
+  bountyAvailable(card) {
+    return !isWolfBounty(card) || !this.order.some(ps => ps.bandId === BELLONE);
+  }
+
   enterSpDraft() {
-    const draft = generateDraft(this.gd, this.rngDraft, this.round, { stageId: this.stageId, bondAvailable: (bondId) => this.bondLive(bondId), itemAvailable: id => this.itemPool.canGain(id) });
+    const draft = generateDraft(this.gd, this.rngDraft, this.round, {
+      stageId: this.stageId, bondAvailable: (bondId) => this.bondLive(bondId),
+      itemAvailable: id => this.itemPool.canGain(id), bountyAvailable: card => this.bountyAvailable(card),
+    });
     const alive = this.alivePlayers();
     if (!draft || !alive.length) { this.beforePrepOffers(); return; }
     this.phase = PHASE.SP_DRAFT;
@@ -134,6 +145,7 @@ export class MatchSpDraft {
     if (!ps.alive) return fail(ERR.ELIMINATED);
     if (ps.ready) return fail(ERR.WRONG_PHASE, 'ready');
     if (ps.personalChoice) return fail(ERR.BAD_TARGET, '请先完成当前教鞭选择'); // i18n-ignore: developer error detail
+    candidates = candidates.filter(c => this.bountyAvailable(c));
     if (!candidates.length) return fail(ERR.BAD_TARGET, '当前没有可用的战术特训'); // i18n-ignore: developer error detail
     const cards = this.rngMeta.shuffle(candidates.slice()).slice(0, PERSONAL_OFFER_SIZE);
     ps.personalChoice = { id: `${this.battlePrefix}.choice.${this.nextUid()}`, round: this.round, sourceItemId, cards };
@@ -172,7 +184,7 @@ export class MatchSpDraft {
   }
 
   addBounty(ps, card) {
-    if (!ps || !card || !this.gd.enemy(card.enemyKey)) return null;
+    if (!ps || !card || !this.gd.enemy(card.enemyKey) || !this.bountyAvailable(card)) return null;
     // a multi-round card lasts MULTI_ROUND_BOUNTY_BATTLES battles (choices.js; the user's call after playtest #6)
     const rounds = bountyBattles(card);
     const b = {
@@ -228,7 +240,7 @@ export class MatchSpDraft {
    * bonds (the player's data view: a slotted slot's operator) — 0.2.0 WE2.
    * @returns {{ kind: 'item'|'chess', id: string, golden?: boolean } | null}
    */
-  rollPool(poolId, { shopLevel = 6, extra = null, chessOf = null, exclude = [] } = {}) {
+  rollPool(poolId, { shopLevel = 6, extra = null, chessOf = null, exclude = [], player = null } = {}) {
     const pools = this.gd.choices.pools && typeof this.gd.choices.pools === 'object' ? this.gd.choices.pools : {};
     const p = typeof poolId === 'string' && Object.hasOwn(pools, poolId) ? pools[poolId] : null;
     if (!p || typeof p !== 'object') return null;
@@ -242,7 +254,7 @@ export class MatchSpDraft {
     const free = (id) => {
       if (typeof id !== 'string' || !this.gd.chess(id)) return false;
       const rec = typeof chessOf === 'function' ? chessOf(id) : this.gd.chess(id);
-      if (this.chessExcluded(rec)) return false;
+      if (this.chessExcluded(rec, player)) return false;
       const base = this.gd.baseIdOf(id);
       return !this.pool.has(base) || this.pool.left(base) > 0;
     };
@@ -259,6 +271,7 @@ export class MatchSpDraft {
       const bond = typeof p.bond === 'string' ? p.bond : null;
       const recOf = typeof chessOf === 'function' ? chessOf : (cid) => this.gd.chess(cid);
       id = this.pool.roll(rng, {
+        player,
         tier: Number.isInteger(p.tier) ? p.tier : null,
         maxTier,
         filter: (cid, e) => e.tier >= minTier && (!bond || (Array.isArray(recOf(cid)?.bonds) && recOf(cid).bonds.includes(bond))),

@@ -57,6 +57,7 @@
 //     the list behind the title screen's 「本服务器安装了 N 个插件」 (that count is the server's).
 
 import { createStore, loadPref, savePref, store as appStore } from './store.js';
+import { installBelloneFiles } from '../../shared/belloneData.js';
 import { data as dataStore } from './data.js';
 import { net as appNet } from './net.js';
 import { cosmetics, loadVisual, visualNow } from './cosmetics.js';
@@ -709,6 +710,7 @@ export async function loadContentSet(cs, { fetch: doFetch = defaultFetch, retryD
     if (scriptExecution(scripts) !== (sandbox ? 'sandbox' : 'trusted')) throw new Error('script execution mode mismatch');
     if (!sandbox) { await checkBrowserScripts(scripts,cs,doFetch); nativeVerified = true; }
   }
+  installBelloneFiles(values);
   return { cs, index, values, bounds, ...(index.version ? { version: index.version } : {}), scripts, nativeVerified, canSim: !listed(index.scripts).length || consent || sandbox };
 }
 
@@ -786,6 +788,7 @@ export async function loadVersionSet(cs, id, { fetch: doFetch = defaultFetch, re
   const indexOut = { ...index };
   if (Object.keys(i18n).length) indexOut.i18n = i18n;
   else delete indexOut.i18n;
+  installBelloneFiles(values);
   return { cs, index: indexOut, values, bounds, version: id, scripts: [], canSim: true, nativeVerified: false };
 }
 

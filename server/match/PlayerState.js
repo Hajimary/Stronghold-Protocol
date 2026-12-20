@@ -161,6 +161,7 @@ export class PlayerState {
     this.alive = true;
     this.lp = 0;
     this.bandId = null;
+    this.belloneHunted = false;
     this.command = null;
     this.commandMarks = [];
     this.commandDrafts = [];

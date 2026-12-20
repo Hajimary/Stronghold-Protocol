@@ -10,6 +10,7 @@ import { hasTraitFor } from '../operatorTraits.js';
 import { pieceDir, parseDir, mergeTile } from '../board.js';
 import { MAX_OFFER_SLOTS } from './common.js';
 import { onMerge } from '../botEmotes.js';
+import { ADVISOR, ADVISOR_ELITE, BELLONE, YOUNG, YOUNG_ELITE, isBellonePiece } from '../../../shared/bellone.js';
 
 /**
  * 精英化 keeps the sale price (the owner, 2026-11-14: 「精英化应该继承售价的」, DESIGN §37.209): the elite takes the highest
@@ -34,6 +35,34 @@ export function carrySellPrice(elite, copies, table) {
 }
 
 export class PlayerAcquire {
+  /** Strategy grants have no pool copies and cannot be requested through normal gain hooks. */
+  grantBellone(id) {
+    if (!this.alive || this.bandId !== BELLONE || (id !== YOUNG && id !== ADVISOR) || !this.gd.chess(id)) return null;
+    if (this.someChess(p => this.gd.baseIdOf(p.id) === id)) return null;
+    const piece = this.newPiece('chess', id);
+    this.stow(piece, { allowTemp: true });
+    this.recompute();
+    return piece;
+  }
+
+  /** First prep after the hunt. Keep both identities, equipment, board position and facing. */
+  promoteBellone() {
+    if (!this.alive || this.bandId !== BELLONE || !this.belloneHunted) return false;
+    let changed = false;
+    for (const piece of this.allChess()) {
+      const id = piece.id === YOUNG ? YOUNG_ELITE : piece.id === ADVISOR ? ADVISOR_ELITE : null;
+      if (!id || !this.gd.chess(id)) continue;
+      piece.id = id;
+      this._reconcileTokensFor(piece);
+      changed = true;
+    }
+    if (changed) {
+      this.invalidateDeployMap();
+      this.recompute();
+    }
+    return changed;
+  }
+
   /** Normal copies of a base chess currently owned (board/hand/temp). */
   countCopies(baseId) {
     let n = 0;
@@ -64,7 +93,7 @@ export class PlayerAcquire {
     const rec = this.gd.chess(chessId);
     // a DIY slot is only ever this player's own 自选 piece: a slot it has not filled has no body (甄选干员) to gain
     // nothing is gained while solo 规程's core group can still change (the briefing: a switch rebuilds the pool)
-    if (!rec || (rec.isDiy && !rec.diyFor) || this.m.bondChoiceOpen?.() || this.m.chessExcluded(rec)) return null;
+    if (!rec || (rec.isDiy && !rec.diyFor) || this.m.bondChoiceOpen?.() || this.m.chessExcluded(rec, this)) return null;
     const base = this.gd.baseIdOf(chessId);
     const need = rec.isGolden ? this.gd.goldenCopies : 1;
     // the shared pool, or this player's stock of a slotted 自选 piece (player/diy.js poolOf)
@@ -183,7 +212,8 @@ export class PlayerAcquire {
    */
   transformChess(piece, newId) {
     const loc = this.find(piece.uid);
-    if (!loc || loc.piece.kind !== 'chess' || !this.gd.chess(newId) || this.m.chessExcluded(this.gd.chess(newId))) return null;
+    if (!loc || loc.piece.kind !== 'chess' || isBellonePiece(loc.piece.id)
+      || !this.gd.chess(newId) || this.m.chessExcluded(this.gd.chess(newId), this)) return null;
     // Remove the original carrier, its summons, and its pool occupation.
     this._detach(loc);
     this.removeTokensOf(piece.uid);
@@ -229,13 +259,13 @@ export class PlayerAcquire {
     const ro = this.gd.rewardOffer();
     const t = Number.isInteger(tier) ? tier : Math.min(this.shop.level + ro.tierOffset, ro.maxTier);
     // an offer never shows one operator twice, whoever built the list (user playtest #6 item 19)
-    let list = Array.isArray(ids) ? [...new Set(ids)].filter((id) => this.gd.chess(id) && !this.m.chessExcluded(this.gd.chess(id))) : null;
+    let list = Array.isArray(ids) ? [...new Set(ids)].filter((id) => this.gd.chess(id) && !this.m.chessExcluded(this.gd.chess(id), this)) : null;
     if (!list) {
       list = [];
       const fresh = (id) => !list.includes(id);
       for (let i = 0; i < ro.count; i++) { // loop-cap: rewardOffer().count ≤ MAX_OFFER_SLOTS
         let id = null;
-        for (let tt = t; tt >= 1 && !id; tt--) id = this.m.pool.roll(this.m.rngShop, { tier: tt, filter: fresh, extra: this.diyStockEntries() });
+        for (let tt = t; tt >= 1 && !id; tt--) id = this.m.pool.roll(this.m.rngShop, { player: this, tier: tt, filter: fresh, extra: this.diyStockEntries() });
         if (id) list.push(id);
       }
     }

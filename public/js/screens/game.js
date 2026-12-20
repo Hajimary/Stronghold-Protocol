@@ -166,6 +166,7 @@ import { spTurnCueKey } from '../ui/gameLogic/phases.js';
 import { HUD_HZ_MS, MERGE_HL, SEL_RANGE, cx } from './game/marks.js';
 import { keepEarly, audioEarly } from './game/early.js';
 import { MatchEnded, PausedOverlay } from './game/overlays.js';
+import { useBelloneMove } from './game/belloneMove.js';
 import { inspectRange } from './game/range.js';
 import { t, tParts } from '../../../shared/i18n.js';
 import { buyVoiceTrigger, themeViewSnap } from '../../../shared/uiTheme.js';
@@ -645,7 +646,7 @@ function MatchScreen() {
   const lastFieldRef = useRef(null);
   const viewModeRef = useRef(null);
   const snapUnitsRef = useRef(new Map());
-  const bondTimerSnapRef = useRef(null);
+  const latestSnapRef = useRef(null);
   // the shown battle's device units (crates / “双眼皮” turrets: UnitInfo by id) — the meta's `units` plus the 'spawn' events,
   // for the tap on a device (gameLogic.deviceTipAt); the renderer's pick skips devices, a tap on one lands in tileClick
   const deviceUnitsRef = useRef(new Map());
@@ -765,7 +766,7 @@ function MatchScreen() {
     reentryRef.current = null;
     viewModeRef.current = 'battle';
     snapUnitsRef.current = new Map();
-    bondTimerSnapRef.current = null;
+    latestSnapRef.current = null;
     const early = evBufRef.current.get(field.fieldId);
     evBufRef.current.delete(field.fieldId);
     // Crates and turrets are absent from a start-of-battle meta and arrive once, as spawn events. Re-entering the
@@ -815,7 +816,7 @@ function MatchScreen() {
       });
     }
     if (earlySnap) {
-      bondTimerSnapRef.current = earlySnap;
+      latestSnapRef.current = earlySnap;
       view.pushSnapshot(earlySnap);
       if (Array.isArray(earlySnap.units)) {
         snapUnitsRef.current = new Map(earlySnap.units.filter(Array.isArray).map((t) => [t[0], t]));
@@ -857,7 +858,7 @@ function MatchScreen() {
       snapBufRef.current.delete(msg.fieldId);
       if (msg.fieldId === lastFieldRef.current) {
         reentryRef.current = msg.fieldId;
-        bondTimerSnapRef.current = null;
+        latestSnapRef.current = null;
       }
     };
     // the field the view shows now (null while a re-entry of it is pending: its frames are buffered)
@@ -869,7 +870,7 @@ function MatchScreen() {
         if (typeof snap.fieldId === 'string') snapBufRef.current.set(snap.fieldId, snap);
         return;
       }
-      bondTimerSnapRef.current = snap;
+      latestSnapRef.current = snap;
       view?.pushSnapshot(snap);
       if (Array.isArray(snap.units)) {
         const mp = new Map();
@@ -1543,6 +1544,7 @@ function MatchScreen() {
       view.on('pieceClick', (e) => {
         if (!e) return;
         audio.sfx('click', { volume: 0.4 });
+        if (live.current.belloneMove?.tap(e)) return;
         // an enemy of the preview pen (research 09 §2.2 "Intel": tap it for its detail card)
         const penKey = previewEnemyKey(e);
         if (penKey) { setDetail({ kind: 'enemy', id: penKey }); return; }
@@ -1564,6 +1566,7 @@ function MatchScreen() {
       view.on('tileClick', (t) => {
         if (!t || !Number.isInteger(t.row) || !Number.isInteger(t.col)) return;
         const L = live.current;
+        if (L.belloneMove?.tap(t)) return;
         const [row, col] = t.stageTile ? [t.row, t.col] : L.terrainTile(t.row, t.col);
         const device = L.deviceBattle
           ? deviceTipAt(L.terrainStage, row, col, { units: [...deviceUnitsRef.current.values()], snap: snapUnitsRef.current })
@@ -1837,8 +1840,16 @@ function MatchScreen() {
   const bondTimers = playerSettings.bondTimers && !showPrep && !field?.prep && field?.fieldId ? () => {
     const id = resolved?.unitId ?? (Number.isInteger(resolved?.piece?.uid)
       ? field.units?.find(u => u.uid === resolved.piece.uid && u.ownerId === myId)?.id : null);
-    return selectedBondTimers(bondTimerSnapRef.current, field.fieldId, id);
+    return selectedBondTimers(latestSnapRef.current, field.fieldId, id);
   } : null;
+
+  const belloneMove = useBelloneMove({
+    enabled: combat && view && alive && !paused && !watchingOther && ownView && !meP?.autoplay && conn.status === 'online'
+      && !drawer && !settingsOpen && !exitOpen && !adminOpen && pub?.fields?.some(f => f.fieldId === field?.fieldId && f.live !== false),
+    field, view, snapshot: () => enteredFieldRef.current === field ? latestSnapRef.current : null,
+    closePanels: () => { setDetail(null); setBondOpen(null); },
+  });
+  live.current.belloneMove = belloneMove;
 
   // ---- keyboard ---------------------------------------------------------------------------------------------
   useEffect(() => {
@@ -1886,6 +1897,7 @@ function MatchScreen() {
         else if (L.bondOpen) setBondOpen(null);
         else if (L.detail) setDetail(null);
         else if (L.drawer) setDrawer(null);
+        else if (L.belloneMove?.armed) L.belloneMove.cancel();
         else return;
         e.preventDefault();
         return;
@@ -2198,7 +2210,7 @@ function MatchScreen() {
         : null}
 
       ${combat || mode === 'settle' ? html`<${CombatHud} pub=${pub} myId=${myId} watching=${watchingNow} hud=${hud} myDone=${!!myDone && alive}
-        spectating=${!alive} spectator=${spectator} onWatch=${watchField}
+        spectating=${!alive} spectator=${spectator} onWatch=${watchField} move=${belloneMove}
         client=${cc ? { progress, observing: observingName ? { name: observingName } : null, onBack: alive ? backHome : null, layers, layer, onLayer: setLayer } : null} />` : null}
 
       ${showDeadPill(alive, phase) ? (spectator

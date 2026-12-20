@@ -13,6 +13,7 @@
 // 销毁 on items and Arts (research 09 §5 / §6.5).
 
 import { GEO } from '../../../shared/constants.js';
+import { isBellonePiece } from '../../../shared/bellone.js';
 import { attackRangeGrid } from '../../../shared/loadoutRecord.js';
 import { N_ } from '../../../shared/i18n.js';
 
@@ -226,7 +227,7 @@ export function underframeActions(ctx, uid) {
   // only a loose item (bench / temp) can be destroyed: an equipped one is locked (the server refuses g.destroy —
   // research 04 §2; replacing it is the equip-replace dialog's job, g.equip replaceUid)
   if (p.kind === 'item') return itemDestroyable(ctx, uid) ? { retreat: false, sell: null, destroy: true } : null;
-  if (p.kind === 'token') return onBoard ? { retreat: true, sell: null, destroy: false } : null;
+  if (p.kind === 'token' || isBellonePiece(p.id)) return onBoard ? { retreat: true, sell: null, destroy: false } : null;
   if (p.kind !== 'chess') return null;
   const override = Number.isFinite(p.sellPrice) ? p.sellPrice : ctx.getChess?.(p.id)?.sellPrice;
   return { retreat: onBoard, sell: Number.isFinite(override) ? override : 1, destroy: false };

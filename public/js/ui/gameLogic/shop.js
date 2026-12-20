@@ -150,6 +150,15 @@ export function offerHeader(offer) {
   return { title, micro: 'SPECIAL', sub: items ? t('免费选择 1 件') : t('免费选择 1 名'), icon: 'refresh', items, pill: t('{title}待选择', { title }), ...tail };
 }
 
+/** Count only expiring cards in the warning. The two strategy grants never expire. */
+export function stashWarning(priv) {
+  const protectedCount = priv?.protectedStashCount || 0;
+  const count = (priv?.stashCount || 0) - protectedCount;
+  const expiry = count > 0 ? t('暂存 {count} 个单位：{rule}', { count, rule: t('有空位时自动移入；休整期结束时仍在暂存的单位将被销毁') }) : '';
+  const kept = protectedCount ? t('少主和军师会保留在暂存区，有空位时自动移入整备区。') : '';
+  return [expiry, kept].filter(Boolean).join(' ') || null;
+}
+
 /**
  * Why a shop action is unavailable (null when available).
  * @param {'buy'|'reward'|'refresh'|'freeze'|'levelUp'|'ready'} kind
@@ -163,7 +172,7 @@ export function shopBlockReason(kind, { priv, editable, slot, config = null } = 
     if (priv.commandDraft) return t('请先完成指令选择');
     if (priv.personalChoice) return t('请先完成教鞭选择');
     return priv.canReady === false ? (config?.version?.rules?.equipHand === true
-      ? t('暂存 {count} 个单位：{rule}', { count: priv.stashCount || 0, rule: t('有空位时自动移入；休整期结束时仍在暂存的单位将被销毁') })
+      ? stashWarning(priv) || t('尚未就绪')
       : t('临时整备区不为空，请先处理溢出的资源')) : null;
   }
   if (!editable) {
@@ -236,8 +245,9 @@ export function readyCommandPrompt(priv, { ready = true, autoplay = false } = {}
  */
 export function readyOverflowPrompt(priv, { config = null, ready = true } = {}) {
   if (!ready || !isObj(priv) || priv.alive === false || priv.ready || config?.version?.family !== 'regulation') return null;
-  const count = config.version.rules?.equipHand === true ? priv.stashCount : (priv.temp || []).filter(Boolean).length;
+  const count = config.version.rules?.equipHand === true ? priv.stashCount - (priv.protectedStashCount || 0) : (priv.temp || []).filter(Boolean).length;
   if (!(count > 0)) return null;
+  if (priv.protectedStashCount) return { text: stashWarning(priv) };
   return { text: t('当前仍处于临时整备区的干员和装备，将在进入战斗后自动销毁（召唤物仍会在下个休整期出现）。') };
 }
 

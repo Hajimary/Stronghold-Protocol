@@ -3,6 +3,7 @@
 // (onPrepEnd, PlayerState.endPrep, then COMBAT or the Final Assault / Hidden Core).
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { BELLONE, YOUNG, ADVISOR } from '../../../shared/bellone.js';
 import { PHASE } from '../../../shared/constants.js';
 import { testSlice } from '../testTrace.js';
 import { DELAYS } from './common.js';
@@ -34,6 +35,11 @@ export class MatchPrep {
     for (const ps of alive) {
       ps.ready = false;
       beginCommandPrep(ps);
+      if (ps.bandId === BELLONE) {
+        if (this.round === 1) ps.grantBellone(YOUNG);
+        if (this.round === 3) ps.grantBellone(ADVISOR);
+        if (ps.belloneHunted) ps.promoteBellone();
+      }
       // Items gained as the previous prep ended waited unmerged (acquireItem deferMerge), including a fusion
       // component. Merge them now, before this prep's onPrepStart grants and before the player acts — not in
       // endPrep, which runs in the same prep that granted them and would take an equipped copy off for the fight

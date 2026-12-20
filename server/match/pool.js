@@ -21,6 +21,14 @@
 // the promotion reward and random grants pass diyStockEntries (the roll's own tier, DESIGN §30.23). Weighted by its
 // copies like any chess, drawn by that player only.
 
+import { BELLONE, isBelloneOriginal, isBellonePiece } from '../../shared/bellone.js';
+
+/** Private strategy forms never enter recruitment. Only the Bellone seat loses the two originals,
+ * including composed DIY picks. Shared stock and other players' odds remain untouched. */
+export function reservedChess(rec, bandId) {
+  return isBellonePiece(rec?.chessId) || (bandId === BELLONE && isBelloneOriginal(rec));
+}
+
 /**
  * Per-match disabled bond set D and banned chess (research 01 A2): D = uniform sample of `core` core bonds and `addon`
  * add-on bonds among weight > 0 bonds that are active in the mode. A visible chess is banned iff every one of its
@@ -77,7 +85,7 @@ export class SharedPool {
     /** @type {Map<string, { cap: number, left: number, tier: number }>} */
     this.entries = new Map();
     for (const id of gd.visibleChess) {
-      if (ban.has(id)) continue;
+      if (ban.has(id) || isBellonePiece(id)) continue;
       const cap = gd.poolCopies(id);
       if (cap <= 0) continue;
       this.entries.set(id, { cap, left: cap, tier: gd.tierOf(id) });
@@ -113,12 +121,13 @@ export class SharedPool {
    * pairs of the same shape — a player's 自选 stock) under the same filters. Explicit extra tierExempt entries bypass
    * maxTier only, retaining their real tier; exact-tier draws and ordinary pool entries never bypass the gate.
    */
-  _eligible({ maxTier = 6, tier = null, filter = null, extra = null, ignoreCounts = false } = {}) {
+  _eligible({ maxTier = 6, tier = null, filter = null, extra = null, ignoreCounts = false, player = null } = {}) {
     const out = [];
     const scan = (list, extraEntries = false) => {
       for (const [id, e] of list) {
         if (!ignoreCounts && e.left <= 0) continue;
         if (tier != null ? e.tier !== tier : e.tier > maxTier && !(extraEntries && e.tierExempt === true)) continue;
+        if (player?.bandId === BELLONE && reservedChess(player.gd.chess(id), player.bandId)) continue;
         if (filter && !filter(id, e)) continue;
         out.push([id, ignoreCounts ? 1 : e.left]);
       }
@@ -131,7 +140,7 @@ export class SharedPool {
   /**
    * Copy-weighted roll: one copy uniformly among remaining copies of eligible chess. Returns a base id or null.
    * @param {Function} rng
-   * @param {{ maxTier?: number, tier?: number|null, filter?: (id: string, e: object) => boolean,
+   * @param {{ maxTier?: number, tier?: number|null, filter?: (id: string, e: object) => boolean, player?: object|null,
    *   extra?: Iterable<[string, { left: number, tier: number, tierExempt?: boolean }]>|null }} [opts]
    */
   roll(rng, opts = {}) {

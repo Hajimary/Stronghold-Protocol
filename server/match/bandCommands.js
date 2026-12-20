@@ -10,6 +10,7 @@
 // Exact server weights are still unavailable.
 
 import { ERR, PHASE } from '../../shared/constants.js';
+import { isBellonePiece } from '../../shared/bellone.js';
 import { fieldTile, inField, tileKey } from './board.js';
 import { bandMetaHandler } from '../sim/content/bands/meta.js';
 import { commandPlan, commandPassive } from './bandCommandEffects.js';
@@ -112,6 +113,8 @@ export function commandTargets(ps, skill = commandSkill(ps)) {
   if (skill.targetType === 'NO_TARGET') return [{}];
   if (skill.targetType === 'COMMON_CHESS') {
     return [...ps.board.values(), ...ps.hand].filter(p => p?.kind === 'chess').filter(p => {
+      if (isBellonePiece(p.id) && (has('skill_copy_char_with_equip') || has('skill_transform_char_up_tier')
+        || has('skill_sell_char_bond_layer') || has('skill_remove_gain_bond_char'))) return false;
       if (has('skill_upgrade_char') || buffs.some(b => b.key === 'skill_mark_char_inst_tag' && paramsOf(b).cond === 'gold')) {
         if (ps.gd.isGolden(p.id) || !ps.gd.goldenIdOf(p.id)) return false;
       }
@@ -360,7 +363,7 @@ export function commandBattleInput(ps, units) {
       }
       if (paramsOf(b).key === 'act3autochess_band22_buff' && unit) {
         // [ASSUMED] Read the bench at battle start, selecting the rightmost operator legal on the target's tile.
-        const p = [...ps.hand].reverse().find(p => p?.kind === 'chess' && ps._legal(p, unit.row, unit.col));
+        const p = [...ps.hand].reverse().find(p => p?.kind === 'chess' && !isBellonePiece(p.id) && ps._legal(p, unit.row, unit.col));
         if (!p) continue;
         const rec = ps.gd.chess(p.id), lo = ps.loadoutFor(rec);
         reserves.push({

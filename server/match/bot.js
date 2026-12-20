@@ -115,7 +115,7 @@ import { bodyKeys, normHitArea } from '../sim/body.js';
 import { attackRangeGrid, loadoutRecord, resolveRecordLoadout } from '../../shared/loadoutRecord.js';
 import { cultivateMul } from '../../shared/potential.js';
 import { morphSlotPolicy, ruleOption } from '../../shared/plugins/rules.js';
-import { chessIsDiy, itemForbidsDiy } from '../../shared/itemRules.js';
+import { chessIsDiy, itemBlockedByBellone, itemForbidsDiy } from '../../shared/itemRules.js';
 
 /**
  * Drive a step generator (planLayoutSteps, createRehearsalSteps, arrangeSteps, botPrepBeginSteps …) to its end in one
@@ -4319,16 +4319,17 @@ export function itemTarget(m, ps, item, ctx = context(m, ps), usePlan = true) {
   if (planContains(m, planned?.keep, item.id)) return null;
   const equip = planned?.equip?.find(e => e.id === item.id);
   const forbidsDiy = itemForbidsDiy(rec);
-  const diyCarrier = (p) => chessIsDiy(chessRec(m, p.id, ps));
+  const eligible = p => !itemBlockedByBellone(rec, p.id)
+    && !(forbidsDiy && chessIsDiy(chessRec(m, p.id, ps)));
   const preferred = equip && ps.allChess().find(p => gd.baseIdOf(equip.target) === gd.baseIdOf(p.id) && slotFree(m, ps, p, rec));
   // a plan that names a 自选 carrier for 信标 (or any item the text forbids) falls through to someone else
-  if (preferred && !(forbidsDiy && diyCarrier(preferred))) return preferred;
+  if (preferred && eligible(preferred)) return preferred;
   const raw = itemEffect(rec);
   const key = EFFECT_ALIAS[raw] || raw;
   const value = new Map();
   const val = (p) => { if (!value.has(p.uid)) value.set(p.uid, pieceValue(m, ps, p, ctx)); return value.get(p.uid); };
-  const deployed = [...ps.board.values()].filter((p) => p.kind === 'chess' && !(forbidsDiy && diyCarrier(p)));
-  const owned = forbidsDiy ? ps.allChess().filter((p) => !diyCarrier(p)) : ps.allChess();
+  const deployed = [...ps.board.values()].filter((p) => p.kind === 'chess' && eligible(p));
+  const owned = ps.allChess().filter(eligible);
   const normal = (p) => !gd.isGolden(p.id);
   const byVal = (list, dir = -1) => list.slice().sort((a, b) => dir * (val(a) - val(b)) || a.uid - b.uid);
   // [ASSUMED] a 规程 effect that reads bonds[0] scores that bond, not every bond the carrier has.

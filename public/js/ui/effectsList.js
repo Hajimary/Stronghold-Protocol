@@ -5,6 +5,7 @@
 import { html, Tooltip, MicroLabel } from './components.js';
 import { Img, RichText, GIcon } from './gameComponents.js';
 import { effectIconUrl } from './assetUrls.js';
+import { bandArtClass } from '../strategyArt.js';
 import { data } from '../data.js';
 import { t, tName, N_ } from '../../../shared/i18n.js';
 import { sentText } from './lang.js';
@@ -83,7 +84,7 @@ export function EffectsList({ effects, command = null }) {
         <${RichText} as="p" text=${effectDesc(e)} />
         <${StrategyProgress} effect=${e} />
       </div>`}>
-      <span class=${`effect effect--${e.iconKind || 'x'}`}>
+      <span class=${`effect effect--${e.iconKind || 'x'} ${e.iconKind === 'band' ? bandArtClass(e.iconId) : ''}`.trim()}>
         <${Img} src=${effectIconUrl(m, e)} fallback=${html`<${GIcon} name="bolt" />`} />
         ${e.counter != null && e.counter !== '' ? html`<b class="effect__n num">${e.counter}</b>` : null}
       </span>

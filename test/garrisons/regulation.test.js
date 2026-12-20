@@ -651,12 +651,14 @@ test('switch summon: the carrier leaves and the rightmost matching bench chess t
       left: rec('left', [], { bonds: ['kazimierzShip'] }),
       right: rec('right', ['garrison_88_a'], { bonds: ['kazimierzShip'] }),
       decoy: rec('decoy', [], { bonds: ['yanShip'] }),
+      chess_bellone_advisor_a: rec('chess_bellone_advisor_a', [], { bonds: ['kazimierzShip'] }),
     } },
   );
   h.b.getPlayer('p1').input.bench = [
     { uid: 11, kind: 'chess', chessId: 'left', idx: 1, bonds: ['kazimierzShip'] },
     { uid: 55, kind: 'chess', chessId: 'right', idx: 5, bonds: ['kazimierzShip'] },
     { uid: 99, kind: 'chess', chessId: 'decoy', idx: 9, bonds: ['yanShip'] },
+    { uid: 88, kind: 'chess', chessId: 'chess_bellone_advisor_a', idx: 8, bonds: ['kazimierzShip'] },
   ];
   const op = h.unit('op');
   const death = [op.tileR, op.tileC];

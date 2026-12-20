@@ -4,6 +4,7 @@
 import { useState, useMemo } from '../../vendor/hooks.module.js';
 import { html, Icon, TierChip, Tooltip } from './components.js';
 import { data, useData, localAsset } from '../data.js';
+import { bandArtClass } from '../strategyArt.js';
 import { parseRichText, rtClassName } from './richText.js';
 import { fillShowTags } from './showTags.js';
 import { t as tr } from '../../../shared/i18n.js';
@@ -307,7 +308,7 @@ export function BondGlyph({ bondId, class: cls, mask = false }) {
 /** Band (strategy) icon. */
 export function BandIcon({ bandId, class: cls, size = 'md' }) {
   const b = data.lookup('bands', bandId);
-  return html`<span class=${cx('bandicon', `bandicon--${size}`, cls)} title=${b?.name || ''}>
+  return html`<span class=${cx('bandicon', `bandicon--${size}`, bandArtClass(bandId), cls)} title=${b?.name || ''}>
     <${Img} src=${bandIconUrl(data.get('assets'), bandId)} fallback=${html`<span class="bandicon__txt">${[...(b?.name || '?')][0]}</span>`} />
   </span>`;
 }
@@ -334,7 +335,7 @@ export function PlayerAvatar({ player, size = 'md', self = false, class: cls }) 
   const hue = [162, 196, 38, 280][((player?.seat | 0) % 4 + 4) % 4];
   return html`<span class=${cx('pavatar', `pavatar--${size}`, self && 'is-self', dead && 'is-dead', left && 'is-left', player?.isBot && 'is-bot',
       player?.connected === false && !player?.isBot && 'is-offline', cls)} style=${`--seat-hue:${hue}`}>
-    <span class="pavatar__img">
+    <span class=${cx('pavatar__img', bandArtClass(player?.bandId))}>
       <${Img} src=${src} fallback=${player?.isBot ? html`<${Icon} name="robot" class="pavatar__bot" />` : html`<span class="pavatar__glyph">${glyph}</span>`} />
     </span>
     ${dead ? html`<span class="pavatar__x" aria-label=${tr('已淘汰')}><${Icon} name="close" /></span>` : null}

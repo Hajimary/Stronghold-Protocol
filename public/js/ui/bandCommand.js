@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { html, Tooltip, Modal, Button } from './components.js';
 import { BandIcon, RichText } from './gameComponents.js';
+import { insideTile } from './gameLogic/camera.js';
 import { actions } from './gameActions.js';
 import { toast } from './toasts.js';
 import { data, localAsset } from '../data.js';
@@ -150,15 +151,6 @@ function drawAim(el, from, to, on) {
   el.classList.toggle('is-on', !!on);
 }
 
-function inside(x, y, poly) {
-  let hit = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [a, b] = poly[i], [c, d] = poly[j];
-    if ((b > y) !== (d > y) && x < (c - a) * (y - b) / (d - b) + a) hit = !hit;
-  }
-  return hit;
-}
-
 /** @param {{ command:any, priv:any, view:any, editable:boolean }} props */
 export function BandCommand({ command: c, priv, view, editable }) {
   const [drag, setDrag] = useState(false), [busy, setBusy] = useState(false);
@@ -196,7 +188,7 @@ export function BandCommand({ command: c, priv, view, editable }) {
       const uid = view?.pieceAtClientPoint(x, y);
       return c.targets.find(t => t.uid === (uid?.uid ?? uid)) || null;
     }
-    return c.targets.find(t => { const geo = view?.tileScreen(t.row, t.col); return geo?.poly && inside(x, y, geo.poly); }) || null;
+    return c.targets.find(t => { const geo = view?.tileScreen(t.row, t.col); return geo?.poly && insideTile(x, y, geo.poly); }) || null;
   };
   /** The tile of a target (a board / hand piece's, or its own), for the orange square. */
   const tileOf = (target) => {

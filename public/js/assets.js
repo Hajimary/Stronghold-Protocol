@@ -51,6 +51,7 @@
 // caller falls back (docs/ASSETS.md "Other fallbacks").
 
 import { cosmetics, createCosmeticLayers, EMPTY_MANIFEST } from './cosmetics.js';
+import { bandIconUrl } from './strategyArt.js';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const str = (v) => (typeof v === 'string' && v ? v : null);
@@ -149,7 +150,7 @@ export function tokenAvatarUrl(m, tokenId, opts) {
 }
 
 export const bondIconUrl = (m, bondId) => str(get(get(m, 'bonds'), str(bondId) || ''));
-export const bandIconUrl = (m, bandId) => str(get(get(m, 'bands'), str(bandId) || ''));
+export { bandIconUrl };
 
 /** Item icon by trapId (`trap_1041_acarm041`) or item record (`{ trapId | iconId }`). */
 export function itemIconUrl(m, item) {

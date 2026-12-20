@@ -5,7 +5,7 @@
 
 import { PHASE, GEO } from '../../../shared/constants.js';
 import { deriveSeed } from '../../sim/rng.js';
-import { withBounties } from '../waves.js';
+import { personalAdditions, withBounties } from '../waves.js';
 import { planUnite } from '../unite.js';
 import { FieldRunner, DeadBattle } from '../fields.js';
 import { DELAYS, applyTempLayers } from './common.js';
@@ -52,7 +52,7 @@ export class MatchCombat {
     if (preview) ps = previewPlayer(ps, board);
     const input = ps.battleInput({ side: 'L', colOffset: 0 });
     // the client's list: bounty units inserted among their host action's own units, which are re-timed around them
-    const spawns = withBounties(this.gd, this.round, wave, ps.bounties, ps.playerId).map((s) => ({ ...s, ownerPlayerId: ps.playerId }));
+    const spawns = withBounties(this.gd, this.round, wave, personalAdditions(this.gd, this.round, ps), ps.playerId).map((s) => ({ ...s, ownerPlayerId: ps.playerId }));
     // `waveSpawns`: the round's own wave before this player's bounties (a copy), so a draw every player shares picks the
     // same units; `routes`: their lanes (鸭爵, GitHub #839)
     const waveSpawns = (wave.spawns || []).map((s) => ({ ...s, mods: s.mods ? { ...s.mods } : undefined }));
@@ -101,7 +101,8 @@ export class MatchCombat {
         let changed = false;
         for (const f of runner.fields) {
           if (!f.live || f.cc) continue;
-          const loss = Math.min(this.gd.lpCapPerRound, battleProgress(f.battle).leaks);
+          const loss = Math.min(this.gd.lpCapPerRound, battleProgress(f.battle).leaks)
+            + (f.battle._perPlayer?.[f.players[0]]?.youngDeaths || 0);
           if (loss === (pending.get(f.fieldId) ?? 0)) continue;
           pending.set(f.fieldId, loss);
           changed = true;

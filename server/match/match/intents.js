@@ -10,6 +10,7 @@ import { deriveSeed } from '../../sim/rng.js';
 import { OK, fail } from './common.js';
 import { bossLayerGainsEnabled } from '../finalAssault.js';
 import { onHumanEmote } from '../botEmotes.js';
+import { moveBellone } from '../belloneMove.js';
 
 export class MatchIntents {
   _handle(ps, msg) {
@@ -36,6 +37,7 @@ export class MatchIntents {
       case 'g.sell': return ps.sell(msg.uid);
       // dir: the deploy wheel's facing (DESIGN §3; absent ⇒ PlayerState reads to.dir, then RIGHT)
       case 'g.move': return ps.move(msg.uid, msg.to, msg.dir);
+      case 'g.belloneMove': return moveBellone(this, ps, msg);
       case 'g.equip': return ps.equip(msg.itemUid, msg.targetUid, msg.replaceUid ?? null);
       case 'g.art': return ps.useArt(msg.itemUid, msg.row, msg.col, msg.dir);
       case 'g.destroy': return ps.destroy(msg.uid);

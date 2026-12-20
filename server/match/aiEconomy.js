@@ -3,6 +3,7 @@
 import { advisorPlan, planContains } from './aiPlan.js';
 import { computeBonds, pieceBonds } from './bondsMeta.js';
 import { countFree } from './board.js';
+import { isBellonePiece } from '../../shared/bellone.js';
 
 /**
  * §37.71 [ASSUMED]: a piece the plan's fields protect from the legacy sales (the shed, the junk sale, the arrangement's
@@ -15,6 +16,7 @@ import { countFree } from './board.js';
  * hold for every seat. No plan, or a plan without these fields: nothing is protected (legacy).
  */
 export function planProtected(m, ps, piece) {
+  if (isBellonePiece(piece?.id)) return true;
   const plan = advisorPlan(m, ps), gd = ps.gd || m.gd;
   if (!plan || piece?.kind !== 'chess') return false;
   if (ps._advisorBought?.round === m.round && ps._advisorBought.uids.has(piece.uid)) return true;

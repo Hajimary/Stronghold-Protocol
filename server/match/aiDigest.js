@@ -7,6 +7,8 @@ import { pieceBonds } from './bondsMeta.js';
 import { fieldModel, botIntent } from './bot.js';
 import { bossPoolHp } from './finalAssault.js';
 import { keepsFunds } from './bandCommands.js';
+import { isBellonePiece } from '../../shared/bellone.js';
+import { itemBlockedByBellone } from '../../shared/itemRules.js';
 
 /**
  * §37.71: the Final Assault's numbers as the HUD shows them — the shared leader pool (bloodPoint × the players alive now,
@@ -105,14 +107,14 @@ export function aiDigest(m, ps, kind, pub, own, pack = null) {
     add({ t: 'g.freeze' }, own.shop.frozen ? 'unfreeze shop' : 'freeze shop');
     if (own.shop.level < own.shop.maxLevel && own.funds >= own.shop.upgradePrice && !ps._testShopNext) add({ t: 'g.levelUp' }, `level up (${own.shop.upgradePrice} gold)`);
     for (const p of [...own.hand, ...own.temp, ...own.board].filter(Boolean)) {
-      if (p.kind === 'chess') add({ t: 'g.sell', uid: p.uid }, `sell ${p.uid} (${named(p.id).nameZh})`);
+      if (p.kind === 'chess' && !isBellonePiece(p.id)) add({ t: 'g.sell', uid: p.uid }, `sell ${p.uid} (${named(p.id).nameZh})`);
       if (p.kind === 'item') {
         add({ t: 'g.destroy', uid: p.uid }, `destroy ${p.uid} (${named(p.id).nameZh})`);
         const rec = gd.item(p.id);
         // [ASSUMED] Shortcuts cover side-effect-free eligibility. Arbitrary plugin consumables/Arts can only
         // prove eligibility by running their effect, so they remain raw-intent actions (never execute to probe).
         if (rec?.itemType === 'EQUIP' && !rec.kind?.startsWith('consume_on_equip')) {
-          for (const target of ps.allChess()) if (ps._slotPolicy().accepts(target.items || [], rec))
+          for (const target of ps.allChess()) if (!itemBlockedByBellone(rec, target.id) && ps._slotPolicy().accepts(target.items || [], rec))
             add({ t: 'g.equip', itemUid: p.uid, targetUid: target.uid }, `equip ${p.uid} on ${target.uid} (${named(target.id).nameZh})`);
         }
         continue;

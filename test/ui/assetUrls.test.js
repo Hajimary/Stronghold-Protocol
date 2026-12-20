@@ -11,6 +11,8 @@ import {
   uiUrl, chessAvatarUrl, chessPortraitUrl, skillIconUrl, profIconUrl, subProfIconUrl, bondIconUrl, bandIconUrl, itemIconUrl,
   enemyIconUrl, tokenAvatarUrl, factionIconUrl, titleIconUrl, effectIconUrl,
 } from '../../public/js/ui/assetUrls.js';
+import { bandIconUrl as rendererBandIconUrl } from '../../public/js/assets.js';
+import { BandIcon, PlayerAvatar } from '../../public/js/ui/gameComponents.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const load = (f) => JSON.parse(readFileSync(path.join(ROOT, 'data', f), 'utf8'));
@@ -26,6 +28,21 @@ const ALL = manifestUrls(m);
 const inManifest = (u) => u == null || ALL.has(u);
 
 describe('assetUrls', () => {
+  test('Bellone uses the installed base avatar for the draft, player badges and passive effect', () => {
+    const avatar = '/assets/~0123456789abcdef/char/avatar/char_4037_demetr.png';
+    const manifest = { chars: { char_4037_demetr: { avatar, avatarE2: '/other.png' } } };
+    const bandId = 'band_bellone';
+    for (const resolve of [bandIconUrl, rendererBandIconUrl]) {
+      assert.equal(resolve(m, bandId), m.chars.char_4037_demetr.avatar);
+      assert.equal(resolve(manifest, bandId), avatar);
+      assert.equal(resolve(null, bandId), null);
+      assert.equal(resolve({ ...manifest, bands: { [bandId]: '/custom.png' } }, bandId), '/custom.png');
+    }
+    assert.equal(effectIconUrl(manifest, { iconKind: 'band', iconId: 'icon_bellone' }), avatar);
+    assert.match(BandIcon({ bandId }).props.class, /\bband-portrait\b/);
+    assert.match(PlayerAvatar({ player: { bandId } }).props.children[0].props.class, /\bband-portrait\b/);
+    assert.doesNotMatch(BandIcon({ bandId: 'band_siracusa' }).props.class, /\bband-portrait\b/);
+  });
   test('every visible chess (normal + golden) has avatar, portrait and skill icon', () => {
     let n = 0;
     for (const c of Object.values(chess)) {

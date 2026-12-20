@@ -64,7 +64,7 @@ const OFFER_SIZE = 3;
 function bountyCards(ctx, test) {
   const all = ctx.data && ctx.data.choices && ctx.data.choices.cards && Array.isArray(ctx.data.choices.cards.bounty) ? ctx.data.choices.cards.bounty : [];
   const inactive = ctx.gd.inactiveEnemies instanceof Set ? ctx.gd.inactiveEnemies : new Set();
-  return all.filter((c) => c && test(c) && ctx.gd.enemy(c.enemyKey) && !inactive.has(c.enemyKey));
+  return all.filter((c) => c && test(c) && ctx.gd.enemy(c.enemyKey) && !inactive.has(c.enemyKey) && ctx.bountyAvailable?.(c) !== false);
 }
 /** The 战术特训 cards (perfect payout: the chooser's own phase perfect) — what 教鞭 offers. */
 const isTraining = (c) => c.payout === 'perfect';

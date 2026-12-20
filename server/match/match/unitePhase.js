@@ -150,6 +150,7 @@ export class MatchUnite {
     if (!f || !f.battle || runner.ticks % 30 !== 0) return;
     let key = '';
     try { key = JSON.stringify(uniteLeft(f.battle)); } catch { key = ''; }
+    for (const id of f.players) if (f.battle._perPlayer?.[id]?.youngDeaths) key += ':' + f.battle._perPlayer[id].youngDeaths;
     if (key === this._uniteLeftKey) return;
     this._uniteLeftKey = key;
     this.markPublic();

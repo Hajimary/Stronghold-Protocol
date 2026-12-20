@@ -14,6 +14,10 @@ const CONSUMED = new Set(['exchange', 'discount', 'refresh-income', 'promotion',
 export function strategyProgressModel(effect) {
   if (!effect) return null;
   const type = effect.progressType || 'refresh';
+  if (type === 'bellone') {
+    const badge = effect.hunted ? t('狩猎成功') : effect.due ? t('狩猎中') : t('第 {n} 回合开始', { n: effect.start });
+    return { badge, lines: [[t('狩猎进度'), badge]] };
+  }
   if (type === 'special-refresh') {
     if (!Number.isInteger(effect.remaining) || effect.remaining < 0) return null;
     return { badge: t('剩余 {count} 次', { count: effect.remaining }), lines: [[t('待用特殊刷新'), String(effect.remaining)]] };

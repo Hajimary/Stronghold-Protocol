@@ -4,6 +4,16 @@ import { GEO, PHASE } from '../../../../shared/constants.js';
 import { BOSS_ROW_SHIFT, MAX_COL } from '../../render/prepfield.js';
 import { int, isObj } from './shared.js';
 
+/** Is this client point in a projected board tile? Shared by drag and battle targeting. */
+export function insideTile(x, y, poly) {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [a, b] = poly[i], [c, d] = poly[j];
+    if ((b > y) !== (d > y) && x < (c - a) * (y - b) / (d - b) + a) hit = !hit;
+  }
+  return hit;
+}
+
 /** Server-owned random pairs. Seat inference is only for an older server without the field. */
 function prepPair(pub, myId) {
   const alive = (Array.isArray(pub?.players) ? pub.players : []).filter(p => isObj(p) && p.alive !== false);

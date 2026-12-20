@@ -50,6 +50,7 @@ import { checkDiyPicks } from '../../../shared/protocol.js';
 import { diyRecord, diySlot, diyTokenOwner, diyPool, diySlotIds, isPrototypePick } from '../../../shared/diy.js';
 import { diyBringCap } from '../../../shared/diyBring.js';
 import { atPotential } from '../../../shared/potential.js';
+import { reservedChess } from '../pool.js';
 
 const posIntOr = (v, d) => (Number.isInteger(v) && v > 0 ? v : d);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -216,7 +217,7 @@ export class PlayerDiy {
       const rec = this._diyRecords.get(slotId);
       const slot = diySlot(slotId, gd.raw);
       if (!rec || !slot) continue;
-      if (gd.bondsExclude(rec, off)) { banned.push(slotId); continue; }
+      if (gd.bondsExclude(rec, off) || reservedChess(rec, this.bandId)) { banned.push(slotId); continue; }
       // 选择自编 has not confirmed this slot (or confirmed a different set): it is not banned, just absent.
       if (limits && (!bring || !bring.has(slotId))) continue;
       const cap = gd.poolCopies(slotId);

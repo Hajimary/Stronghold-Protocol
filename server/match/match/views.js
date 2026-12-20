@@ -12,7 +12,8 @@ import { boardOrder, pieceDir } from '../board.js';
 import { bondList, offBondCounts } from '../bondsMeta.js';
 import { commandBondOverrides } from '../bandCommands.js';
 import { cardView } from '../choices.js';
-import { bountySpawns, previewOf } from '../waves.js';
+import { bountySpawns, personalAdditions, previewOf } from '../waves.js';
+import { BELLONE, youngLoss } from '../../../shared/bellone.js';
 import { timelineAt } from '../fields.js';
 import { bossFieldPlacement } from '../finalAssault.js';
 import { battleProgress } from '../../sim/spec.js';
@@ -124,6 +125,7 @@ export class MatchViews {
         alive: ps.alive,
         lp: Math.max(0, ps.lp),
         bandId: ps.bandId,
+        ...(ps.bandId === BELLONE ? { belloneHunted: !!ps.belloneHunted } : {}),
         shopLevel: ps.shop.level,
         boardCount: ps.deployCount,
         ready: this.phase === PHASE.INFO_CHECK ? ps.infoReady : this.phase === PHASE.CUSTOM_CHECK ? ps.diyBring != null : ps.ready,
@@ -291,9 +293,12 @@ export class MatchViews {
     if (!ps || !ps.alive || (this.phase !== PHASE.COMBAT && this.phase !== PHASE.UNITE)) return {};
     const counted = (r) => (r && Array.isArray(r.leaked) ? r.leaked.filter((l) => l && l.counted !== false).length : 0);
     // 联防: a leaker's enemies still standing on the 联防 field (uncapped), the loss capped like settle()
+    const own = this.lastResults.get(ps.playerId);
+    const live = ps.bandId === BELLONE && (!own || this.phase === PHASE.UNITE) && this.fields.find(f => f.players.includes(ps.playerId))?.battle;
+    const deaths = youngLoss(ps, own) + youngLoss(ps, live?._perPlayer?.[ps.playerId]);
     const left = this._uniteLeft(ps);
     if (left != null) {
-      const loss = Math.min(this.gd.lpCapPerRound, left);
+      const loss = deaths + Math.min(this.gd.lpCapPerRound, left);
       return loss > 0 ? { uniteLeft: left, pendingLp: loss } : { uniteLeft: left };
     }
     let n = 0;
@@ -303,7 +308,7 @@ export class MatchViews {
       if (f && f.cc) n = f.done && f.result ? counted(f.result.perPlayer && f.result.perPlayer[ps.playerId]) : Number(f.progress && f.progress.leaks) || 0;
       else if (f && f.battle) { try { n = battleProgress(f.battle).leaks; } catch { n = 0; } }
     }
-    const loss = Math.min(this.gd.lpCapPerRound, Math.max(0, Math.trunc(Number(n) || 0)));
+    const loss = deaths + Math.min(this.gd.lpCapPerRound, Math.max(0, Math.trunc(Number(n) || 0)));
     return loss > 0 ? { pendingLp: loss } : {};
   }
 
@@ -337,7 +342,7 @@ export class MatchViews {
       return previewOf([...g.wave.spawns, ...bountySpawns(this.gd, this.round, g.wave, ps.bounties, ps.playerId, { solo: this.isSolo, side: g.side })]);
     }
     if (!this.wave) return [];
-    const bounty = bountySpawns(this.gd, this.round, this.wave, ps.bounties, ps.playerId, { solo: this.isSolo });
+    const bounty = bountySpawns(this.gd, this.round, this.wave, personalAdditions(this.gd, this.round, ps), ps.playerId, { solo: this.isSolo });
     return previewOf([...this.wave.spawns, ...bounty]);
   }
 

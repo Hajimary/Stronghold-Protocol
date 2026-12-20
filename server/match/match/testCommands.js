@@ -43,6 +43,8 @@
 //     pieces. computeBonds still decides the tier; a mode-disabled bond is refused.
 
 import { ERR, PHASE, layerGainRoom } from '../../../shared/constants.js';
+import { BELLONE } from '../../../shared/bellone.js';
+import { reservedChess } from '../pool.js';
 import { parseTestArgs, isTestCommand, TEST_LOG_CAP, TEST_RATE_COUNT, TEST_RATE_WINDOW_MS } from '../../../shared/testMode.js';
 import { OK, fail } from './common.js';
 
@@ -315,6 +317,7 @@ export class MatchTestCommands {
       const want = i < spec.chess ? 'chess' : 'item';
       const s = slots[i];
       if (!s || s.kind !== want) return fail(ERR.BAD_TARGET, shopDetail);
+      if (want === 'chess' && reservedChess(ps.gd.chess(s.id), ps.bandId)) return fail(ERR.BAD_TARGET);
       if (want === 'chess' ? !ps.gd.chess(s.id) || (ps.gd.chess(s.id).isDiy && !ps.gd.chess(s.id).diyFor) : !ps.gd.item(s.id)) return fail(ERR.BAD_TARGET);
     }
     ps._testShopNext = slots.map((s) => ({ kind: s.kind, id: s.id }));
@@ -373,7 +376,8 @@ export class MatchTestCommands {
     if (BLOCKED.has(this.phase) || this.phase === PHASE.INFO_CHECK) return fail(ERR.WRONG_PHASE);
     if (!this.gd.bandAllowed(id)) return fail(ERR.BAD_TARGET);
     if (this.phase === PHASE.BAND_DRAFT) return this.pickBand(ps, id);
-    if (this.bandTaken(id, ps.playerId)) return fail(ERR.BAD_TARGET);
+    // The hunt, private roster and combat mode are fixed at draft close, even in test rooms.
+    if (id === BELLONE || ps.bandId === BELLONE || this.bandTaken(id, ps.playerId)) return fail(ERR.BAD_TARGET);
     ps.bandId = id;
     if (this.gd.band(id)?.skills) ps.recompute();
     if (this.draft) this.draft.picks[ps.playerId] = id;
