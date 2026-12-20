@@ -542,14 +542,27 @@ export class MatchBoss {
   /**
    * The merged team LP (Final Assault / Hidden Core, research 01 §9) written back to the alive players as shares of
    * what each brought in (`lpAtFinal`, largest remainder, ties → seat), so m.public / m.private / m.result never show
-   * the pre-merge LP of a team that lost LP in the boss fight (Σ alive lp = round(teamLp)).
+   * the pre-merge LP of a team that lost LP in the boss fight. A departure keeps the shared pool intact.
    */
   _syncTeamLp() {
     if (this.teamLp == null) return;
     const alive = this.alivePlayers().filter((p) => p.lpAtFinal != null);
     if (!alive.length) return;
-    const total = Math.max(0, Math.round(this.teamLp));
-    const base = alive.reduce((s, p) => s + Math.max(0, p.lpAtFinal), 0);
+    let total = Math.max(0, Math.round(this.teamLp));
+    let base = alive.reduce((s, p) => s + Math.max(0, p.lpAtFinal), 0);
+    // Only Bellone has a personal limit, and only one seat can draft it. When the pool exceeds
+    // the remaining contributions, reserve its one LP before apportioning the rest among teammates.
+    // If it is the sole survivor, the excess belongs to the team pool alone.
+    if (total > base) {
+      const capped = alive.find(p => p.lpAtFinal === p.lpLimit);
+      if (capped) {
+        if (capped.lp !== capped.lpLimit) { capped.lp = capped.lpLimit; capped.dirty(); }
+        alive.splice(alive.indexOf(capped), 1);
+        if (!alive.length) return;
+        total -= capped.lpLimit;
+        base -= capped.lpAtFinal;
+      }
+    }
     const rows = alive.map((p) => {
       const v = base > 0 ? (total * Math.max(0, p.lpAtFinal)) / base : total / alive.length;
       const n = Math.floor(v + 1e-9);

@@ -1,6 +1,7 @@
 // Preparation effects of 规程 commands. Official keys/blackboards select behaviour; no reused band ids.
 import { paramsOf, openSkillChangeDraft, reconcileCommandChests } from './bandCommands.js';
 import { pieceBonds as bondsOfPiece } from './bondsMeta.js';
+import { BELLONE } from '../../shared/bellone.js';
 
 const slotsOf = ps => ps.shop.slots.flatMap((s, i) => s?.kind === 'chess' && !s.sold ? [i] : []);
 const mark = (ps, data) => (ps.commandMarks ||= []).push({ id: ps.m.nextUid(), round: ps.m.round, ...data });
@@ -10,6 +11,12 @@ const stateOf = (ps, s) => ps.command.records[s.effectId];
 const roundCount = (ps, key) => ps.round[`command:${key}`] || 0;
 const bump = (ps, key) => (ps.round[`command:${key}`] = roundCount(ps, key) + 1);
 const replace = (ps, ctx, slot, id) => ctx.setShopSlot(slot, { kind: 'chess', id, frozen: ps.shop.frozen });
+
+/** Bellone's one LP cannot set the price of a sacrifice. Ties still use seat order. */
+export function sacrificeTarget(ps) {
+  return ps.m.alivePlayers().filter(o => o !== ps && o.bandId !== BELLONE && o.lp < ps.lp)
+    .sort((a, b) => a.lp - b.lp || a.seat - b.seat)[0];
+}
 
 /** Non-mutating plan creation. Only seeded rolls occur here; apply executes after the command's payment. */
 export function commandPlan(ps, skill, target, ctx) {
@@ -59,9 +66,8 @@ export function commandPlan(ps, skill, target, ctx) {
         return id ? { apply: () => ps.transformChess(piece, id) } : null;
       }
       case 'skill_drop_hp_to_low_gain_coin': {
-        const others = ps.m.alivePlayers().filter(o => o !== ps).sort((a, b) => a.lp - b.lp || a.seat - b.seat);
-        const other = others[0];
-        if (!other || other.lp >= ps.lp) return null;
+        const other = sacrificeTarget(ps);
+        if (!other) return null;
         const lost = ps.lp - other.lp, gold = Math.min(p.max_count, lost);
         // Official skillDesc places healing at prep end. [ASSUMED] Equal lowest HP selects the first seat;
         // healing equals HP sacrificed (the max_count cap applies only to the gold sentence).

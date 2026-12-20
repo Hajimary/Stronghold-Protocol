@@ -22,6 +22,7 @@ export function commandStatus(c) {
   if (c.reason === 'locked') return commandUnlock(c);
   if (c.reason === 'passive') return t('被动效果');
   if (c.reason === 'funds') return t('资金不足');
+  if (c.reason === 'noTarget') return t('无可选队友');
   if (c.reason === 'specialRecruit') return t('招募选择期间不可使用指令');
   if (c.cooldown) return t('指令冷却：{n} 回合', { n: c.cooldown });
   if (c.usesLeft != null) return t('指令剩余：{n} 次', { n: c.usesLeft });

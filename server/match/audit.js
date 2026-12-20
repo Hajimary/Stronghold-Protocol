@@ -39,7 +39,7 @@
 //   final assault fields follow the saved per-match pairs, team LP = Σ alive LP, boss pool = bossPoolHp(); hidden core only
 //                 after a win when hiddenEligible() holds
 //   result        each title ≤ once, ≤ 1 title per player, onlyOnWin titles only on a win, roundsPassed per player,
-//                 Σ alive players' LP = the merged team LP after the Final Assault
+//                 Σ alive players' LP = the merged team LP up to their combined personal limits
 //   deadlines     every timed phase's m.public deadline equals its configured duration × timerScale; the co-op
 //                 strategy draft has one countdown: the deadline is the current turn's (Match.BAND_TURN_SECONDS). A match
 //                 with a single human (solo, or a 同盟 room with AI teammates only: Match.soloUntimed) times nothing
@@ -544,7 +544,9 @@ export function attachAudit(m, { invariants = true, limit = 200 } = {}) {
       // after the Final Assault the alive players' LP are their shares of the merged team pool
       if (r.teamLp != null && m.alivePlayers().some((p) => p.lpAtFinal != null)) {
         const sum = r.players.filter((p) => p.alive).reduce((s, p) => s + p.lp, 0);
-        if (sum !== r.teamLp) fail(`Σ alive result LP ${sum} != team LP ${r.teamLp}`);
+        const capacity = m.alivePlayers().reduce((s, p) => s + p.lpLimit, 0);
+        const expected = Math.min(r.teamLp, capacity);
+        if (sum !== expected) fail(`Σ alive result LP ${sum} != distributable team LP ${expected}`);
       }
     });
     return res;

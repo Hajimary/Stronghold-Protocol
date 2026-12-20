@@ -215,6 +215,7 @@ export class MatchTestCommands {
   _testLp(ps, value) {
     const blocked = this._testQuiet();
     if (blocked) return blocked;
+    if (value > ps.lpLimit) return fail(ERR.BAD_TARGET);
     ps.lp = value;
     ps.dirty();
     this.markPrivate(ps);

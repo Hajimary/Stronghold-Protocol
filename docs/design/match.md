@@ -537,7 +537,12 @@ Successful writes advance a match-wide revision and invalidate test replay when 
 
 ### Bellone strategy (§37.470)
 
-In both 规程 seasons one player may draft 贝洛内帮 in a normal strategy slot. It starts with 1 LP.
+In both 规程 seasons one player may draft 贝洛内帮 in a normal strategy slot. Personal LP starts at 1
+and can never exceed 1 (§37.475). Zero still eliminates the player at normal settlement.
+献身护卫 skips Bellone when choosing the lowest-LP teammate. Without an eligible teammate below
+the user's LP, the command is unavailable and spends no use.
+The shared boss pool keeps the team's full contribution. If a player leaves, the remaining
+teammates share any excess over Bellone's limit. If only Bellone remains, it stays in the pool.
 The tutorial has no hunt. FAST starts the hunt on round 5 and every other eligible mode on round 10.
 A personal, two-phase Wolf Lord joins the owner's wave until the final form is killed by the owner's side.
 An escape costs no LP and never enters reinforcement. A timeout or escape retries next round. The

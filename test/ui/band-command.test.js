@@ -18,6 +18,7 @@ test('command HUD distinguishes locks, cooldown, stocks, recruitment and insuffi
   assert.match(commandUnlock({ unlockType: 'band_skill_load_by_round', unlockParam: ['4'] }), /4/);
   assert.match(commandStatus({ cooldown: 3 }), /3/);
   assert.match(commandStatus({ usesLeft: 0 }), /0/);
+  assert.equal(commandStatus({ reason: 'noTarget', usesLeft: 1 }), '无可选队友');
   assert.notEqual(commandStatus({ reason: 'funds' }), commandStatus({ reason: 'specialRecruit' }));
   assert.notEqual(commandStatus({ reason: 'passive' }), commandStatus({ usesLeft: 1 }));
 });

@@ -8,7 +8,7 @@
 // the player state).
 
 import { PHASE } from '../../../shared/constants.js';
-import { isBellonePiece } from '../../../shared/bellone.js';
+import { BELLONE, isBellonePiece } from '../../../shared/bellone.js';
 import { msg, dn } from '../../../shared/i18n.js';
 import { checkLoadout, checkLoadoutOps, cultivationCharIds, checkNotOwned, resolveLoadout, charPotentialChanges, checkSkinSelection, operatorCharIds } from '../../../shared/protocol.js';
 import { cultivationOf } from '../../../shared/potential.js';
@@ -25,6 +25,19 @@ function opsCharIds(raw) {
 }
 
 export class PlayerBasics {
+  // Personal LP only. Losses still reach zero for settlement, and operator HP and the boss pool are independent.
+  get lpLimit() { return this.bandId === BELLONE ? 1 : Infinity; }
+  get lp() { return this._lp; }
+  set lp(value) {
+    const next = Math.min(value, this.lpLimit);
+    if (this._lp === next) return;
+    this._lp = next;
+    // A teammate's prep command can become available or lose its last target when LP changes.
+    if (this.m.phase === PHASE.PREP) {
+      for (const p of this.m.order) if (p !== this && p.alive && p.command) this.m.markPrivate(p);
+    }
+  }
+
   get isHumanActive() { return !this.isBot && !this.left; }
   /** The engine acts for this seat (AI teammate or "AI 托管"; a departed human is eliminated, so nothing is left to do). */
   get botControlled() { return this.isBot || this.left || this.autoplay; }

@@ -6,6 +6,7 @@ import { installBelloneFiles, localizeBellone } from '../../shared/belloneData.j
 import { atPotential } from '../../shared/potential.js';
 import { getVersionData } from '../../server/data.js';
 import { GameData } from '../../server/match/gamedata.js';
+import { attachAudit } from '../../server/match/audit.js';
 import { PHASE } from '../../shared/constants.js';
 import { strategyProgressModel } from '../../public/js/ui/strategyProgress.js';
 import { garrisonText } from '../../public/js/ui/showTags.js';
@@ -14,6 +15,110 @@ import { give, giveItem, legalTileFor, makeMatch } from './harness.js';
 const season = 'act3autochess@V3_1_1';
 const data = getVersionData(season);
 const ids = [YOUNG, YOUNG_ELITE, ADVISOR, ADVISOR_ELITE];
+
+function belloneTeam(t, version) {
+  const bands = [BELLONE, 'band_protect', 'band_sarkazb'];
+  const h = makeMatch({ data: getVersionData(version), humans: bands.length, seed: 137, fake: true, test: true }).start();
+  const { m } = h;
+  t.after(() => { m.dispose(); assert.deepEqual(h.logs.error, []); });
+  h.drive(() => m.phase === PHASE.BAND_DRAFT);
+  for (let i = 0; i < bands.length; i++) {
+    const ps = m.players.get(m.draftTurn());
+    assert.ok(m.handle(ps.playerId, { t: 'g.band', bandId: bands[ps.seat] }).ok);
+  }
+  return h.toPrep(1);
+}
+
+for (const version of ['act3autochess@V3_1', season]) {
+  test(version + ' sacrifice uses the lowest eligible teammate and heals only that player', t => {
+    const h = belloneTeam(t, version);
+    const { m } = h;
+    m.startRound(4);
+    h.toPrep(4);
+    const [owner, mixer, teammate] = m.order;
+    teammate.lp = 20;
+    const gold = mixer.funds;
+    const { effectId, usable } = mixer.privateView().command;
+    assert.equal(usable, true);
+    assert.ok(m.handle(mixer.playerId, { t: 'g.command', effectId, target: {} }).ok);
+    assert.deepEqual(m.order.map(p => p.lp), [1, 20, 20]);
+    assert.equal(mixer.funds, gold + 7);
+    assert.equal(mixer.commandMarks[0].healPlayerId, teammate.playerId);
+    m.dispatch(mixer, 'onPrepEnd', {});
+    assert.equal(owner.lp, 1);
+    assert.equal(teammate.lp, 27);
+  });
+
+  test(version + ' no sacrifice via Bellone after the eligible ally leaves, even with a stale command', t => {
+    const h = belloneTeam(t, version);
+    const { m } = h;
+    m.startRound(4);
+    h.toPrep(4);
+    const [, mixer, teammate] = m.order;
+    assert.equal(mixer.privateView().command.reason, 'noTarget', 'only Bellone is below the issuer');
+    teammate.lp = 10;
+    m.flush(true);
+    const { effectId, usable } = h.lastTo(mixer.playerId, 'm.private').command;
+    assert.equal(usable, true);
+    m.onLeave(teammate.playerId);
+    m.flush(true);
+    const view = h.lastTo(mixer.playerId, 'm.private').command;
+    assert.equal(view.usable, false);
+    assert.equal(view.reason, 'noTarget');
+    assert.deepEqual(view.targets, []);
+    const gold = mixer.funds;
+    assert.equal(m.handle(mixer.playerId, { t: 'g.command', effectId, target: {} }).error, 'BAD_TARGET');
+    assert.equal(mixer.lp, 27);
+    assert.equal(mixer.funds, gold);
+    assert.equal(mixer.privateView().command.usesLeft, 1);
+    assert.equal(mixer.commandMarks.length, 0);
+  });
+
+  test(version + ' Bellone caps every personal LP grant, including test commands, without preventing defeat', t => {
+    const { m } = belloneTeam(t, version);
+    const [owner, other] = m.order;
+    assert.equal(owner.lp, 1);
+    owner.lp += 20;
+    assert.equal(owner.lp, 1);
+    assert.match(m.gd.band(BELLONE).desc, /目标生命值上限始终为1/);
+    assert.equal(m.handle(owner.playerId, { t: 'g.test', cmd: 'lp', args: { value: 77 } }).error, 'BAD_TARGET');
+    assert.equal(owner.privateView().lp, 1);
+    assert.equal(m.publicView().players.find(p => p.playerId === owner.playerId).lp, 1);
+    other.lp = 77;
+    assert.equal(other.lp, 77);
+    assert.ok(m.handle(owner.playerId, { t: 'g.test', cmd: 'lp', args: { value: 0 } }).ok);
+    m.eliminateBroken();
+    assert.equal(owner.lp, 0);
+    assert.equal(owner.alive, false);
+  });
+
+  test(version + ' boss departures leave excess LP with teammates or in the shared pool alone', t => {
+    const h = belloneTeam(t, version);
+    const { m } = h;
+    const [owner, other, leaving] = m.order;
+    owner.belloneHunted = true;
+    other.lp = 5;
+    leaving.lp = 18;
+    m.startRound(m.gd.bossRound);
+    h.toPrep(m.gd.bossRound);
+    m.startFinalAssault(false);
+    m.runner.stop();
+    const audit = attachAudit(m);
+    assert.equal(m.teamLp, 24);
+    m.onLeave(leaving.playerId);
+    assert.deepEqual(m.order.map(p => p.lp), [1, 23, 0]);
+    m.onLeave(other.playerId);
+    assert.equal(m.teamLp, 24);
+    assert.equal(owner.lp, 1);
+    m._teamLpLoss(2);
+    assert.equal(m.publicView().teamLp, 22);
+    assert.equal(owner.privateView().lp, 1);
+    m.finish({ victory: true, reason: 'cleared' });
+    assert.equal(m.lastResultMsg.teamLp, 22);
+    assert.deepEqual(m.lastResultMsg.players.map(p => p.lp), [1, 0, 0]);
+    assert.deepEqual(audit.violations, []);
+  });
+}
 
 test('Bellone is opt-in, limited to both regulation seasons, absent from tutorial and normal shops', () => {
   for (const { id } of VERSIONS) {
@@ -115,11 +220,11 @@ test('personal and reinforcement deaths are separate and a saved leak does not c
   const { m, ps } = open(t);
   const id = ps.playerId;
   m.runner.stop();
-  ps.lp = 3;
   m.lastResults.set(id, { leaked: [], youngDeaths: 1 });
   m.settle({ notReentered: new Map(), helpers: [ps], leakers: [] },
     { perPlayer: { [id]: { youngDeaths: 1, leaked: [] } } });
-  assert.equal(ps.lp, 1);
+  assert.equal(ps.lp, 0);
+  assert.equal(ps.alive, false);
   assert.equal(ps.stats.lpLost, 2);
 });
 

@@ -1557,6 +1557,12 @@ the normal pool. The prep entry point grants or promotes in place. Only a tagged
 can set the hunt flag. Room-wide bounty filtering does not change the shared table.
 See [the match rules](design/match.md#bellone-strategy-37470).
 
+Bellone's personal LP limit is enforced by the player state on every write, including restoration
+of a boss attempt. Test rooms reject an explicit personal LP value above the limit. Boss shares
+respect the limit when an ally leaves, without reducing the shared pool (§37.475).
+The command preview and command plan both use `sacrificeTarget` for 献身护卫, including commands
+acquired from a draft. They exclude Bellone before comparing LP or computing funds and healing.
+
 A draft containing this strategy uses server combat. The owner sees the controllable id on the field
 and reachable tiles and path on snapshots. The intent `g.belloneMove {battleId,row,col}` uses stage
 coordinates. Spectators, other players, paused or stale attempts and unreachable tiles are rejected.

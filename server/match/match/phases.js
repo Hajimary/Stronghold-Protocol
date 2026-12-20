@@ -500,8 +500,7 @@ export class MatchPhases {
     this.wave = null;
     this.bossWaves = null;
     this.bossPairsRound = null;
-    // A failed personal hunt cannot be rescued by the shared boss LP pool. Resolve it before pairing or preparing
-    // the survivors. Elimination is final even if a test command or a bonus put this one-life strategy above 1 LP.
+    // A failed personal hunt cannot be rescued by the shared boss LP pool. Resolve it before pairing the survivors.
     if (r >= this.gd.bossRound) {
       const failed = this.alivePlayers().filter(ps => ps.bandId === BELLONE && !ps.belloneHunted);
       for (const ps of failed) {

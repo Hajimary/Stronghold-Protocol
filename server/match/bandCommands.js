@@ -13,7 +13,7 @@ import { ERR, PHASE } from '../../shared/constants.js';
 import { isBellonePiece } from '../../shared/bellone.js';
 import { fieldTile, inField, tileKey } from './board.js';
 import { bandMetaHandler } from '../sim/content/bands/meta.js';
-import { commandPlan, commandPassive } from './bandCommandEffects.js';
+import { commandPlan, commandPassive, sacrificeTarget } from './bandCommandEffects.js';
 import { OK, fail } from './player/common.js';
 
 export const paramsOf = b => ({ ...b.bb, ...b.bbStr });
@@ -110,7 +110,10 @@ export function commandTargets(ps, skill = commandSkill(ps)) {
   if (!skill) return [];
   const buffs = skill.buffs || [];
   const has = key => buffs.some(b => b.key === key);
-  if (skill.targetType === 'NO_TARGET') return [{}];
+  if (skill.targetType === 'NO_TARGET') {
+    if (has('skill_drop_hp_to_low_gain_coin') && !sacrificeTarget(ps)) return [];
+    return [{}];
+  }
   if (skill.targetType === 'COMMON_CHESS') {
     return [...ps.board.values(), ...ps.hand].filter(p => p?.kind === 'chess').filter(p => {
       if (isBellonePiece(p.id) && (has('skill_copy_char_with_equip') || has('skill_transform_char_up_tier')
@@ -163,9 +166,10 @@ export function commandView(ps) {
   // This is the pick-one offer overlay (`ps.offers`), not the slots panel's `isSpecialRecruit` (goodsType): the lock
   // covers a merge promotion reward too, and no official source says whether it should.
   const specialRecruit = s.unusableAtSpecialRecruit && ps.offers.length > 0;
+  const targets = s.type === 'ACTIVE' ? commandTargets(ps, s) : [];
   const reason = s.type === 'NONE' ? 'locked' : s.type !== 'ACTIVE' ? 'passive'
     : cooldown ? 'cooldown' : usesLeft === 0 ? 'exhausted' : specialRecruit ? 'specialRecruit'
-    : ps.funds < state.currentCost ? 'funds' : null;
+    : ps.funds < state.currentCost ? 'funds' : s.targetType === 'NO_TARGET' && !targets.length ? 'noTarget' : null;
   const band = Object.values(ps.gd.raw.bands).find(b => b.skills?.some(row => row.effectId === s.effectId));
   return {
     effectId: s.effectId, bandId: band?.bandId, iconId: band?.iconId,
@@ -173,7 +177,7 @@ export function commandView(ps) {
     usesLeft, cooldown, reason, usable: !reason && !ps._gate(),
     unlockType: s.unlockType, unlockParam: [...s.unlockParam], next: s.next,
     targetType: s.targetType, targetFilterType: s.targetFilterType, targetTip: s.targetTip,
-    desc: s.desc, descRaw: s.descRaw, targets: s.type === 'ACTIVE' ? commandTargets(ps, s) : [],
+    desc: s.desc, descRaw: s.descRaw, targets,
   };
 }
 
