@@ -4,7 +4,7 @@
   "军师": "Strategist",
   "狩猎狼之主": "Hunt the Wolf Lord",
   "开局获得少主，第3回合获得军师。两人均为六阶，可各装备6件装备，无法通过常规方式精锐。": "Start with the Young Master and gain the Strategist in round 3. Both are Tier 6 Operators with 6 equipment slots each. Neither can become Elite by normal means.",
-  "战斗中点选少主，再点可部署的地面空格即可移动。军师开启三技能后优先闪身攻击少主范围内的地面敌人。": "In battle, select the Young Master, then tap an empty deployable ground tile to move him. During Skill 3, the Strategist blinks to attack ground enemies in the Young Master’s range first.",
+  "战斗中点选少主，再点可部署的地面空格即可移动。可穿过友方干员和召唤物，经过时不新增阻挡，不能停在它们所在的格子。军师开启三技能后优先闪身攻击少主范围内的地面敌人。": "In battle, select the Young Master, then tap an empty deployable ground tile to move him. He can pass through allied operators and summons. He cannot stop or start blocking enemies on their tiles. During Skill 3, the Strategist blinks to attack ground enemies in the Young Master’s range first.",
   "第10回合（极速模拟第5回合）起狩猎扎罗。漏掉他不扣生命，下回合重试。击杀后下次整备两人同时精锐，进入首领回合前未完成则战败。": "Hunt Zaaro from round 10 (round 5 in Quick Simulation). If he escapes, you lose no LP and can retry next round. Defeat him to make both Operators Elite in the next preparation phase. You lose if the hunt is unfinished when the boss round begins.",
   "少主每次阵亡，回合结算时额外扣除1点生命。": "Lose 1 additional LP at the end of the round for each time the Young Master falls.",
   "自己无法获得原版伺夜和贝洛内，全房间不再出现加入扎罗的悬赏。": "You cannot obtain the original Vigil or Bellone. Bounties that add Zaaro are unavailable to everyone in the room.",

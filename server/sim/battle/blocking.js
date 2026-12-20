@@ -40,6 +40,7 @@ export class BattleBlocking {
         // A diagonal tile centre is out of reach for ordinary tile-centred blockers. A walking operator
         // occupies the nearest tile but makes contact at its continuous position, even when halted mid-step.
         const walking = o.mem?.belloneWalk;
+        if (walking?.transit) continue; // Only the stationary ally can start a block on a shared tile.
         if (!fly && !walking && r !== r0 && c !== c0) continue;
         if (!this._blockerFor(o, e, w, fly)) continue;
         const dx = e.x - (walking ? o.x : c), dy = e.y - (walking ? o.y : r);

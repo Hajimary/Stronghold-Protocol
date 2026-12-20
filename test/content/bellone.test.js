@@ -5,6 +5,7 @@ import { getVersionData } from '../../server/data.js';
 import { DataSource } from '../../server/sim/simdata.js';
 import { setGameData } from '../../server/sim/content/support/index.js';
 import { BELLONE, YOUNG, YOUNG_ELITE, ADVISOR, ADVISOR_ELITE } from '../../shared/bellone.js';
+import { cultivationOf } from '../../shared/potential.js';
 import { makeBattle, enemyRec } from '../helpers/battleHarness.js';
 
 const FIRST = 'act3autochess@V3_1';
@@ -35,10 +36,20 @@ function field(t, { version = SECOND, elite = false, ...opts } = {}) {
 
 for (const version of [FIRST, SECOND]) {
   for (const elite of [false, true]) {
+    test(`${version} 少主 ${elite ? 'elite' : 'normal'}: default cultivation stacks once with hunt bonuses`, t => {
+      const chessId = elite ? YOUNG_ELITE : YOUNG;
+      const cv = cultivationOf(getVersionData(version).chess[chessId], null);
+      const { young } = field(t, { version, units: [{ chessId, row: 10, col: 8, ...cv }] });
+      const { maxHp, atk, def, res } = young.s;
+      assert.deepEqual([maxHp, atk, def, res].map(Math.round), elite ? [8630, 1578, 297, 5] : [3452, 717, 297, 5]);
+    });
+
     test(`${version} Bellone ${elite ? 'elite' : 'normal'}: S3s, wolf pack, stats, diamond and timed bond`, t => {
       const { h, young, advisor } = field(t, { version, elite, bonds: six });
       assert.deepEqual([young.skill.id, advisor.skill.id], ['skchr_vigil_3', 'skchr_demetr_3']);
       assert.deepEqual([young.def.tier, advisor.def.tier], [6, 6]);
+      assert.deepEqual([young.base.maxHp, young.base.atk, young.base.def, young.base.res], [3138, 652, 270, 5]);
+      assert.deepEqual([young.s.def, young.s.res], [270, 5]);
       assert.equal(young.s.moveSpeed, 2);
       assert.equal(young.liveRangeGrid.length, 13);
       assert.ok(young.liveRangeGrid.every(([r, c]) => Math.abs(r) + Math.abs(c) <= 2));

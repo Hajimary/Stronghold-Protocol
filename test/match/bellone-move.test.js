@@ -8,7 +8,7 @@ import { restartCombat } from '../../server/match/adminRestart.js';
 import { DataSource } from '../../server/sim/simdata.js';
 import { setGameData } from '../../server/sim/content/support/index.js';
 import { belloneTargets, orderBelloneWalk } from '../../server/sim/belloneWalk.js';
-import { makeMatch } from './harness.js';
+import { give, makeMatch } from './harness.js';
 import { makeBattle, enemyRec } from '../helpers/battleHarness.js';
 
 const intent = (battleId, row, col) => ({ t: 'g.belloneMove', battleId, row, col });
@@ -35,6 +35,7 @@ test('server-run Bellone: a private movement UI, shared positions, pause, reconn
   const piece = ps.allChess().find(p => p.id === YOUNG);
   assert.equal(m.handle(id, intent('x', 9, 4)).error, ERR.WRONG_PHASE);
   assert.ok(m.handle(id, { t: 'g.move', uid: piece.uid, to: { area: 'board', row: 9, col: 3 } }).ok);
+  const ally = give(m, ps, 'chess_char_1_02_a', 'board', [9, 4]);
   assert.ok(m.handle(id, { t: 'g.ready', ready: true }).ok);
   h.runToPhase(PHASE.COMBAT);
   const { battleId, belloneMover } = h.lastTo(id, 'm.field');
@@ -47,6 +48,9 @@ test('server-run Bellone: a private movement UI, shared positions, pause, reconn
   const snap = () => h.lastTo(id, 'b.snap');
   const pos = viewer => h.lastTo(viewer, 'b.snap').units.find(row => row[0] === belloneMover).slice(1, 3);
   assert.ok(snap().belloneTiles.some(([r, c]) => r === 9 && c === 5));
+  assert.equal(m.fields[0].battle.unitAt(9, 4)?.uid, ally.uid);
+  assert.ok(!snap().belloneTiles.some(([r, c]) => r === 9 && c === 4));
+  assert.equal(m.handle(id, intent(battleId, 9, 4)).error, ERR.BAD_TILE);
   assert.equal(m.handle(id, intent(battleId, 9, 3)).error, ERR.BAD_TILE);
   assert.equal(m.handle(id, intent(battleId, 2, 3)).error, ERR.BAD_TILE);
   assert.ok(m.handle(id, msg).ok);
@@ -66,6 +70,7 @@ test('server-run Bellone: a private movement UI, shared positions, pause, reconn
   assert.deepEqual(snap().bellonePath.at(-1), [9, 5]);
   h.sched.advance(1000);
   assert.deepEqual(pos(id), [5, 9]);
+  assert.equal(m.fields[0].battle.unitAt(9, 4)?.uid, ally.uid);
   assert.deepEqual(snap().bellonePath, []);
   assert.equal(ps.board.get('9,3'), piece, 'battle walking does not edit the prep board');
   restartCombat(m, ps);
@@ -123,8 +128,27 @@ function field(t, opts = {}) {
   return { h, b: h.b, u: h.unit(1) };
 }
 
-test('walk around the wolf pack, reject walls and roads, change destination and refresh occupancy without redeploy', t => {
+test('walk through the wolf pack without claiming its tile or changing its deployment', t => {
   const { h, b, u } = field(t);
+  const wolf = b.unitAt(10, 5);
+  assert.equal(wolf.defId, 'token_10028_vigil_wolf');
+  const sequence = wolf.deploySeq;
+  assert.equal(orderBelloneWalk(b, u, 10, 5), false);
+  assert.ok(orderBelloneWalk(b, u, 10, 8));
+  assert.deepEqual(u.mem.belloneWalk.path, [[10, 5], [10, 6], [10, 7], [10, 8]]);
+  h.run(1);
+  assert.deepEqual([u.y, u.x], [10, 5]);
+  assert.equal(b.unitAt(10, 5), wolf);
+  h.run(3);
+  assert.equal(b.unitAt(10, 8), u);
+  assert.equal(b.unitAt(10, 5), wolf);
+  assert.equal(wolf.deploySeq, sequence);
+});
+
+test('walk around a device, reject walls and roads, change destination and refresh occupancy without redeploy', t => {
+  const { h, b, u } = field(t);
+  assert.ok(b.spawnDevice('test_device', 10, 6));
+  assert.equal(orderBelloneWalk(b, u, 10, 6), false);
   const { deploySeq, dir, skill } = u;
   for (const [r, c] of [[10, 2], [10, 10], [10, 5], [10, 4], [10.5, 4]]) {
     assert.equal(orderBelloneWalk(b, u, r, c), false);

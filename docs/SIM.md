@@ -2050,14 +2050,19 @@ ranking as recorded by PRTS. The existing covenant 余 strategy still skips `noS
 ### Bellone movement and combat (§37.470)
 
 [belloneWalk.js](../server/sim/belloneWalk.js) uses a four-neighbour search on the owner's deployable
-ground for both highlighting and motion. Actual position controls blocking. The nearest tile controls
-occupancy and the 13-tile diamond. A move order replaces the destination. A block pauses motion, while
+ground for both highlighting and motion. A living friendly operator or summon is traversable but never
+selectable as a destination. The last unshared tile stays reserved for the walker and any knock-out.
+During a crossing only the stationary ally can take new blocks. The walker regains contact on free ground.
+The nearest tile along the path drives the 13-tile diamond and the Strategist's assist range. A blocked
+destination makes the walker return to its slot or seek a reachable empty tile if the return is cut off.
+A move order replaces the destination. A block pauses motion, while
 attacks continue. Moving preserves skill state, wolf, HP and facing without firing deployment hooks.
 The HUD and both renderers read the same field snapshots. An available Move track takes precedence over
 the idle gait fallback.
 
-The special Vigil and Demetr use the original kits with separate chess ids. Elite stat modifiers are
-applied once, over the normal base line. Only the elite Vigil's active Siracusa deployment attack speed
+The special Vigil and Demetr use the original kits with separate chess ids. Both forms of 少主 use the
+same base stats (3138 HP, 652 ATK, 270 DEF, 5 RES) in both seasons. The elite modifier applies once,
+giving 7845 HP and 1434.4 ATK before other bonuses. Only the elite Vigil's active Siracusa deployment attack speed
 lasts indefinitely. Demetr's S3 prioritizes deployable ground targets in his owner's Vigil range and
 otherwise retains the original selection. The extra attack roll multiplies the original S3 roll.
 The personal hunt and death counts are part of the server's battle result, never client claims.

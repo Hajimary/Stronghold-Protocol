@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { VERSIONS } from '../../shared/versions.js';
 import { BELLONE, YOUNG, ADVISOR, YOUNG_ELITE, ADVISOR_ELITE } from '../../shared/bellone.js';
-import { installBelloneFiles } from '../../shared/belloneData.js';
+import { installBelloneFiles, localizeBellone } from '../../shared/belloneData.js';
+import { atPotential } from '../../shared/potential.js';
 import { getVersionData } from '../../server/data.js';
 import { GameData } from '../../server/match/gamedata.js';
 import { PHASE } from '../../shared/constants.js';
@@ -31,6 +32,23 @@ test('Bellone is opt-in, limited to both regulation seasons, absent from tutoria
         assert.deepEqual(gd.chess(key).skills.map(s => s.index), [2]);
       }
     }
+  }
+});
+
+test('both Bellone seasons keep the young leader’s own stats through localization, loadout and promotion', () => {
+  const panel = s => [s.maxHp, s.atk, s.def, s.res];
+  for (const version of ['act3autochess@V3_1', season]) {
+    const { chess } = getVersionData(version);
+    const localized = localizeBellone('chess', chess, s => s);
+    for (const id of [YOUNG, YOUNG_ELITE]) {
+      for (let potential = 1; potential <= 6; potential++) {
+        const form = atPotential(localized[id], potential);
+        assert.deepEqual(panel(form.stats), [3138, 652, 270, 5]);
+        assert.deepEqual(panel(form.statsBase), panel(form.stats));
+      }
+    }
+    assert.deepEqual(panel(chess.chess_char_3_14_a.stats), [1439, 378, 130, 0]);
+    assert.deepEqual(chess[ADVISOR].stats, chess.chess_char_5_13_a.stats);
   }
 });
 

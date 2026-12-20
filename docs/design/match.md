@@ -550,9 +550,16 @@ six items, retains its original bonds and talents and uses S3. No normal recruit
 conversion, consumption, promotion or admin replacement can bypass the strategy. Overflow is retained.
 [ASSUMED] Switch effects skip both when summoning a replacement from the bench, as that would
 create an unequipped copy without field controls. Deploy them from their own board slots.
-The next prep after a kill promotes both in place, retaining their equipment. The personal board does
-not move when a battle unit walks. Each death of 少主 costs one extra LP at settlement, including deaths
-in reinforcement. The shared LP pool pays this cost when a boss fight settles.
+The next prep after a kill promotes both in place, retaining their equipment. In each half, 少主 has
+3138 base HP, 652 ATK, 270 DEF and 5 RES (§37.473). Promotion adds 150% HP and 120% ATK once.
+The owner's cultivation still applies. The personal board does not move when a battle unit walks.
+Each death of 少主 costs one extra LP at settlement, including deaths in reinforcement.
+The shared LP pool pays this cost when a boss fight settles.
+
+Both forms of 少主 can walk through friendly operators and summons on deployable ground (§37.474).
+Only empty tiles may be selected. Devices, obstacles and knocked-out operators still block passage.
+Existing blocks hold the walker in place. He takes no new blocks while crossing an ally and can
+block again on entering a free tile. Neither unit redeploys.
 
 During commanded movement (§37.471), the default 少主 can use Vigil's optional base-building Move
 when the battle model lacks its own walk. The battle actor stays loaded for combat and status changes.
