@@ -174,6 +174,7 @@ test('browser overlays use the same card records, original traits and wolf varia
     const trait = data.garrisons[chess.garrisonIds[0]];
     const text = garrisonText(trait, null, { chess, plain: true });
     assert.ok(text.includes(trait.desc));
+    assert.equal(text.includes('【精准】Ⅱ仍提升攻击力，但不提供30%防御穿透和30%法术抗性穿透。'), id === YOUNG || id === YOUNG_ELITE);
     assert.match(text, id === YOUNG || id === YOUNG_ELITE ? /150%.*120%/ : /200%.*100%.*15%.*180%/);
   }
 });

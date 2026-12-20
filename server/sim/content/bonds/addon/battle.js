@@ -7,7 +7,7 @@
 // (post-write `bondLayersChanged` hook) schedules one deferred recompute per player.
 //
 //   精准 preciShip     members ATK +(base_atk + atk_per_stack·L); tier 2 (3 distinct): members + RANGED operators,
-//                      which also ignore power_def_penetrate DEF / power_magic_resist_penetrate RES (defIgnorePct / resIgnorePct)
+//                      which also ignore power_def_penetrate DEF / power_magic_resist_penetrate RES, except 少主 (ATK only)
 //   迅捷 swiftShip     member skill end → p = min(1, base_prob + prob_per_stack·L): +normal_sp SP; L ≥ power_bond_stack_cnt:
 //                      every operator's skill end rolls p again for +power_sp (members roll both, research [ASSUMED])
 //   灵巧 skillfulShip  aura: members + operators on their 4 (L ≥ 40: 8) adjacent tiles ASPD +(base + per·L), once per unit;
@@ -77,6 +77,7 @@ import { bodyKeys, bodyInRange } from '../../../body.js';
 import { isHpLoss, reserveTransfer } from '../../../attack.js';
 import { BOSS_ROW_OFFSET } from '../../../constants.js';
 import { GEO } from '../../../../../shared/constants.js';
+import { isYoung } from '../../../../../shared/bellone.js';
 import {
   num, bondRecord, buffParams, bondTier, bondLayers, isMember, isElite, isGroundOp, onField, playerOps, passiveBuff,
   fxOn, N4, N8, directMods, COLS, isFirstPeriod,
@@ -137,10 +138,14 @@ function applyPassives(battle, st) {
   if (t[ID.preci]) {
     const bb = st.bb[ID.preci];
     const wide = t[ID.preci] >= 2;
-    const mods = directMods({ atk: num(bb.base_atk) + num(bb.atk_per_stack) * L(battle, st, ID.preci) });
-    if (wide) { mods.defIgnorePct = num(bb.power_def_penetrate); mods.resIgnorePct = num(bb.power_magic_resist_penetrate); }
+    const atkOnly = directMods({ atk: num(bb.base_atk) + num(bb.atk_per_stack) * L(battle, st, ID.preci) });
+    const mods = wide ? {
+      ...atkOnly, defIgnorePct: num(bb.power_def_penetrate), resIgnorePct: num(bb.power_magic_resist_penetrate),
+    } : atkOnly;
     for (const u of st.ops) {
-      if (isFirstPeriod() ? u.def?.position === 'RANGED' : st.members[ID.preci].has(u) || (wide && u.def?.position === 'RANGED')) passiveBuff(battle, u, KEY.preci, mods);
+      if (isFirstPeriod() ? u.def?.position === 'RANGED' : st.members[ID.preci].has(u) || (wide && u.def?.position === 'RANGED')) {
+        passiveBuff(battle, u, KEY.preci, isYoung(u.defId) ? atkOnly : mods);
+      }
     }
   }
   if (t[ID.stead]) {

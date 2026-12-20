@@ -1597,14 +1597,15 @@ chess_char_1_10_a: (bb, chess, def) => ({
 }),
 ```
 
-**7. Bond hook example — 精准 3-tier** (`bonds.js`): members + ranged ops ignore 30 % DEF/RES:
+**7. Bond hook example — 精准 II** (`bonds.js`): eligible members and ranged ops ignore 30 % DEF/RES.
+Both forms of 少主 keep only the ATK part of this bond. Other sources of penetration still apply.
 ```js
 export function install(battle) {
   battle.on('battleStart', () => {
     for (const p of battle.players) {
       const bond = p.bonds.preciShip;
       if (!bond?.active || bond.tier < 2) continue;
-      for (const u of p.units) if (u.def.bonds?.includes('preciShip') || u.def.position === 'RANGED')
+      for (const u of p.units) if (!isYoung(u.defId) && (u.def.bonds?.includes('preciShip') || u.def.position === 'RANGED'))
         battle.addBuff(u, { key: 'bond:preci', persist: true, allowDead: true, mods: { defIgnorePct: 0.3, resIgnorePct: 0.3 } });
     }
   });

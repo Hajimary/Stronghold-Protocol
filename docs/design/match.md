@@ -557,6 +557,8 @@ conversion, consumption, promotion or admin replacement can bypass the strategy.
 create an unequipped copy without field controls. Deploy them from their own board slots.
 The next prep after a kill promotes both in place, retaining their equipment. In each half, 少主 has
 3138 base HP, 652 ATK, 270 DEF and 5 RES (§37.473). Promotion adds 150% HP and 120% ATK once.
+Both forms count toward 精准 and gain its ATK bonus. Neither gains the 30% DEF or RES penetration
+from 精准 II (§37.476). Other sources of penetration still apply.
 The owner's cultivation still applies. The personal board does not move when a battle unit walks.
 Each death of 少主 costs one extra LP at settlement, including deaths in reinforcement.
 The shared LP pool pays this cost when a boss fight settles.

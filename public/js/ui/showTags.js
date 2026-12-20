@@ -58,6 +58,7 @@ export function garrisonText(g, piece = null, { plain = false, chess = null } = 
   if (isBellonePiece(chess?.chessId) && chess.garrisonIds?.[0] === g?.garrisonId) {
     return [base, ...(isYoung(chess.chessId) ? [
       t('仅可在地面行走，阻挡敌人时停下攻击，清除阻挡后继续移动。阵亡时，回合结算扣除1点生命。'),
+      t('【精准】Ⅱ仍提升攻击力，但不提供30%防御穿透和30%法术抗性穿透。'),
       t('狩猎精锐后，生命上限+150%，攻击力+120%，已激活的叙拉古部署攻速加成永久生效。'),
     ] : [
       t('三技能期间优先闪身攻击少主范围内的地面敌人，技能结束后归位。'),

@@ -36,6 +36,36 @@ function field(t, { version = SECOND, elite = false, ...opts } = {}) {
 
 for (const version of [FIRST, SECOND]) {
   for (const elite of [false, true]) {
+    test(`${version} 少主 ${elite ? 'elite' : 'normal'}: 精准Ⅱ grants only ATK, including after layer changes and redeployment`, t => {
+      const { h, young } = field(t, {
+        version,
+        bonds: { preciShip: { active: true, count: 3, tier: 2, layers: 10 } },
+        units: [
+          { chessId: elite ? YOUNG_ELITE : YOUNG, row: 10, col: 8 },
+          { chessId: elite ? 'chess_char_3_14_b' : 'chess_char_3_14_a', row: 10, col: 3 },
+        ],
+      });
+      const original = h.unit(2);
+      const penetration = u => [u.s.defIgnorePct, u.s.resIgnorePct];
+      const check = layers => {
+        const atk = 652 * (1 + (elite ? 1.2 : 0) + 0.1 + 0.012 * layers);
+        assert.ok(Math.abs(young.s.atk - atk) < 1e-6, `${young.s.atk} vs ${atk}`);
+        assert.deepEqual([young.s.def, young.s.res], [270, 5]);
+        assert.deepEqual(penetration(original), [0.3, 0.3]);
+      };
+      check(10);
+      assert.deepEqual(penetration(young), [0, 0]);
+      h.b.addBuff(young, { key: 'test:otherPen', mods: { defIgnorePct: 0.08, resIgnorePct: 0.11 } });
+      h.b.addLayers(young.ownerId, 'preciShip', 5);
+      h.step();
+      check(15);
+      assert.deepEqual(penetration(young), [0.08, 0.11]);
+      h.b.kill(young);
+      assert.ok(h.b.redeploy(young));
+      check(15);
+      assert.deepEqual(penetration(young), [0, 0]);
+    });
+
     test(`${version} 少主 ${elite ? 'elite' : 'normal'}: default cultivation stacks once with hunt bonuses`, t => {
       const chessId = elite ? YOUNG_ELITE : YOUNG;
       const cv = cultivationOf(getVersionData(version).chess[chessId], null);
