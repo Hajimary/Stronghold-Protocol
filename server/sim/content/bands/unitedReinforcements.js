@@ -94,7 +94,8 @@ export function advanceDrone(battle, u, dt) {
   if (!u.alive || !u.deployed || !u.canAct || u.s.flags.noMove || u.s.flags.fear
     || u.s.moveSpeed <= 0 || battle.time - u.lastAttackAt < ATTACK_ANIM_TIME - 1e-9) return;
   let nearest = Infinity, vx = 0, vy = 0;
-  for (const e of battle.enemies) {
+  const focus = u.profile.pursuitTarget?.(u);
+  for (const e of focus ? [focus] : battle.enemies) {
     if (!canTargetEnemy(u, e, u.profile)) continue;
     const rect = hitRect(e);
     const dx = (rect ? Math.max(rect.x0, Math.min(u.x, rect.x1)) : e.x) - u.x;

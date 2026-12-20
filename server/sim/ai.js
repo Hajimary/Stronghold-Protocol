@@ -237,6 +237,10 @@ export function acquireTargets(b, u, prof, state = null) {
   const cands = Number.isFinite(prof.attackRangeRadius)
     ? b.foesInColliderRadius(u.x, u.y, prof.attackRangeRadius).filter((e) => canTargetEnemy(u, e, prof))
     : b.enemiesInKeys(u.rangeKeys, u, prof);
+  // A mobile ally closing on a selected target holds fire until it is in range.
+  // Its own blocks always take precedence. Area effects keep their normal filters.
+  const focus = !u.blocking.length && prof.pursuitTarget?.(u);
+  if (focus) return cands.includes(focus) ? [focus] : [];
   // "可以选择且优先选择阻挡单位" (PRTS 选择器): the enemies a unit blocks are always selectable by it — the block radius
   // (0.7071) reaches past its own tile, so a blocked enemy may stand outside a short range or behind its facing (user
   // playtest #5 item 4); a ranged operator on a melee tile too (user playtest #6: "阻挡了就一定要能打到")

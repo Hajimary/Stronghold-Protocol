@@ -123,3 +123,57 @@ test('团结一心 — a mirrored gate calls shieldguards and miners, never fire
   assert.ok(assigned.some((u) => u.defId === UNITED_GUARD));
   h.invariants();
 });
+
+function giant(h) {
+  const boss = h.spawn('tank', { tag: 'boss', routeIndex: 0, pos: [2, 10] });
+  boss.hitArea = { w: 3, h: 2, dx: 0, dy: 0 };
+  h.b.addBuff(boss, { key: 'fixed', flags: { unblockable: true, noMove: true } });
+  return boss;
+}
+
+test('团结一心 — defenders turn back while the free column presses the giant, blockers finish their fight first', () => {
+  const h = battle(5, 'boss');
+  const boss = giant(h);
+  h.run(8);
+  const held = h.spawn('tank', { routeIndex: 0, pos: [2, h.unit(MINER).x] });
+  h.step();
+  const blocker = held.blockedBy;
+  assert.ok(blocker && blocker.defId === MINER);
+  const x = blocker.x;
+  const runner = h.spawn('tank', { routeIndex: 3, pos: [2, 17] });
+  const assigned = guards(h.step());
+  assert.equal(assigned.length, 4); // ceil(4 × 80%)
+  assert.ok(!assigned.includes(blocker));
+  assert.ok(assigned.every(u => u.mem.unitedDefense.target === runner));
+  assert.ok(h.runUntil(() => held.hp < held.maxHp, 1));
+  assert.equal(blocker.x, x);
+  h.b.kill(runner);
+  assert.equal(guards(h.step()).length, 0);
+  assert.ok(h.runUntil(() => boss.hp < boss.maxHp, 12));
+  assert.equal(blocker.x, x);
+  assert.equal(held.blockedBy, blocker);
+  h.b.kill(held);
+  assert.ok(h.runUntil(() => blocker.x < x - 1, 4));
+  h.invariants();
+});
+
+for (const mode of ['small', 'invulnerable', 'unreachable']) {
+  test(`团结一心 — when the boss is ${mode}, keep nearby enemies selectable`, () => {
+    const h = battle(1, 'boss');
+    const boss = giant(h);
+    if (mode === 'small') boss.hitArea = null;
+    if (mode === 'invulnerable') h.b.addBuff(boss, { key: 'phase', flags: { invulnerable: true } });
+    function wall(on) {
+      for (let r = 2; r <= 5; r++) h.b.grid.setObstacle(r, 16, on, 'crate');
+    }
+    if (mode === 'unreachable') wall(true);
+    const near = h.spawn('tank', { routeIndex: 0, pos: [2, 17] });
+    h.b.addBuff(near, { key: 'pass', flags: { unblockable: true } });
+    assert.ok(h.runUntil(() => near.hp < near.maxHp, 1));
+    if (mode === 'unreachable') {
+      wall(false);
+      assert.ok(h.runUntil(() => boss.hp < boss.maxHp, 21));
+    }
+    h.invariants();
+  });
+}

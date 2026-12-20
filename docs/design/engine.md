@@ -611,9 +611,13 @@ ground threats heading for their own goal. [ASSUMED] Use remaining route length,
 and detours. For distances (3,5], (2,3], (1,2] and [0,1] tiles, dispatch 20%, 40%, 60% and 80% of
 eligible defenders, rounded up. Share this budget across lanes. Keep engaged units on their targets.
 
-During the last stand the original column continues to 92 living units. Fallen units release their
-slots. Every 30 real seconds unlock four taunting guards up to 20. Every 60 real seconds unlock two
-fire artillery and two airborne bombers up to eight of each (only six of each by the deadline).
-Queue these at the same blue gate. Refill fallen specialists first, then queued batches in seeded
-order, then ordinary miners. No replacement evicts a survivor. The whole column uses the same interval,
-roster bonuses, Ursus effects and cannon exclusion. Its explosions and fire affect enemies only.
+Throughout Final Assault and Hidden Core (§37.485), free guerrillas head straight for a large boss's
+hit area and attack as soon as it comes within reach. Existing blocks and gate defense take priority.
+Units resume normal targeting if the boss is invulnerable, untargetable or unreachable.
+
+The last stand allows 92 living guerrillas. During its first 120 real seconds, unlock four shieldguards
+every 30 seconds and two artillery units and two airborne bombers every 60 seconds. From 120 to 210 seconds,
+the three quotas rise linearly from 16/4/4 to 46/23/23, each rounded down. Only vacancies trigger arrivals
+at the blue gate. Replace fallen specialists first, then send queued specialists, then ordinary miners.
+From 210 seconds onward, all new arrivals are specialists. Survivors stay on the field. The whole column
+shares the same interval, roster bonuses, Ursus effects and cannon exclusion. Fire and blasts hit enemies only.

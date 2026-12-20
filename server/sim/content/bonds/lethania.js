@@ -392,6 +392,17 @@ function moveTowardTarget(battle, unit, dt, marchRow = null) {
 
   if (unit.mem.unitedDefense) return intercept(battle, unit, dt, unit.mem.unitedDefense);
   if (unit.mem.lethaniaRoute?.order) unit.mem.lethaniaRoute = null;
+  const focus = unit.profile.pursuitTarget?.(unit);
+  if (focus) {
+    if (inAttackRange(unit, focus, unit.x, unit.y)) {
+      unit.mem.lethaniaRoute = null;
+      return;
+    }
+    // Head to the nearest reachable edge of the hit area, without a lane detour.
+    if (approach(battle, unit, dt, [focus], null)) return;
+    unit.mem.unreachableTarget = { target: focus, x: focus.x, y: focus.y,
+      version: battle.grid.version, r: unit.tileR, c: unit.tileC };
+  }
   let targets = targetableEnemies(battle, unit);
   if (targets.some((e) => inAttackRange(unit, e, unit.x, unit.y))) {
     unit.mem.lethaniaRoute = null;
@@ -423,6 +434,10 @@ function moveTowardTarget(battle, unit, dt, marchRow = null) {
     return;
   }
 
+  approach(battle, unit, dt, targets, marchRow);
+}
+
+function approach(battle, unit, dt, targets, marchRow) {
   // [ASSUMED] By default choose the shortest four-way ground path to a selectable enemy; normal target priority
   // applies once in range. Friendly units and other Leithania summons are not path obstacles.
   let route = unit.mem.lethaniaRoute;
@@ -437,5 +452,7 @@ function moveTowardTarget(battle, unit, dt, marchRow = null) {
   if (!route) route = findAttackPosition(battle, unit, targets, marchRow);
   if (route && marchRow != null) route.targetCount = targets.length;
   unit.mem.lethaniaRoute = route;
-  if (route) walkPath(battle, unit, route, dt);
+  if (!route) return false;
+  walkPath(battle, unit, route, dt);
+  return true;
 }

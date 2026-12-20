@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/united.js';
 import { createRng, deriveSeed } from '../../rng.js';
 import { endFear, moveFeared, stampFear } from '../../fear.js';
+import { canTargetEnemy } from '../../targeting.js';
 import { directMods, passiveBuff } from '../support/index.js';
 import { pursueGroundEnemy } from '../bonds/lethania.js';
 import { SALT_CANNON } from '../saltCannon.js';
@@ -16,12 +17,33 @@ import { isolateUnited } from './unitedSolo.js';
 const INTERVAL = 0.08;
 const INITIAL_CAPACITY = minerCount(1);
 const STAND_CAPACITY = 92;
+const RAMP_START = 120, RAMP_END = 210;
 const DEF = {
   name: '矿工游击队', profession: 'WARRIOR', attackKind: 'melee', dmgType: 'phys', canHitFly: false,
   stats: { maxHp: 3000, atk: 500, def: 150, res: 0, bat: 3, moveSpeed: 0.7, blockCnt: 1,
     massLevel: 0, tauntLevel: -1, cost: 0 },
   rangeGrid: [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]],
 };
+
+// Movement and ordinary attacks must agree, including an attack ready on the spawn
+// tick. The squad shares a single scan, but each member checks its own orders and
+// targeting rules. Splash and burning ground still affect nearby enemies.
+function createAssaultOrder(battle) {
+  if (battle.kind !== 'boss' && battle.kind !== 'hidden') return null;
+  let tick = -1, boss = null;
+  return (u) => {
+    if (u.blocking.length || u.mem.unitedDefense) return null;
+    if (tick !== battle.tickCount) {
+      tick = battle.tickCount;
+      boss = battle.enemies.find(e => e.isBoss && e.hitArea && e.alive && e.deployed && !e.hidden);
+    }
+    if (!boss || !canTargetEnemy(u, boss, u.profile)) return null;
+    const miss = u.mem.unreachableTarget;
+    if (miss?.target === boss && miss.version === battle.grid.version && miss.x === boss.x && miss.y === boss.y
+      && miss.r === u.tileR && miss.c === u.tileC) return null;
+    return boss;
+  };
+}
 
 function minerKit() {
   return {
@@ -69,24 +91,43 @@ function advance(battle, u, dt) {
   }
 }
 
-// Boss time is supplied by Match in real seconds. Departures use the same combat clock as
-// the initial column. A quota is unlocked once, even when a tick crosses multiple boundaries.
+// Build the entire queue once. Equal deadlines share a seeded shuffle, so a delayed
+// clock pulse unlocks the same order as many small pulses. Only vacancies consume slots.
 function reserves(seed) {
   const rng = createRng(seed);
-  const waiting = [], casualties = [];
-  let wave = 0;
+  const waves = new Map(), casualties = [];
+  function schedule(at, id, count = 1) {
+    if (!waves.has(at)) waves.set(at, []);
+    const batch = waves.get(at);
+    for (let i = 0; i < count; i++) batch.push(id);
+  }
+  for (let at = 30; at <= RAMP_START; at += 30) {
+    schedule(at, UNITED_GUARD, 4);
+    if (at % 60 === 0) {
+      schedule(at, UNITED_ARTILLERY, 2);
+      schedule(at, UNITED_DRONE, 2);
+    }
+  }
+  // At 120 s: 16 guards and 4 of each gun. Unlock the remaining slots linearly
+  // through 210 s. All 92 slots then belong to specialists (46 / 23 / 23).
+  function ramp(id, extra) {
+    for (let i = 1; i <= extra; i++) schedule(RAMP_START + (RAMP_END - RAMP_START) * i / extra, id);
+  }
+  ramp(UNITED_GUARD, STAND_CAPACITY / 2 - 16);
+  ramp(UNITED_ARTILLERY, STAND_CAPACITY / 4 - 4);
+  ramp(UNITED_DRONE, STAND_CAPACITY / 4 - 4);
+  const queue = [];
+  for (const [at, batch] of [...waves].sort(([a], [b]) => a - b)) {
+    for (const id of rng.shuffle(batch)) queue.push({ at, id });
+  }
+  let elapsed = 0, next = 0;
   return {
-    unlock(elapsed) {
-      while ((wave + 1) * 30 <= elapsed) {
-        wave++;
-        const batch = [];
-        if (wave <= 5) batch.push(...Array(4).fill(UNITED_GUARD));
-        if (!(wave % 2) && wave <= 8) batch.push(UNITED_ARTILLERY, UNITED_ARTILLERY, UNITED_DRONE, UNITED_DRONE);
-        waiting.push(...rng.shuffle(batch));
-      }
-    },
+    unlock(seconds) { elapsed = Math.max(elapsed, seconds); },
     replace(id) { if (id !== MINER) casualties.push(id); },
-    next() { return casualties.shift() ?? waiting.shift() ?? MINER; },
+    next() {
+      if (casualties.length) return casualties.shift();
+      return queue[next]?.at <= elapsed ? queue[next++].id : MINER;
+    },
   };
 }
 
@@ -100,6 +141,7 @@ export function installMiners(battle, ps) {
   const [row, col] = home;
   const count = Math.min(INITIAL_CAPACITY, spec.count);
   const miners = new Set();
+  const pursuitTarget = createAssaultOrder(battle);
   const refreshDefense = createUnitedDefense(battle, home, miners);
   // Each squad has one departure order across all troop types, independent of other summons.
   const firstUpper = (deriveSeed(battle.seed, `united:${battle.round}:${ps.playerId}`) & 1) === 0;
@@ -111,7 +153,10 @@ export function installMiners(battle, ps) {
       : reinforcementOptions(battle, id);
     if (!base) return options(MINER);
     const kit = {
-      trait: base.kit.trait,
+      trait: pursuitTarget ? {
+        ...base.kit.trait, pursuitTarget,
+        skipEnemy: (e) => (e.isBoss && e.hitArea && e.s.flags.invulnerable) || base.kit.trait.skipEnemy(e),
+      } : base.kit.trait,
       install(b, u) {
         base.kit.install(b, u);
         const upper = (sent % 2 === 0) === firstUpper;

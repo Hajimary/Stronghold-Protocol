@@ -2094,9 +2094,17 @@ It maps legal preparation tiles to the actual battlefield and rechecks occupancy
 capacity on every order. A benched unit has no tile. Neither mining squads nor summons spend operator slots.
 
 [unitedDefense.js](../server/sim/content/bands/unitedDefense.js) assigns the free defensive group before
-movement. A boss field's first `unitedStand` event isolates the defender and starts replenishment.
-Subsequent events pass elapsed active real seconds from the match. Only departure pacing uses combat
-ticks. [unitedReinforcements.js](../server/sim/content/bands/unitedReinforcements.js) adapts the three
+movement. Throughout `boss` and `hidden` fights, movement and attacks share a `pursuitTarget` for bosses
+with a `hitArea`. Blocking and interception take precedence. Ground units seek the shortest reachable
+approach without lane bias. Bombers fly toward the nearest edge. Units fall back to normal targeting
+when the boss is invulnerable, untargetable or unreachable.
+
+The first `unitedStand` event isolates the defender and starts replenishment. The match supplies elapsed
+active real seconds. The seeded queue shuffles only entries with equal unlock times, so repeated or
+skipped clock updates preserve the order. Shieldguard, artillery and bomber quotas reach 16/4/4 at
+120 seconds and grow linearly to 46/23/23 at 210 seconds (§37.485). Each vacancy goes first to a fallen
+specialist's replacement, then to the next unlocked entry, otherwise to a miner. Only departure pacing
+uses combat ticks. [unitedReinforcements.js](../server/sim/content/bands/unitedReinforcements.js) adapts the three
 season definitions into friendly tokens. Dead tokens leave active Ursus refreshes, retaining credit for
 shots in flight. [unitedSolo.js](../server/sim/content/bands/unitedSolo.js) releases partner-owned effects
 without changing the surviving field's simulation clock.
