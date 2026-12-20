@@ -68,7 +68,7 @@ export async function quitMatch() {
     }
     // A failed request does not establish that the server released the seat. Keep the latest view for a retry
     // (or a reconnect), including a waiting-room update received after the match ended.
-    if (left) store.set({ room: null, match: emptyMatch() });
+    if (left) store.set({ room: null, match: emptyMatch(), ticker: [], emotes: [] });
   }
 }
 
@@ -80,6 +80,7 @@ export function ExitModal({ open, onClose, solo, onAway }) {
   const [busy, setBusy] = useState(null);
   // a spectator seat (community report #26) only leaves its seat: nothing of the match is given up
   const spectator = useStore((s) => isSpectating(s.room, s.me.playerId));
+  const observing = useStore((s) => !!s.room?.adminObserverId);
   const quit = async () => {
     setBusy('quit');
     await quitMatch();
@@ -90,7 +91,7 @@ export function ExitModal({ open, onClose, solo, onAway }) {
     return html`<${Modal} open=${open} onClose=${onClose} tone="red" title=${t('离开观战')} micro="LEAVE SPECTATING" width="6.8rem"
       actions=${html`<${Button} variant="secondary" onClick=${onClose}>${t('取消')}<//>
         <${Button} variant="danger" icon="exit" loading=${busy === 'quit'} onClick=${quit}>${t('离开观战')}<//>`}>
-      <div class="exitm"><p>${t('离开观战席并返回大厅，本局模拟不受影响；观战席空着时可以凭同盟密钥再次观战。')}</p></div>
+      <div class="exitm"><p>${observing ? t('离开观战并返回大厅，本局模拟不受影响。') : t('离开观战席并返回大厅，本局模拟不受影响；观战席空着时可以凭同盟密钥再次观战。')}</p></div>
     <//>`;
   }
   const away = async () => {

@@ -61,7 +61,7 @@ LOBBY → INFO_CHECK (co-op 25 s; solo and single-human matches untimed; all hum
                         (band_cannot keeps them), boss round: Σ activated layers recorded for the hidden-core check
      COMBAT             one Battle per alive player (FieldRunner, 2× game speed; limit = 2 × maxPlayTime game s, §3)
      UNITE              co-op, ≥ 1 leaker and ≥ 1 perfect player (§4)
-     SETTLE (3 s)       LP, coins, layers (the views showed them since the end of COMBAT, §5), bounties, eliminations,
+     SETTLE (3 s)       LP, coins, permanent layers (already visible in combat, §5), bounties, eliminations,
                         onBattleResult
    boss round  → FINAL_ASSAULT (instead of COMBAT/UNITE/SETTLE)   hidden round → HIDDEN_CORE
 → RESULT (m.result to every human, then onEnd once)
@@ -302,14 +302,18 @@ Counts, evidence and assumptions are in [design/match.md §6.5](design/match.md#
 The [official 初雪 counterexample](research/regulation-core-ban-video-20261114.md) confirms that a lit add-on cannot retain an operator whose core is grey.
 
 ### 1.4 Watching fields
+An administrator in the lobby can subscribe to a running solo or co-op match using the
+[account API](design/network.md). This uses a spectator replica without a public seat, room membership,
+control of the field, or join/leave messages. The subscription expires with that login, socket or match.
+
 Client-side combat (the default, DESIGN §14 Spectating; `Match._watchClient`): `g.watch` answers with the field's
 `b.start` (a display replica fast-forwarded to the field clock). Living players may view an existing teammate's normal field while their own battle continues, or the other pair's boss / hidden field. Viewing never transfers authority; eliminated players retain their existing spectating permissions.
 While the own battle still runs, the client allows this only with the setting 「作战中查看队友」 (`watchDuringBattle`, off by
 default: watching runs a second simulation in the page; DESIGN §37.268); the server does not check the setting. Everyone
 outside a field (spectator seats, eliminated players, living watchers) gets its spec without the players' funds
 (`_spectatorSpec`); the 规程 `bench` stays, the battle summons from it. Whatever is watched, the viewer's bond strip shows the bonds of the
-player on screen from that player's `m.public players[].bonds` (§5) plus the replica's live layers (DESIGN §20.15) — no
-extra message. On a shared field (联防 / a pair's boss field) the client remembers the teammate picked with 前往查看
+player on screen. The active replica follows its own simulation clock. Other players' layers arrive in
+`m.public players[].bonds` (§5) through the existing progress channel. On a shared field (联防 / a pair's boss field) the client remembers the teammate picked with 前往查看
 (the `g.watch` request still names the field) and frames that player's half; a viewer who does not fight on the field
 never gets its own strip there. A detail card's bond chips — and the popup a chip opens — follow the unit's owner
 (the popup carries the player it was opened for); a teammate's popup lists as members their operators in the battle on
@@ -1241,7 +1245,12 @@ is written to disk, and a spectator seat is refused like every other intent but 
 it from a spectator seat, nor a mount-time `open: false`). A bond opened from a flyout row (`from: 'fly'`) steps ‹ ›
 through that row's bonds only (ui/teamPanel.js `bondPopupNav`), never through the top strip's.
 
-Bond layers in the views (DESIGN §20.15): from the end of COMBAT (`_finishCombat`, every normal result in) until SETTLE,
+The public and private bond lists reflect the current battle (§37.478). The server reads its own running battle,
+a detached headless snapshot at the visible time, or the authority's latest absolute counts. A finished field
+uses its checked result even while other fields are still running. Only the visible values use progress packets.
+They never enter the player's ledger, the input to a restart or the next field.
+
+From the end of COMBAT (`_finishCombat`, every normal result in) until SETTLE,
 `m.private bonds` and `m.public players[].bonds` add the finished battle's IN_BATTLE gains (`PlayerState.pendingLayerGains`
 = the result's `layerGains`; `bondsMeta.bondsWithGains`: floored, at most up to `BOND_LAYER_CAP`, like the settlement), so
 the strip keeps the layers the battle reached through the COMBAT_END pause and the 联防. The 联防 field fights with the

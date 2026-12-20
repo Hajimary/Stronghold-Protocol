@@ -28,7 +28,7 @@ export function PausedOverlay({ canResume, busy, onResume, onExit }) {
       </div>
       <p class="pauseov__note">${t('作战已暂停，计时与敌人行动均已停止')}</p>
       <div class="pauseov__btns">
-        ${onExit ? html`<${Button} variant="secondary" size="lg" icon="exit" onClick=${onExit}>${t('放弃模拟')}<//>` : null}
+        ${onExit ? html`<${Button} variant="secondary" size="lg" icon="exit" onClick=${onExit}>${canResume ? t('放弃模拟') : t('离开观战')}<//>` : null}
         ${canResume ? html`<${Button} variant="primary" size="lg" icon="play" loading=${busy} onClick=${onResume} data-autofocus>${t('继续作战')}<//>` : null}
       </div>
     </div>

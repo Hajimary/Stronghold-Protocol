@@ -31,8 +31,9 @@
 // Numbers: data/bonds.json buffs (support.buffParams by bbStr.key); 炎佑's 30 % is parsed from the effect text.
 // Tiers: a bond's upper tier is reached when count ≥ the blackboard threshold (power_bond_char_cnt / ex_bond_char_cnt)
 // or the bond's tier index says so. Members = support.isMember (own bonds, 变形同构体, 调和 enjoying core bonds).
-// Live layers: effects that read L at a moment (stack duration, ammo, deploy buffs, proc damage, cold multiplier) read
-// the live value; standing buffs (炎 ATK, 维多利亚, 阿戈尔 HP, 卡西米尔 cap) are refreshed one tick after a `bondLayersChanged` notification.
+// Live layers: effects that read L at a moment (stack duration, ammo, proc damage, cold multiplier) read the live value.
+// 叙拉古 adjusts active deployment timers on layer changes. Standing buffs (炎 ATK, 维多利亚, 阿戈尔 HP, 卡西米尔 cap)
+// are refreshed one tick after a `bondLayersChanged` notification.
 // Two players in one field: everything is per player (own members, own deployments); the 谢拉格 wind and 炎佑 act on
 // every enemy of the field (debuffs on shared enemies help both, research 06 §8.6).
 // Hook priorities: 拉特兰 skillStart −10 (after kits' own ammo changes), 阿戈尔 death 11 (5-tier revive, before 不屈's
@@ -45,7 +46,7 @@ import * as items from '../items.js';
 import { FORCED_EXIT } from '../../constants.js';
 import { damageAttackType, isHpLoss } from '../../attack.js';
 import { msg } from '../../../../shared/i18n.js';
-import { YOUNG_ELITE } from '../../../../shared/bellone.js';
+import { installSiracusaDeployment } from './siracusa.js';
 import { bbCap } from '../../../../shared/plugins/officialBounds.js';
 import { textFinite } from '../../../../shared/plugins/textNumber.js';
 import * as reg from './regulation.js';
@@ -613,22 +614,9 @@ function siracusaRolls(dmg) {
 }
 
 function installSiracusa(battle, pid, bb, members) {
-  const memberSet = new Set(members);
   const six = reached(battle, pid, 'siracusaShip', bb.power_bond_char_cnt);
   const end = num(bb.end_duration, 0);
-  battle.on('deploy', ({ unit }) => {
-    if (!memberSet.has(unit)) return;
-    const L = S.bondLayers(battle, pid, 'siracusaShip');
-    const dur = num(bb.base_duration, 0) + num(bb.duration_per_stack, 0) * L;
-    if (!(dur > 0)) return;
-    // Only the elite 少主's speed is permanent. The six-member stealth keeps its deployment timer.
-    battle.addBuff(unit, { key: 'bond:siracusa', duration: unit.defId === YOUNG_ELITE ? Infinity : dur,
-      mods: { aspd: num(bb.base_attack_speed, 0) + num(bb.attack_speed_per_stack, 0) * L } });
-    if (!six) return;
-    unit.mem.siraStealthEnd = Infinity;
-    const off = ({ unit: u }) => { u.mem.siraStealthEnd = battle.time; };
-    battle.addBuff(unit, { key: 'bond:siracusa:stealth', duration: dur, flags: { stealth: true }, status: 'stealth', onExpire: off, onRemove: off });
-  });
+  installSiracusaDeployment(battle, pid, bb, new Set(members), six);
   if (!six) return;
   const c = prdConstant(num(bb.prob, 0));
   if (!(c > 0)) return;

@@ -4,6 +4,7 @@ import { useEffect, useState } from '../../vendor/hooks.module.js';
 import { t } from '../../../shared/i18n.js';
 import { accountError, accountRequest } from '../account.js';
 import { identity } from '../net.js';
+import { useStore } from '../store.js';
 import { copyText } from './clipboard.js';
 import { html, Button, Modal, Tabs, TextField, confirmDialog } from './components.js';
 import { toast } from './toasts.js';
@@ -57,7 +58,7 @@ function UserRow({ user, busy, perform }) {
   </section>`;
 }
 
-function RoomRow({ room, busy, perform, edit }) {
+function RoomRow({ room, busy, perform, edit, observe }) {
   const { code, mode, inMatch, players } = room;
   const disband = () => perform('disband', { code, roomId: room.roomId }, t('解散房间'), t('确定解散房间 {code}？所有成员都将离开，当前对局将结束。', { code }));
   const kick = ({ name, playerId }) => perform('kick', { code, playerId }, t('踢出'),
@@ -66,7 +67,11 @@ function RoomRow({ room, busy, perform, edit }) {
     <div class="admin-row">
       <b class="num">${code}</b>
       <span>${mode === 'solo' ? t('独立模拟') : t('同盟模拟')} · ${inMatch ? t('进行中') : t('等待中')}</span>
-      <${Button} size="sm" variant="danger" disabled=${busy} onClick=${disband}>${t('解散房间')}<//>
+      <div class="admin-controls">
+        ${inMatch ? html`<${Button} size="sm" icon="eye" variant="primary" disabled=${busy || !observe}
+          onClick=${() => observe(room)}>${t('管理员观战')}<//>` : null}
+        <${Button} size="sm" variant="danger" disabled=${busy} onClick=${disband}>${t('解散房间')}<//>
+      </div>
     </div>
     ${players.map((p) => html`<div key=${p.playerId} class="admin-row">
       <span>${p.name} ${p.host ? html`<span class="t-amber">${t('房主')}</span>` : p.spectator ? t('观战者') : null}</span>
@@ -80,6 +85,7 @@ function RoomRow({ room, busy, perform, edit }) {
 }
 
 export function AdminPanel({ onClose }) {
+  const observerId = useStore(s => s.connection.status === 'online' && !s.room ? s.me.playerId : null);
   const [tab, setTab] = useState('users');
   const [target, setTarget] = useState(null);
   const [query, setQuery] = useState('');
@@ -103,6 +109,19 @@ export function AdminPanel({ onClose }) {
   }, [tab, refresh]);
 
   const reload = () => { setDirectory(null); setRefresh((n) => n + 1); };
+  // The server sends this connection a private room.state. The regular router and
+  // battle viewer take over from there, with no join request or public spectator seat.
+  const observe = async ({ code, roomId, matchNo }) => {
+    if (!observerId || busy) return;
+    setBusy(true);
+    try {
+      await accountRequest('admin/observe', { code, roomId, matchNo, playerId: observerId });
+    } catch (err) {
+      setError(accountError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
   const changeTab = (next) => {
     if (next === tab || busy) return;
     setDirectory(null);
@@ -141,7 +160,8 @@ export function AdminPanel({ onClose }) {
         : !visible ? html`<p role="status">${t('加载中…')}</p>`
         : !visible.length ? html`<p role="status">${users ? t('未找到匹配的用户') : t('暂无房间')}</p>`
         : users ? page.map((u) => html`<${UserRow} key=${u.id} user=${u} busy=${busy} perform=${perform} />`)
-        : page.map((room) => html`<${RoomRow} key=${room.roomId} room=${room} busy=${busy} perform=${perform} edit=${setTarget} />`)}
+        : page.map((room) => html`<${RoomRow} key=${room.roomId} room=${room} busy=${busy} perform=${perform} edit=${setTarget}
+          observe=${observerId ? observe : null} />`)}
       ${visible?.length > limit ? html`<${Button} block size="sm" onClick=${() => setLimit(limit + PAGE_SIZE)}>
         ${t('更多')} · ${limit} / ${visible.length}<//>` : null}
     </div>

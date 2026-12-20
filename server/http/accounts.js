@@ -1,7 +1,7 @@
 // HTTP login and admin API. Login sessions live only in this process, separate from game seat tokens.
 import { randomBytes } from 'node:crypto';
 import { clientAddress } from '../net.js';
-import { listRooms, kickPlayer, disbandRoom, manageMatch } from '../adminRooms.js';
+import { listRooms, kickPlayer, disbandRoom, manageMatch, observeMatch } from '../adminRooms.js';
 import { sendJson } from './common.js';
 
 const PREFIX = '/api/account/';
@@ -23,14 +23,14 @@ export function sameOrigin(req) {
     && origin.split('://')[1] === req.headers.host && (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin');
 }
 
-async function readBody(req) {
+async function readBody(req, maxBytes) {
   if (!sameOrigin(req)) fail('FORBIDDEN');
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) fail('BAD_REQUEST');
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 4096) fail('TOO_LARGE');
+    if (size > maxBytes) fail('TOO_LARGE');
     chunks.push(chunk);
   }
   let body;
@@ -81,7 +81,10 @@ export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
   async function dispatch(req, res, action) {
     const read = ['session', 'admin/users', 'admin/rooms'].includes(action);
     if (req.method !== (read ? 'GET' : 'POST')) fail('METHOD');
-    const body = read ? null : await readBody(req);
+    // A wave edit can carry several spawn rows. Only an authenticated administrator
+    // gets the larger budget. Re-read the session below after the body has arrived.
+    const largeEdit = action === 'admin/match' && sessionFor(req)?.user.admin;
+    const body = read ? null : await readBody(req, largeEdit ? 32768 : 4096);
     const current = sessionFor(req);
     if (action === 'session') return { user: current?.user ?? null };
     if (action === 'logout') {
@@ -107,7 +110,7 @@ export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
       return { users: accounts.list().map((u) => ({ ...u, online: online.has(u.id) })) };
     }
     if (action === 'admin/rooms') return { rooms: listRooms(lobby) };
-    if (action === 'admin/match') {
+    if (action === 'admin/match' || action === 'admin/observe') {
       // Do not queue an unbounded number of slow IPC calls behind one room.
       const time = now();
       const gate = current.matchGate ??= { until: time + 1000, count: 0, inflight: 0 };
@@ -115,8 +118,14 @@ export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
       if (gate.inflight >= 2 || ++gate.count > 10) fail('BUSY');
       gate.inflight++;
       try {
-        const answer = await manageMatch(lobby, body, () =>
-          !current.revoked && current.expires > now() && current.user.admin && current.user.name);
+        const authorize = () => !current.revoked && current.expires > now() && current.user.admin && current.user.name;
+        const answer = action === 'admin/match' ? await manageMatch(lobby, body, authorize)
+          : await observeMatch(lobby, body, (session, socket) => {
+            const conn = network.conns.get(socket);
+            // A public player id, or another login of the same account, cannot attach a listener.
+            return conn && !conn.closing && conn.login === current && conn.session === session
+              && session.accountId === current.user.id && authorize();
+          });
         if (!answer.ok) fail(Object.hasOwn(STATUS, answer.error) ? answer.error : 'EDIT_FAILED');
         return answer;
       } finally {

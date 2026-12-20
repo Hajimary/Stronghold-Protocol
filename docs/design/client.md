@@ -810,7 +810,12 @@ the page with the session cookie and the original room invitation. An authentica
 The lobby offers explicit recovery of a local seat. The title offers it only on embedded guest servers.
 The admin-only match editor (`ui/adminMatch.js`) opens from an active room's human seat or the in-game
 shield. The target seat's server supplies names and IDs. It shows the proposed change, the target name
-and the restart warning before a write. Refresh after another admin edits the session.
+and the restart warning before an inventory write. Refresh after another admin edits the session.
+「编辑下一波」 opens a local draft for the next numbered round. The administrator can select rows together,
+change enemy types or counts, edit times and lanes, and choose a scaling template on the chart. Saving or
+resetting requires confirmation of the round and scope. Unsubmitted edits stay in this window.
+From the lobby, 「房间管理」 → 「管理员观战」 opens a private read-only view. The observer can switch fields
+and leave without joining the public spectator list or triggering the roster sounds.
 
 On account servers the following seat keys are suffixed with the account UUID. `sp.matches` stores bounded name /
 room-code metadata indexed by token hash; the existing four-entry `sp.tokens` ring remains the authority. Recovery

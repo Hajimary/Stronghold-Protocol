@@ -532,8 +532,26 @@ The operator requested an immediate restart during combat. [ASSUMED] Independent
 their existing clock and results when a different player's field restarts. Shared fights restart
 together, using the original wave and participants. A fresh battle input uses isolated start hooks
 so that grants do not run twice. Restore opening boss LP and damage accounting before replay.
-A solo pause remains paused. A settled field is closed to writes. There is no next-round queue.
+A solo pause remains paused. A settled field is closed to writes. Inventory changes cannot be queued.
 Successful writes advance a match-wide revision and invalidate test replay when applicable.
+
+**Next wave (§37.477).** The separate wave editor always targets round R+1. Inspection clones the wave RNG.
+Saving validates the entire batch against that difficulty, including flight type, scripted routes, last spawn time,
+and both solo and paired boss layouts. The selected round supplies the base scaling. Multiply HP, ATK, DEF, RES
+and movement speed by the adjustments, then add the attack-speed points. A room save replaces all pending
+plans. A player save follows that player and covers their whole field, including a boss partner. If two saved
+players later pair, their most recent plan wins. The next round consumes the plan once. Its preview, battle
+and restarts share the same edited spawns. Bosses, parts, bounties and hunts keep their standard handling.
+Saving does not restart the current battle or send a player notification.
+
+### Live bond layers (§37.478)
+
+Battle triggers update the battle's bond counts when they fire. Both 叙拉古 effects adjust the attack
+speed and remaining duration of a still-active deployment buff when its effective layer count changes.
+The original deployment clock keeps running. The six-member stealth, where present, uses the same
+duration change. The elite 少主 retains unlimited attack-speed duration and ordinary stealth duration.
+Expired or removed effects stay gone. 联防 carries the own field's final layers without new gains.
+Only settlement persists that result once and runs the effects explicitly tied to the end of battle.
 
 ### Bellone strategy (§37.470)
 

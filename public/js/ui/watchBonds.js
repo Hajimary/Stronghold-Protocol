@@ -15,8 +15,8 @@
 //     camera to their half (playerLayer), so the pill and the strip name the same player.
 // In battle the layers are live: the local simulation of the battle on screen (the own one, a teammate's display
 // replica — battle/runner.js state().bondLayers, absolute counts ≤ BOND_LAYER_CAP) is laid over the view's start-of-
-// round counts; the server's views add the finished normal battle's gains from the end of COMBAT until the settlement
-// (server/match/bondsMeta.js bondsWithGains), so the counts never fall back during 联防.
+// round counts. Updates for other fields arrive with the server's views. A running local field shows its own exact
+// counts, even if a newer server update has arrived. 联防 carries the completed normal field's counts without gaining.
 // A detail card's bond chips follow the UNIT's owner instead (detailBondOwner: a shared field shows both halves' units
 // whoever the strip follows), and a bond popup carries the player it was opened for (toggleBond / popupView): the
 // strip's owner, or the chip's — its entry, member list and "👁 name" label always belong to that one player.
@@ -198,14 +198,14 @@ export function ownerBoard(field, ownerId, extra = null) {
 /**
  * Everything the strip needs: whose bonds, their name (null for your own) and the list with the live layers laid over.
  * @param {{ pub: any, priv?: any, myId: string, fieldId?: string|null, field?: any, layer?: 'L'|'ALL'|'R', halves?: boolean,
- *   watched?: string|null, temporary?: Record<string, Record<string, number>>|null, live?: Record<string, Record<string, number>>|null }} o — live: the runner's bondLayers (null
+ *   watched?: string|null, current?: Record<string, Record<string, number>>|null, temporary?: Record<string, Record<string, number>>|null, live?: Record<string, Record<string, number>>|null }} o — live: the runner's bondLayers (null
  *   outside a battle)
  * @returns {{ ownerId: string, self: boolean, name: string|null, bonds: any[] }}
  */
-export function stripView({ pub, priv = null, myId, fieldId = null, field = null, layer = 'ALL', halves = false, watched = null, live = null, temporary = null }) {
+export function stripView({ pub, priv = null, myId, fieldId = null, field = null, layer = 'ALL', halves = false, watched = null, live = null, temporary = null, current = null }) {
   const ownerId = bondOwnerId({ pub, myId, fieldId, field, layer, halves, watched });
   const self = ownerId === myId;
-  const bonds = withTemporaryLayers(withLiveLayers(ownerBonds({ pub, priv, myId, ownerId }), isObj(live) ? live[ownerId] : null), temporary, ownerId, live);
+  const bonds = playerBonds({ pub, priv, myId, ownerId, live, temporary, current });
   return { ownerId, self, name: self ? null : nameOf(pub, ownerId), bonds };
 }
 
@@ -214,26 +214,36 @@ export function stripView({ pub, priv = null, myId, fieldId = null, field = null
  * it, the picked teammate, the live layers (battle phases and SETTLE only) — then stripView. Also returns `fieldId`.
  * @param {{ pub: any, priv?: any, myId: string, combat?: boolean, settle?: boolean, watchingOther?: boolean,
  *   watching?: string|null, home?: string|null, battleFieldId?: string|null, field?: any, layers?: any[],
- *   layer?: 'L'|'ALL'|'R', who?: { fieldId?: string, playerId?: string }|null,
+ *   layer?: 'L'|'ALL'|'R', who?: { fieldId?: string, playerId?: string }|null, current?: Record<string, Record<string, number>>|null,
  *   bondTempLayers?: Record<string, Record<string, number>>|null, bondLayers?: Record<string, Record<string, number>>|null }} o — layers: the ‹ › pill's layers on offer
  *   (battle/observe.js cameraLayers of `field`, [] when not offered); bondLayers: the runner's state().bondLayers
  * @returns {{ fieldId: string|null, ownerId: string, self: boolean, name: string|null, bonds: any[] }}
  */
 export function screenStrip({ pub, priv = null, myId, combat = false, settle = false, watchingOther = false, watching = null, home = null,
-  battleFieldId = null, field = null, layers = [], layer = 'ALL', who = null, bondLayers = null, bondTempLayers = null }) {
+  battleFieldId = null, field = null, layers = [], layer = 'ALL', who = null, bondLayers = null, bondTempLayers = null, current = null }) {
   const fieldId = screenFieldId({ combat, settle, watchingOther, watching, home, battleFieldId });
   const halves = Array.isArray(layers) && layers.length > 0 && isObj(field) && field.fieldId === fieldId;
   const live = (combat || settle) && isObj(bondLayers) ? bondLayers : null;
   const watched = watchingOther ? watchedPlayer(who, watching) : null;
-  return { fieldId, ...stripView({ pub, priv, myId, fieldId, field, layer, halves, watched, live, temporary: (combat || settle) && fieldId === battleFieldId ? bondTempLayers : null }) };
+  return { fieldId, ...stripView({ pub, priv, myId, fieldId, field, layer, halves, watched, live,
+    current: combat && fieldId === battleFieldId ? current : null,
+    temporary: (combat || settle) && fieldId === battleFieldId ? bondTempLayers : null }) };
 }
 
 /**
  * The bonds of any player with the live layers laid over (the detail card's bond chips of a teammate's unit).
- * @param {{ pub: any, priv?: any, myId: string, ownerId: string, temporary?: Record<string, Record<string, number>>|null, live?: Record<string, Record<string, number>>|null }} o
+ * @param {{ pub: any, priv?: any, myId: string, ownerId: string, current?: Record<string, Record<string, number>>|null,
+ *   temporary?: Record<string, Record<string, number>>|null, live?: Record<string, Record<string, number>>|null }} o
  */
-export function playerBonds({ pub, priv = null, myId, ownerId, live = null, temporary = null }) {
-  return withTemporaryLayers(withLiveLayers(ownerBonds({ pub, priv, myId, ownerId }), isObj(live) ? live[ownerId] : null), temporary, ownerId, live);
+export function playerBonds({ pub, priv = null, myId, ownerId, live = null, temporary = null, current = null }) {
+  const bonds = ownerBonds({ pub, priv, myId, ownerId });
+  const local = current?.[ownerId];
+  if (local) {
+    // In particular, a spent temporary pool is absent locally even while a previous report still shows it.
+    const rows = bonds.map(b => ({ ...b, layers: local[b.bondId] ?? b.layers, tempLayers: 0 }));
+    return withTemporaryLayers(withLiveLayers(rows, local), temporary, ownerId, current);
+  }
+  return withTemporaryLayers(withLiveLayers(bonds, isObj(live) ? live[ownerId] : null), temporary, ownerId, live);
 }
 
 /**
@@ -272,15 +282,15 @@ export function toggleBond(open, id, ownerId, from) {
  * opens THAT player's bond): their entry with the live layers (as the strip and the chips show it), the member list's
  * board (your pieces, or their operators on the field on screen — ownerBoard) and their name (null for your own).
  * @param {{ open: { id: string, ownerId?: string }|null, pub: any, priv?: any, myId: string, field?: any,
- *   units?: any[]|null, temporary?: Record<string, Record<string, number>>|null, live?: Record<string, Record<string, number>>|null }} o — units: the owner's operators in the
+ *   units?: any[]|null, current?: Record<string, Record<string, number>>|null, temporary?: Record<string, Record<string, number>>|null, live?: Record<string, Record<string, number>>|null }} o — units: the owner's operators in the
  *   battle on screen (battle/runner.js ownerOps; null outside client-side combat); live: the runner's bondLayers (null
  *   outside a battle)
  * @returns {{ bondId: string, ownerId: string, self: boolean, name: string|null, entry: any, priv: any }|null}
  */
-export function popupView({ open, pub, priv = null, myId, field = null, units = null, live = null, temporary = null }) {
+export function popupView({ open, pub, priv = null, myId, field = null, units = null, live = null, temporary = null, current = null }) {
   if (!isObj(open) || typeof open.id !== 'string' || !open.id) return null;
   const ownerId = typeof open.ownerId === 'string' && open.ownerId ? open.ownerId : myId;
   const self = ownerId === myId;
-  const entry = playerBonds({ pub, priv, myId, ownerId, live, temporary }).find((b) => isObj(b) && b.bondId === open.id) || null;
+  const entry = playerBonds({ pub, priv, myId, ownerId, live, temporary, current }).find((b) => isObj(b) && b.bondId === open.id) || null;
   return { bondId: open.id, ownerId, self, name: self ? null : nameOf(pub, ownerId), entry, priv: self ? priv : ownerBoard(field, ownerId, units) };
 }

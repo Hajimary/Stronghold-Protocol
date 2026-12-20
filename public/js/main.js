@@ -230,7 +230,7 @@ function onRoomState(msg) {
   store.set({ room });
   identity.rememberMatch(room.inMatch && seats.some((seat) => seat?.playerId === myId)
     ? { name: store.get().me.name, code: room.code || '' } : null);
-  if (room.mode === 'coop' && typeof room.code === 'string') rememberRoom(room.code, room.test === true);
+  if (!room.adminObserverId && room.mode === 'coop' && typeof room.code === 'string') rememberRoom(room.code, room.test === true);
   maybeFinishRestore();
 }
 
@@ -243,6 +243,8 @@ const CLOSE_REASON = {
 function wireNet() {
   net.on('status', (snap) => {
     const cur = store.get().connection;
+    // Admin observation belongs to the live socket and has no reconnectable seat.
+    if (store.get().room?.adminObserverId && (snap.status === 'closed' || snap.status === 'reconnecting')) backToLobby();
     store.set({
       connection: {
         status: snap.status, ping: snap.ping, attempt: snap.attempt, retryAt: snap.retryAt,
@@ -261,7 +263,9 @@ function wireNet() {
   net.on('unhandledError', (err) => toastError(err));
   net.on('room.state', onRoomState);
   net.on('room.closed', (msg) => {
+    const observed = store.get().room?.adminObserverId;
     backToLobby();
+    if (observed) return;
     const known = Object.hasOwn(CLOSE_REASON, String(msg.reason)) ? CLOSE_REASON[msg.reason] : null;
     toast(known ? t(known) : typeof msg.reason === 'string' && msg.reason.length < 60 ? t('同盟已关闭：{reason}', { reason: msg.reason }) : t('同盟已关闭'), 'warn');
   });

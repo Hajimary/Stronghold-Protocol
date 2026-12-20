@@ -16,9 +16,10 @@ import { bodyInKeys } from '../../body.js';
 import { COLS } from '../../constants.js';
 import { tileKeyOf } from '../../targeting.js';
 import { msg } from '../../../../shared/i18n.js';
-import { isBellonePiece, YOUNG_ELITE } from '../../../../shared/bellone.js';
+import { isBellonePiece } from '../../../../shared/bellone.js';
 import { bbCap } from '../../../../shared/plugins/officialBounds.js';
 import { captureLethaniaBirthMode, lethaniaSummon, pursueGroundEnemy } from './lethania.js';
+import { installSiracusaDeployment } from './siracusa.js';
 
 const num = S.num;
 
@@ -597,16 +598,7 @@ function installSiracusa2(battle, pid, effectId, members) {
   const bb = bbOf('siracusaShip', effectId, K.siracusa);
   const set = new Set(members);
   const six = reached(battle, pid, 'siracusaShip', bb.power_bond_char_cnt);
-  battle.on('deploy', ({ unit }) => {
-    if (!set.has(unit)) return;
-    const L = S.bondLayers(battle, pid, 'siracusaShip');
-    const dur = num(bb.base_duration) + num(bb.duration_per_stack) * L;
-    if (!(dur > 0)) return;
-    battle.addBuff(unit, {
-      key: 'bond:siracusa', duration: unit.defId === YOUNG_ELITE ? Infinity : dur,
-      mods: { aspd: num(bb.base_attack_speed) + num(bb.attack_speed_per_stack) * L },
-    });
-  });
+  installSiracusaDeployment(battle, pid, bb, set);
   if (!six) return;
   const prob = num(bb.prob, 0);
   // siracusa_power EnsureBlackboardDefaultValue create_cd 0.2, overrideIfExists. Not on the bond blackboard.

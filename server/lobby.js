@@ -243,6 +243,7 @@
 //     another content keeps only the ids whose operator (charId) is the same in both data sets.
 
 import { aiTakeover, resetAiTakeover, reconcileAiTakeover, afterReconcile } from './aiTakeover.js';
+import { AdminObservers } from './adminObservers.js';
 import { cancelSearch, searchState, setSearch, voteToStart, searchAfterLeave } from './matchmaking.js';
 import { randomBytes, randomInt } from 'node:crypto';
 import { DIFFICULTIES, ERR, MAX_SEATS, MAX_SPECTATORS, ROOM_CODE_LEN, acceptedSpectatorSeats, modeIdFor } from '../shared/constants.js';
@@ -626,6 +627,7 @@ export class Lobby {
     if (testHostOpt != null) this.setTestHost(testHostOpt);
     /** @type {Map<string, Room>} */
     this.rooms = new Map();
+    this.adminObservers = new AdminObservers(this);
     /** @type {Set<Room>} Waiting teams in order of joining, including ties on the same millisecond. */
     this.matchmakingQueue = new Set();
     /** @type {Map<string, NodeJS.Timeout>} lobby grace timers by playerId */
@@ -750,6 +752,11 @@ export class Lobby {
    */
   onHello(session, { resumed, repeat }) {
     if (!resumed && !repeat) return;
+    if (this.adminObservers.has(session)) {
+      if (repeat) this.resync(session, true);
+      else this.adminObservers.stop(session, 'replaced');
+      return;
+    }
     const room = this.roomOf(session);
     if (!room) {
       if (session.notice) {
@@ -787,6 +794,7 @@ export class Lobby {
    * @returns {{ ok: true } | { error: string, detail?: string } | Promise<{ ok: true } | { error: string, detail?: string }>}
    */
   onMessage(session, msg) {
+    if (this.adminObservers.has(session)) return this.adminObservers.handle(session, msg);
     // Transport handshakes/leases belong to the live socket, independently of a plugin match's IPC queue.
     // In particular, an old queued enable must never opt a replacement socket into peer delivery.
     if (msg?.t === 'p2p.enable' || msg?.t === 'p2p.signal' || msg?.t === 'p2p.ready') return this.handleMessage(session, msg);
@@ -913,6 +921,7 @@ export class Lobby {
 
   /** The session's socket closed. @param {import('./net.js').Session} session */
   onDisconnect(session) {
+    this.adminObservers.stop(session, 'disconnect');
     this.peerRelay.disconnect(session);
     this.clearResync(session.playerId); // the next resume resyncs immediately
     const room = this.roomOf(session);
@@ -944,6 +953,7 @@ export class Lobby {
 
   /** The session's reconnect window elapsed (already removed from the registry). */
   onExpire(session) {
+    this.adminObservers.stop(session, 'expired');
     session.notice = null;
     session.pendingResult = null;
     this.clearResync(session.playerId);
@@ -2290,6 +2300,7 @@ export class Lobby {
   onMatchEnd(room, ctx, summary) {
     if (ctx.ended || !ctx.live || room.matchCtx !== ctx || room.disposed) return;
     ctx.ended = true;
+    this.adminObservers.end(room);
     room.lastSummary = summary ?? null;
     resetAiTakeover(room);
     room.match = null;
@@ -2321,6 +2332,8 @@ export class Lobby {
 
   /** Match unicast; m.result frames are also kept for the replay. */
   matchSend(room, ctx, playerId, msg, encoded = null) {
+    const sent = this.adminObservers.unicast(room, ctx.match, playerId, msg, encoded);
+    if (sent !== null) return sent;
     if (msg && msg.t === 'm.result') {
       const data = encoded ?? encode(msg);
       if (data != null) ctx.results.set(playerId, data);
@@ -2333,6 +2346,7 @@ export class Lobby {
     if (msg.t === 'm.public') afterReconcile(this, room, reconcileAiTakeover(this, room));
     const data = this.broadcastRoom(room, msg, encoded);
     if (data == null) return;
+    this.adminObservers.broadcast(room, ctx.match, msg, data);
     if (msg.t === 'm.public') ctx.lastPublic = data;
     else if (msg.t === 'm.result') ctx.sharedResult = data;
   }
@@ -2394,6 +2408,7 @@ export class Lobby {
   /** @param {import('./net.js').Session} session */
   runResync(session) {
     if (!session.connected || this.registry.byId(session.playerId) !== session) return;
+    if (this.adminObservers.has(session)) return this.adminObservers.resync(session);
     const room = this.roomOf(session);
     if (!room) return;
     // in order with the room's messages when its match runs in a match host (header "Gameplay plugins")
@@ -2449,6 +2464,8 @@ export class Lobby {
    * in a match host (header "Gameplay plugins").
    */
   routeGame(session, msg) {
+    // Battle reports come straight here from the socket, without onMessage.
+    if (this.adminObservers.has(session)) return this.adminObservers.handle(session, msg);
     const room = this.queuedRoom(session);
     return room ? this.serial(room, () => this.routeGameNow(session, msg)) : this.routeGameNow(session, msg);
   }
@@ -2468,10 +2485,15 @@ export class Lobby {
     }
     // a spectator only watches (header): nothing else of it ever reaches the match
     if (msg.t !== 'g.watch' && !(room.test && msg.t === 'g.test') && room.spectatorOf(session.playerId)) return fail(ERR.SPECTATOR);
+    return this.forwardMatch(room, session.playerId, msg);
+  }
+
+  /** Share match-host reply validation and error handling with read-only admin views. */
+  forwardMatch(room, playerId, msg, { reconcile = true } = {}) {
     let res;
     try {
-      res = room.match.handle(session.playerId, msg);
-      afterReconcile(this, room, reconcileAiTakeover(this, room));
+      res = room.match.handle(playerId, msg);
+      if (reconcile) afterReconcile(this, room, reconcileAiTakeover(this, room));
     } catch (e) {
       this.log.error(`[lobby] ${room.code} match.handle(${msg.t}) threw`, e);
       return fail(ERR.INTERNAL);
@@ -2663,6 +2685,7 @@ export class Lobby {
    */
   disposeRoom(room, reason) {
     if (room.disposed) return;
+    this.adminObservers.end(room);
     if (room.matchmaking) cancelSearch(this, room);
     this.peerRelay.clear(room);
     room.disposed = true;
@@ -2757,6 +2780,7 @@ export class Lobby {
     this.peerRelay.sync(room, [...this.memberSessions(room)]);
     const data = encode(room.toState(this.now()));
     for (const session of this.memberSessions(room)) sendRaw(session.ws, data);
+    this.adminObservers.updateRoom(room);
   }
 
   sendState(room, session) {

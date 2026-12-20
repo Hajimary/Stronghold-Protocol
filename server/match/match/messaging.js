@@ -6,6 +6,7 @@
 // `args` so the client can fill the localized config.broadcasts template.
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { markLiveLayers } from '../layerViews.js';
 import { DELAYS } from './common.js';
 import { wireMessage } from '../../../shared/i18n.js';
 
@@ -67,6 +68,7 @@ export class MatchMessaging {
   /** Send pending m.private (per player, only when changed) and m.public (throttled ≤ 10/s). */
   flush(forcePublic = false) {
     if (this.disposed) return;
+    markLiveLayers(this);
     if (this._privDirty.size) {
       const list = [...this._privDirty];
       this._privDirty.clear();

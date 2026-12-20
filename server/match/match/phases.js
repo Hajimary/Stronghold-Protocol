@@ -7,6 +7,7 @@
 import { PHASE, ERR } from '../../../shared/constants.js';
 import { BELLONE } from '../../../shared/bellone.js';
 import { buildNormalWave, buildBossWave } from '../waves.js';
+import { startWaveRound, bossWaveFor } from '../adminWave.js';
 import { pairPlayers, bossPairSalt } from '../finalAssault.js';
 import { createRng, deriveSeed } from '../../sim/rng.js';
 import { OK, fail, DELAYS, BAND_TURN_SECONDS } from './common.js';
@@ -491,7 +492,9 @@ export class MatchPhases {
 
   _startRoundAfterOffers(r) {
     this.phase = PHASE.ROUND_START;
+    const previousRound = this.round;
     this.round = r;
+    startWaveRound(this, previousRound);
     this.fields = [];
     this.watchers.clear();
     this.unitePlan = null;
@@ -555,7 +558,7 @@ export class MatchPhases {
     this.bossPairsRound = r;
     this.bossWaves = groups.map((g) => ({
       players: g.map((p) => p.playerId),
-      wave: buildBossWave(this.gd, this.rngWaves, this.factions, r, { bossId, solo: this.isSolo || g.length === 1 }),
+      wave: bossWaveFor(this, g, buildBossWave(this.gd, this.rngWaves, this.factions, r, { bossId, solo: this.isSolo || g.length === 1 })),
     }));
   }
 

@@ -352,6 +352,18 @@ export function createBattleRunner(deps) {
     return Object.fromEntries(Object.entries(cur.tempLive).map(([pid, layers]) => [pid, { ...layers }]));
   }
 
+  // An observer's simulation can trail the authority. Keep even unchanged counts
+  // (including zero) for the field on screen so a newer public view cannot jump ahead.
+  function currentLayerMap() {
+    if (loading || !cur || cur.done || cur.failed || cur.kind === 'unite' || cur.battle.flags?.layerGainsEnabled !== true) return null;
+    const out = {};
+    for (const pid of cur.members) {
+      const bonds = cur.battle.getPlayer?.(pid)?.bonds;
+      if (bonds) out[pid] = Object.fromEntries(Object.entries(bonds).map(([id, b]) => [id, Number(b?.layers) || 0]));
+    }
+    return out;
+  }
+
   /**
    * The 联防 field on screen (never an older round's kept entry, nor while a new battle is being prepared): each
    * leaker's enemies still standing { [playerId]: n } (absent = none left), else null.
@@ -367,7 +379,7 @@ export function createBattleRunner(deps) {
     return {
       battleId: e.battleId, fieldId: e.fieldId, kind: e.kind, authoritative: e.authoritative, watch: e.watch,
       done: e.done, own: e.own, members: e.members.slice(), loading: !!loading, speed: e.speed, paused: pausedAt != null,
-      leaks: leakMap(), uniteLeft: uniteLeftMap(), bondLayers: layerMap(), bondTempLayers: tempLayerMap(),
+      leaks: leakMap(), uniteLeft: uniteLeftMap(), bondLayers: layerMap(), bondTempLayers: tempLayerMap(), currentBondLayers: currentLayerMap(),
     };
   }
 
@@ -561,6 +573,12 @@ export function createBattleRunner(deps) {
     // enemies knocked out or leaked. Sent only when the battle reports one (Battle.resolved) — an absent field leaves
     // the teammate UI on its `resolved ?? killed` fallback
     if (Number.isFinite(p.resolved)) msg.resolved = Math.max(0, Math.min(msg.total, p.resolved));
+    // Only this authority's field, never layerMap() (which includes watched replicas).
+    // These are display snapshots, not settlement gains. Omission clears a spent temporary pool.
+    if (e.kind !== 'unite' && e.battle.flags?.layerGainsEnabled === true) {
+      if (e.live) msg.layers = e.live;
+      if (e.tempLive && Object.keys(e.tempLive).length) msg.tempLayers = e.tempLive;
+    }
     if (bossLike(e)) {
       const pool = e.battle.sharedBoss;
       msg.leaks = Math.min(1e6, e.meter.lp);

@@ -9,10 +9,9 @@ import { garrisonShowTags, itemShowTags } from '../showTags.js';
 import { PHASE, GEO } from '../../../shared/constants.js';
 import { TEST_PUBLIC_LOG } from '../../../shared/testMode.js';
 import { boardOrder, pieceDir } from '../board.js';
-import { bondList, offBondCounts } from '../bondsMeta.js';
-import { commandBondOverrides } from '../bandCommands.js';
 import { cardView } from '../choices.js';
 import { bountySpawns, personalAdditions, previewOf } from '../waves.js';
+import { normalWaveFor } from '../adminWave.js';
 import { BELLONE, youngLoss } from '../../../shared/bellone.js';
 import { timelineAt } from '../fields.js';
 import { bossFieldPlacement } from '../finalAssault.js';
@@ -131,12 +130,12 @@ export class MatchViews {
         ready: this.phase === PHASE.INFO_CHECK ? ps.infoReady : this.phase === PHASE.CUSTOM_CHECK ? ps.diyBring != null : ps.ready,
         // the strip of a teammate watching this player (DESIGN §20.15): every bond with members, layers or an active tier
         // (= the player's own m.private list without thresholds / countsHand — the client reads those from bonds.json),
-        // this round's in-battle gains included once the COMBAT phase ended (PlayerState.bondsView); [] once eliminated —
+        // the field clock supplies live counts during combat and the frozen result during 联防. [] once eliminated —
         // nobody can watch an eliminated player (g.watch refuses them, they have no field) and the result screen reads
         // m.result's own bonds, so their layers would only cost every m.public bytes for the rest of the match
         // (the mode-off bonds with members included, `off: true`, as in m.private — bondsMeta.offBondCounts).
         // A 规程 replacement adds `effectId` and, when that bond has no members yet, a zero row the strip does not draw.
-        bonds: ps.alive ? bondList(this.gd, ps.bondsView(), { tempLayers: ps.tempLayers, off: offBondCounts(ps.gd || this.gd, ps), effectOverrides: commandBondOverrides(ps) }) : [],
+        bonds: ps.alive ? ps.displayBondList() : [],
         fieldId: this.fieldOf(ps),
         status: this.statusOf(ps),
         autoplay: ps.autoplay,
@@ -341,9 +340,10 @@ export class MatchViews {
       if (!g) return [];
       return previewOf([...g.wave.spawns, ...bountySpawns(this.gd, this.round, g.wave, ps.bounties, ps.playerId, { solo: this.isSolo, side: g.side })]);
     }
-    if (!this.wave) return [];
-    const bounty = bountySpawns(this.gd, this.round, this.wave, personalAdditions(this.gd, this.round, ps), ps.playerId, { solo: this.isSolo });
-    return previewOf([...this.wave.spawns, ...bounty]);
+    const wave = normalWaveFor(this, ps);
+    if (!wave) return [];
+    const bounty = bountySpawns(this.gd, this.round, wave, personalAdditions(this.gd, this.round, ps), ps.playerId, { solo: this.isSolo });
+    return previewOf([...wave.spawns, ...bounty]);
   }
 
   /** A 自选 piece's pick (like the sim's UnitInfo.diy): a scout's card composes the operator from it (shared/diy.js). */

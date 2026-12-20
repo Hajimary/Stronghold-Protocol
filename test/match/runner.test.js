@@ -180,12 +180,18 @@ test('fast-forward to `elapsed` before showing; display replicas never report; b
   r3.net.emit('b.start', start);
   await r3.settle();
   const e3 = r3.runner._entries.get(start.battleId);
+  const own = e3.spec.players[0];
+  const id = Object.keys(own.bonds)[0];
+  e3.battle.addLayers(own.playerId, id, 2);
+  const absolute = e3.battle.getPlayer(own.playerId).bonds[id].layers;
   const snaps = r3.feed.snaps.length;
   r3.advance(2000, 1000);
   assert.ok(e3.battle.tickCount >= 110, `pumped while hidden (${e3.battle.tickCount})`);
   assert.ok(Math.abs(r3.runner.combatMetrics().damage - e3.battle.allyUnits.reduce((n, u) => n + u.stats.dmg, 0)) < 1e-6,
     'hidden-tab damage is recorded before visual events are discarded');
   assert.equal(r3.feed.snaps.length, snaps, 'nothing rendered while hidden');
+  assert.ok(r3.net.sent.some(m => m.t === 'b.progress' && m.layers?.[own.playerId]?.[id] === absolute),
+    'an unrendered field still reports absolute layers');
   r3.runner.dispose();
 });
 
@@ -726,9 +732,47 @@ test('temporary bond display reads recorded gains, preserves permanent layers an
     assert.equal(r.runner.state().bondLayers[pid][id], 12);
     assert.equal(r.runner.state().bondTempLayers[pid][id], 100);
     assert.equal(ps.bonds[id].layers, 12);
+    const report = r.net.sent.find(m => m.t === 'b.progress');
+    assert.equal(report.layers[pid][id], 12);
+    assert.equal(report.tempLayers[pid][id], 100);
+    assert.equal(r.runner.state().currentBondLayers[pid][id], 12);
     e.battle._pp = read;
+    e.battle.removeTempLayers(pid, id, 100);
+    r.advance(1050);
+    assert.equal(r.net.sent.filter(m => m.t === 'b.progress').at(-1).tempLayers, undefined);
+    assert.equal(report.tempLayers[pid][id], 100, 'earlier progress is detached');
+    e.battle.addTempLayers(pid, id, 100);
+    r.advance(20);
     e.battle.forceEnd('timeout');
     assert.equal(r.runner.state().bondTempLayers[pid][id], 100, 'own combat ending does not expire the round pool');
     assert.equal(r.runner.state().bondLayers[pid][id], 12);
   } finally { r.runner.dispose(); }
+});
+
+test('progress skips frozen fields and only carries gains for an enabled boss battle', async () => {
+  const start = realStart();
+  for (const [kind, gains] of [['unite', false], ['boss', false], ['boss', true]]) {
+    const r = rig();
+    try {
+      const spec = { ...start.spec, kind, flags: { ...start.spec.flags, layerGainsEnabled: gains } };
+      const pid = spec.players[0].playerId;
+      const id = Object.keys(spec.players[0].bonds)[0];
+      if (kind === 'unite') spec.players = [{ ...spec.players[0], tempLayers: { [id]: 4 } }];
+      await r.runner.onStart({ ...start, spec, kind });
+      const battle = r.runner._entries.get(start.battleId).battle;
+      battle.addLayers(pid, id, 2);
+      battle.addTempLayers(pid, id, 3);
+      r.advance(40);
+      const report = r.net.sent.find(m => m.t === 'b.progress');
+      assert.ok(report, 'normal progress still arrives');
+      if (gains) {
+        assert.equal(report.layers[pid][id], battle.getPlayer(pid).bonds[id].layers);
+        assert.equal(report.tempLayers[pid][id], 3);
+      } else {
+        assert.equal(report.layers, undefined);
+        assert.equal(report.tempLayers, undefined);
+        assert.equal(r.runner.state().currentBondLayers, null);
+      }
+    } finally { r.runner.dispose(); }
+  }
 });

@@ -8,6 +8,7 @@ import { itemShowTags, garrisonShowTags } from '../showTags.js';
 import { PHASE } from '../../../shared/constants.js';
 import { BELLONE, isBellonePiece } from '../../../shared/bellone.js';
 import { boardOrder, pieceDir } from '../board.js';
+import { displayLayers } from '../layerViews.js';
 import { bondList, offBondCounts } from '../bondsMeta.js';
 import { bountyText, bountyCard } from '../choices.js';
 import { bandProgressView } from '../bandProgress.js';
@@ -62,6 +63,11 @@ export class PlayerViews {
     return bandProgressView(this);
   }
 
+  displayBondList(full = false) {
+    const { bonds, tempLayers } = displayLayers(this);
+    return bondList(this.gd, bonds, { full, tempLayers, off: offBondCounts(this.gd, this), effectOverrides: commandBondOverrides(this) });
+  }
+
   effectsView() {
     const out = [];
     const band = this.bandId ? this.gd.band(this.bandId) : null;
@@ -78,7 +84,7 @@ export class PlayerViews {
         progress: this.bandProgressView(),
         commandType: command.type,
         bonds: this.gd.raw.bonds,
-        bondStates: this.bondsView(),
+        bondStates: displayLayers(this).bonds,
         effectOverrides: commandBondOverrides(this),
       });
       if (rows?.length) out.push(...rows);
@@ -169,7 +175,7 @@ export class PlayerViews {
       deployCap: this.deployCap,
       deployCount: this.deployCount,
       // + the mode-off bonds it has members of (`off: true`, the strip's grey 本局禁用 discs — bondsMeta.offBondCounts)
-      bonds: bondList(this.gd, this.bondsView(), { full: true, tempLayers: this.tempLayers, off: offBondCounts(this.gd, this), effectOverrides: commandBondOverrides(this) }),
+      bonds: this.displayBondList(true),
       effects: this.effectsView(),
       nextEnemies: this.m.nextEnemiesFor(this),
       // DESIGN §16: the effective operator loadout ({ [baseChessId]: { skill, module } }; chess not listed use defaults)

@@ -6,6 +6,7 @@
 import { PHASE, GEO } from '../../../shared/constants.js';
 import { deriveSeed } from '../../sim/rng.js';
 import { personalAdditions, withBounties } from '../waves.js';
+import { normalWaveFor } from '../adminWave.js';
 import { planUnite } from '../unite.js';
 import { FieldRunner, DeadBattle } from '../fields.js';
 import { DELAYS, applyTempLayers } from './common.js';
@@ -48,7 +49,8 @@ export class MatchCombat {
 
   /** Battle options of a player's normal field (after the onBattleStart handlers). */
   _normalOpts(ps, { preview = false, board = ps.board } = {}) {
-    const wave = preview ? structuredClone(this.wave) : this.wave;
+    const fieldWave = normalWaveFor(this, ps);
+    const wave = preview ? structuredClone(fieldWave) : fieldWave;
     if (preview) ps = previewPlayer(ps, board);
     const input = ps.battleInput({ side: 'L', colOffset: 0 });
     // the client's list: bounty units inserted among their host action's own units, which are re-timed around them

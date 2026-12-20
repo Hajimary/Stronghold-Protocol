@@ -204,8 +204,8 @@ test('wiring: a flyout disc opens its popup as `from: \'fly\'`, a spectator seat
   assert.match(game, /onFlyToggle=\$\{spectator \? null : actions\.peek\}/, 'the server refuses a spectator\'s g.peek anyway');
   assert.match(game, /bondPopupNav\(bondOpen, /);
   // the flyout rows and their arrows read the popup's entries (playerBonds with the popup's live / temporary layers)
-  assert.match(game, /playerBonds\(\{ pub, priv, myId, ownerId: p\.playerId, live: liveLayers, temporary: tempLayersSnapshot \}\)/);
-  assert.match(game, /popupView\(\{ open: bondOpen, pub, priv, myId, field, units: popOps, live: liveLayers, temporary: tempLayersSnapshot \}\)/);
+  assert.match(game, /playerBonds\(\{ pub, priv, myId, ownerId: p\.playerId, live: liveLayers, temporary: tempLayersSnapshot, current: localLayers \}\)/);
+  assert.match(game, /popupView\(\{ open: bondOpen, pub, priv, myId, field, units: popOps, live: liveLayers, temporary: tempLayersSnapshot, current: localLayers \}\)/);
   assert.match(game, /seatBonds: flyBonds \}\)/);
   assert.match(game, /seatBonds=\$\{flyBonds\}/);
   assert.match(game, /typeof p\.playerId === 'string' && p\.alive !== false\)/, 'no flyBonds row for an eliminated seat');

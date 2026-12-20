@@ -412,6 +412,7 @@ export function canSendSettings({ store: app = store, content = appContentSet, c
   const c = content?.get?.();
   if (c && c.status === 'loading') return false;
   const room = app?.get?.()?.room;
+  if (room?.adminObserverId) return false;
   if (room && needsContent(room)) return !!c && c.status === 'ready' && c.cs === room.content?.cs && contentId() === c.cs;
   if (!room) {
     // A server whose default is another version checks outside-room settings against that version's data.
@@ -527,6 +528,8 @@ function installPrefSync({ net, timers, target, notify, key, stateKey, msgType, 
     const code = s?.room?.code ?? null;
     if (code === roomCode) return;
     roomCode = code;
+    // Entering a private view also cancels a lobby send still waiting on game data.
+    if (s?.room?.adminObserverId) { revision++; gated = true; setState('idle'); return; }
     // at once, not debounced: 开始模拟 right after the room appears must not overtake it (same socket ⇒ ordered)
     if (code && (gated || timer != null || (seatBound && s?.room?.content?.vanilla === false))) { revision++; lastSent = null; T.clearTimeout(timer); timer = null; void flush(); }
   }) : null;

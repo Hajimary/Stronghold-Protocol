@@ -383,13 +383,13 @@ test('§20.15 wiring: the game screen feeds the strip, the popup and the detail 
   assert.match(src, /const strip = screenStrip\(\{[^}]*field, layers, layer, who: watchWho, bondLayers:/, 'the field on screen, the ‹ › layers, the picked teammate');
   assert.match(src, /<\$\{BondStrip\} bonds=\$\{stripBonds\}[^>]*owner=\$\{strip\.name\}/);
   // the popup carries the player it was opened for: the strip's owner from the strip, the unit owner from a card's chip
-  assert.match(src, /const bondPop = popupView\(\{ open: bondOpen, pub, priv, myId, field, units: popOps, live: liveLayers, temporary: tempLayersSnapshot \}\)/);
+  assert.match(src, /const bondPop = popupView\(\{ open: bondOpen, pub, priv, myId, field, units: popOps, live: liveLayers, temporary: tempLayersSnapshot, current: localLayers \}\)/);
   assert.match(src, /battleRunner\.ownerOps\(bondOpen\.ownerId, field\.fieldId\)/, 'a teammate\'s members in play: the battle on screen\'s operators');
   assert.match(src, /bondId=\$\{bondPop\.bondId\} entry=\$\{bondPop\.entry\} priv=\$\{bondPop\.priv\}[^>]*owner=\$\{bondPop\.name\}/);
   assert.match(src, /onOpen=\$\{\(id\) => openBond\(id, strip\.ownerId, 'strip'\)\}/, 'the strip opens its owner\'s bond');
   assert.match(src, /const detailOwner = detailBondOwner\(detailTarget, \{ pub, myId, stripOwnerId: strip\.ownerId \}\)/);
   // a teammate's chips read the same live and temporary layers as the popup they open (the 规程 stage can count layers, §37.341)
-  assert.match(src, /const detailBonds = detailOwner === strip\.ownerId \? stripBonds : playerBonds\(\{ pub, priv, myId, ownerId: detailOwner, live: liveLayers, temporary: tempLayersSnapshot \}\)/);
+  assert.match(src, /const detailBonds = detailOwner === strip\.ownerId \? stripBonds : playerBonds\(\{ pub, priv, myId, ownerId: detailOwner, live: liveLayers, temporary: tempLayersSnapshot, current: localLayers \}\)/);
   assert.match(src, /onBond=\$\{\(id\) => openBond\(id, detailOwner, 'detail'\)\}/, 'a card\'s chip opens the same owner\'s bond as its chips show');
   assert.match(src, /onMember=\$\{\(id, items, standInFor, diy\) => \{[\s\S]*?setDetail\(\{ kind: 'chess', id, owner: bondPop\.ownerId, items: items \|\| null, standInFor: standInFor \|\| null, diy: diy \|\| null \}\);/,
     'a member card keeps the popup\'s player (and a 变形同构体 row\'s items, a 补位 row\'s standInFor, a teammate\'s 自选 row\'s pick)');
@@ -521,4 +521,21 @@ test('a temporary-only bond joins the display even without permanent layers or m
   const list = playerBonds({ pub: PUB(), priv: { ...PRIV, bonds: [] }, myId: ME, ownerId: ME,
     live: { p1: { yanShip: 0 } }, temporary: { p1: { yanShip: 5 } } });
   assert.deepEqual(list, [{ bondId: 'yanShip', count: 0, active: false, tier: 0, layers: 0, tempLayers: 5 }]);
+});
+
+test('the strip, popup and flyout follow the visible battle clock and keep remote counts on other fields', () => {
+  const pub = PUB({ phase: 'COMBAT' });
+  pub.players[1].bonds[0].tempLayers = 7;
+  const current = { p2: { sargonShip: 38, kjeragShip: 0 } };
+  const view = { pub, myId: ME, current, combat: true, battleFieldId: 'n:p2' };
+  const strip = screenStrip(view);
+  assert.deepEqual(strip.bonds.map(b => [b.layers, b.tempLayers]), [[38, 0], [0, 0]]);
+  const popup = popupView({ ...view, open: { id: 'sargonShip', ownerId: 'p2' } });
+  assert.deepEqual(popup.entry, strip.bonds[0]);
+  assert.deepEqual(playerBonds({ ...view, ownerId: 'p2' }), strip.bonds);
+  assert.equal(playerBonds({ ...view, ownerId: 'p3' })[0].layers, 120, 'another battlefield uses the public count');
+  const own = screenStrip({ ...view, priv: PRIV, current: { p1: { yanShip: 14 } }, battleFieldId: 'n:p1' });
+  assert.equal(own.bonds[0].layers, 14);
+  const final = screenStrip({ ...view, combat: false, settle: true });
+  assert.deepEqual([final.bonds[0].layers, final.bonds[0].tempLayers], [40, 7], 'settlement uses the final server snapshot');
 });

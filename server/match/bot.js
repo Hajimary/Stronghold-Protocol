@@ -105,6 +105,7 @@ import { itemKey } from './gamedata.js';
 import { commandSkill, commandView, keepsFunds } from './bandCommands.js';
 import { computeBonds, pieceBonds } from './bondsMeta.js';
 import { isFlyKey, bountySpawns } from './waves.js';
+import { normalWaveFor, waveModelKey } from './adminWave.js';
 import { previewPlayer } from './preview.js';
 import { bossPoolHp, SharedBossPool, bossLayerGainsEnabled } from './finalAssault.js';
 import { GEO, REHEARSAL_MAX_CANDIDATES } from '../../shared/constants.js';
@@ -1399,8 +1400,8 @@ function bossWaveOf(m, ps) {
  */
 export function fieldModel(m, ps = null, body = false) {
   const boss = m.wave ? null : bossWaveOf(m, ps);
-  const wave = m.wave || (boss && boss.wave);
-  const cacheKey = `${m.round}|${m.stageId}|${wave ? wave.templateId : 'boss'}|${boss ? boss.side : ''}`;
+  const wave = normalWaveFor(m, ps) || (boss && boss.wave);
+  const cacheKey = `${m.round}|${m.stageId}|${wave ? wave.templateId : 'boss'}|${boss ? boss.side : ''}` + waveModelKey(m, ps);
   // §37.61 the body model (a boss round only) has its own cache slot: the default model stays cached beside it
   body = !!(body && boss);
   const slot = body ? '_botPathBody' : '_botPath';

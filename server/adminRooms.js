@@ -29,12 +29,13 @@ export function listRooms(lobby) {
 // WebSocket or trust a name, role, host flag or command method from the browser.
 // Both the local Match and the versioned match host implement the same request.
 export async function manageMatch(lobby, body, authorize) {
-  const { code, roomId, matchNo, playerId, phase, round, revision, op } = body;
+  const { code, roomId, matchNo, playerId, phase, round, revision, op, section } = body;
   if (typeof code !== 'string' || typeof roomId !== 'string' || typeof playerId !== 'string'
       || !Number.isSafeInteger(matchNo) || matchNo < 1
+      || (section !== undefined && section !== 'wave')
       || (op !== undefined && (!op || typeof op !== 'object' || Array.isArray(op)
         || typeof phase !== 'string' || !Number.isSafeInteger(round) || !Number.isSafeInteger(revision)))
-      || Object.keys(body).some(k => !['code', 'roomId', 'matchNo', 'playerId', 'phase', 'round', 'revision', 'op'].includes(k))) {
+      || Object.keys(body).some(k => !['code', 'roomId', 'matchNo', 'playerId', 'phase', 'round', 'revision', 'op', 'section'].includes(k))) {
     return { error: 'INVALID_EDIT' };
   }
   const result = await inRoom(lobby, code, async (room) => {
@@ -45,9 +46,32 @@ export async function manageMatch(lobby, body, authorize) {
     if (roomIds.get(room) !== roomId || !match || room.matchCount !== matchNo) return { error: 'STALE_MATCH' };
     if (!room.activeHumans().some((s) => s.playerId === playerId)) return { error: 'NOT_FOUND' };
     const request = op !== undefined ? { actor, phase, round, revision, op } : { actor };
+    if (section === 'wave') request.section = section;
     const answer = await lobby.callMatch(room, 'adminMatch', playerId, request);
     if (room.disposed || room.match !== match || room.matchCount !== matchNo) return { error: 'STALE_MATCH' };
     return answer ?? { error: 'EDIT_FAILED' };
+  });
+  return result || { error: 'STALE_MATCH' };
+}
+
+// Observe on the administrator's own lobby connection. Bind to the socket before
+// joining the room queue so a replacement connection cannot inherit this request.
+export async function observeMatch(lobby, body, authorize) {
+  const { code, roomId, matchNo, playerId } = body;
+  if (typeof code !== 'string' || typeof roomId !== 'string' || typeof playerId !== 'string'
+      || !Number.isSafeInteger(matchNo) || matchNo < 1
+      || Object.keys(body).some(k => !['code', 'roomId', 'matchNo', 'playerId'].includes(k))) {
+    return { error: 'INVALID_EDIT' };
+  }
+  const session = lobby.registry.byId(playerId);
+  const socket = session?.ws;
+  const allowed = () => socket && session.connected && session.ws === socket
+    && lobby.registry.byId(playerId) === session && authorize(session, socket);
+  if (!allowed()) return { error: 'FORBIDDEN' };
+  const result = await inRoom(lobby, code, (room) => {
+    if (!allowed()) return { error: 'FORBIDDEN' };
+    if (roomIds.get(room) !== roomId || !room.match || room.matchCount !== matchNo) return { error: 'STALE_MATCH' };
+    return lobby.adminObservers.open(room, session, allowed);
   });
   return result || { error: 'STALE_MATCH' };
 }

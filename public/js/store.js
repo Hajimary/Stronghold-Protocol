@@ -127,14 +127,15 @@ export function selectRoute(s) {
 }
 
 /**
- * Whether the player holds one of the room's spectator seats (room.state `spectators`; community report #26, a remake
- * feature): it is no player of the room or its match, watches like an eliminated player and may not act.
+ * Public spectator seats and a private admin observation both watch like an eliminated player.
+ * Only the observer's own room.state carries adminObserverId. The public roster never includes it.
  * @param {any} room room.state payload
  * @param {string|null|undefined} playerId
  * @returns {boolean}
  */
 export function isSpectating(room, playerId) {
-  return playerId != null && Array.isArray(room?.spectators) && room.spectators.some((s) => s && s.playerId === playerId);
+  return playerId != null && (room?.adminObserverId === playerId
+    || (Array.isArray(room?.spectators) && room.spectators.some((s) => s && s.playerId === playerId)));
 }
 
 /**

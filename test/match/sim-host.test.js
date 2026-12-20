@@ -42,6 +42,9 @@ test('cold load has its own budget; install keeps the short watchdog; stop settl
 
 test('runner on a real Worker reports its simulated cs and cached detail stats; pause and clear preserve ownership', async t => {
   const set = fixtureSet(), spec = { ...fixtureSpec(), cs: set.cs }, sent = [];
+  // garrison_143_a adds one layer on deployment, before the battle is over.
+  spec.players[0].units[0].chessId = 'chess_char_2_12_a';
+  spec.players[0].bonds = { kazimierzShip: { count: 2, active: true, tier: 1, layers: 10 } };
   let now = 1000;
   const runner = createBattleRunner({ net: { on: () => () => {}, send: (kind, fields) => {
     assert.equal(validateC2S({ t: kind, ...fields }), null); sent.push({ kind, ...fields });
@@ -51,6 +54,7 @@ test('runner on a real Worker reports its simulated cs and cached detail stats; 
   t.after(() => runner.dispose());
   await runner.onStart({ battleId: 'probe', fieldId: 'n:p1', authoritative: true, spec });
   const e = runner._entries.get('probe'); assert.equal(e.host.remote, true); assert.equal(e.battle.step, undefined);
+  assert.equal(e.battle.flags.layerGainsEnabled, true, 'Worker packet includes the live battle flags');
   runner.setPaused(true); now += 2000; runner._frame(); assert.equal(e.battle.tickCount, 0); runner.setPaused(false);
   for (let i = 0; i < 20 && !e.done; i++) {
     now += 1000; runner._frame();
@@ -58,7 +62,9 @@ test('runner on a real Worker reports its simulated cs and cached detail stats; 
   }
   assert.equal(e.done, true);
   const results = sent.filter(m => m.kind === 'b.result'); assert.equal(results.length, 1); assert.equal(results[0].cs, set.cs);
-  assert.ok(sent.some(m => m.kind === 'b.progress'));
+  assert.ok(sent.some(m => m.kind === 'b.progress' && !m.done && m.layers?.p1?.kazimierzShip === 11),
+    'the Worker reports the absolute count while combat is running');
+  assert.equal(results[0].result.perPlayer.p1.layerGains.kazimierzShip, 1, 'the result still reports only the gain');
   const id = runner.unitIdOf(1, 'p1'); assert.ok(id != null); assert.equal(runner.unitStats(id), null);
   while (e.host.statsPending.size) await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(runner.unitStats(id).id, id);

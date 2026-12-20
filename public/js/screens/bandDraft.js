@@ -42,7 +42,7 @@ import { MatchInfoDialog, matchInfoModel, MatchBondDialog, regulationCoreAbsent 
 import { MatchEnemies } from '../ui/matchEnemies.js';
 import { actions, act } from '../ui/gameActions.js';
 import { normalizeDraft, sortedPlayers, pregameStepCount, pregameStepIndex } from '../ui/gameLogic.js';
-import { useStore } from '../store.js';
+import { isSpectating, useStore } from '../store.js';
 import { data, useData } from '../data.js';
 import { audio } from '../audio.js';
 import { TurnBanner, TURN_BANNER_LATE_MS } from '../ui/turnBanner.js';
@@ -268,6 +268,7 @@ export function BandDraftScreen({ held = null } = {}) {
   const pub = held || livePub;
   const priv = useStore((s) => s.match.private);
   const myId = useStore((s) => s.me.playerId);
+  const spectator = useStore((s) => isSpectating(s.room, s.me.playerId));
   const roomSolo = useStore((s) => s.room?.mode === 'solo');
   const roomSeats = useStore((s) => s.room?.seats);
   const gd = useGameData();
@@ -289,8 +290,8 @@ export function BandDraftScreen({ held = null } = {}) {
   const players = sortedPlayers(pub);
   const draft = normalizeDraft(pub?.draft, players);
   const myPick = draft.picks.get(myId) || priv?.bandId || null;
-  const inOrder = solo || draft.order.includes(myId);
-  const myTurn = !myPick && (solo || draft.turnPid === myId);
+  const inOrder = !spectator && (solo || draft.order.includes(myId));
+  const myTurn = inOrder && !myPick && (solo || draft.turnPid === myId);
   const skipsLeft = draft.skipsLeft.has(myId) ? draft.skipsLeft.get(myId) : (skipped ? 0 : 1);
   // the last doctor still to pick cannot skip (no one to pass the turn to)
   const canSkip = !solo && myTurn && skipsLeft > 0 && draft.order.filter((pid) => !draft.picks.has(pid)).length > 1;
@@ -420,7 +421,7 @@ export function BandDraftScreen({ held = null } = {}) {
   const allPicked = !!draft.done || (draft.order.length > 0 && draft.order.every((pid) => draft.picks.has(pid)));
   const view = peek ? 'detail' : inOrder && myPick ? 'done' : open && band ? 'detail' : 'grid';
   const shownBand = peek ? gd.band(peek) : band;
-  const rows = solo ? players.filter((p) => p.playerId === myId) : draft.order.map((pid) => players.find((p) => p.playerId === pid)).filter(Boolean);
+  const rows = solo && !spectator ? players.filter((p) => p.playerId === myId) : draft.order.map((pid) => players.find((p) => p.playerId === pid)).filter(Boolean);
 
   const head = allPicked ? html`<div class="dturn is-done"><span class="dturn__txt"><b>${t('策略选择完成')}</b><span>${t('正在进入模拟…')}</span></span><${Icon} name="hourglass" class="dturn__glass" /></div>`
     : myTurn ? html`<div class="dturn is-turn">

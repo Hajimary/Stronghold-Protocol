@@ -20,6 +20,7 @@
 //                                          progress timeline [[gt, killed, total, resolved]] for the teammates' waiting UI
 //                                          (联防: a 5th element — left = spec.js uniteLeft, the leakers'
 //                                          enemies still standing, for their live counter; user playtest #6 item 7).
+//                                          Other fields: index 5, when present, holds the live bond layer counts.
 //                                          `resolved` = the HUD capsule's numerator (Battle.resolved), sampled on the
 //                                          field clock: a server-run / bot field has no authority reporting b.progress
 //   HeadlessPacer                          real-time pacing of a dynamic set of server-run battles without snapshots
@@ -37,6 +38,7 @@ import { uniteLeft } from '../sim/spec.js';
 import { diyTokenOwner, diyRecordOf } from '../../shared/diy.js';
 import { requiresTraitLayerAuthority } from './operatorTraits.js';
 import { belloneSnapshot } from './belloneMove.js';
+import { battleLayerView } from './liveLayers.js';
 
 /** 规程 temporary layers a client result may report per bond: per counted knock-out, and the flat battle-start / equipment part. */
 const TEMP_LAYERS_PER_KO = 8;
@@ -271,6 +273,8 @@ const perfNow = () => (globalThis.performance ? globalThis.performance.now() : D
  * index 4 (spec.js uniteLeft; omitted when unknown). `resolved` is the HUD capsule's numerator of that game second
  * (Battle.resolved: the field's own scheduled enemies knocked out or leaked) — the server-run / bot fields have no
  * authority that reports b.progress, so the teammates' capsule reads it from here, never from `progress.leaks`.
+ * A headless battle can already be over when the player sees its first second. Keep its detached layer view
+ * at index 5 on the same clock; samples between changes share a view. 联防 uses the frozen carry instead.
  */
 export function timelineSample(b) {
   const total = Number(b && b.total) || 0;
@@ -280,6 +284,9 @@ export function timelineSample(b) {
     let left = null;
     try { left = uniteLeft(b); } catch { left = null; }
     if (left) s.push(left);
+  } else if (b) {
+    const view = battleLayerView(b);
+    if (view) s.push(null, view);
   }
   return s;
 }
@@ -288,7 +295,7 @@ export function timelineSample(b) {
  * A server-run battle stepped to its end, in one go or in wall-clock-bounded slices (a low-power host must not stall
  * its event loop for the ~0.1–1 s a whole battle takes, several times at once when bots fight): `run(budgetMs)` steps
  * until the battle ends (→ true) or the budget is used (→ false; checked every 16 ticks). `timeline` grows while it
- * runs (timelineSample: [gt, killed, total, resolved(, left)] every TIMELINE_EVERY game seconds, then the final state);
+ * runs (timelineSample every TIMELINE_EVERY game seconds, then the final state);
  * `output()` once done gives `{ battle, result, timeline, crashed }`. A throwing battle is force-ended, then replaced by
  * a DeadBattle; the run is bounded by HARD_CAP_SECONDS.
  */
@@ -360,7 +367,7 @@ export function runHeadless(battle, opts = {}) {
   return job.output();
 }
 
-/** Timeline sample at game time `gt`: [gt, killed, total, resolved(, left)] of the last sample ≤ gt. */
+/** Last timelineSample ≤ game time `gt`: [gt, killed, total, resolved, left?, layerView?]. */
 export function timelineAt(timeline, gt) {
   if (!Array.isArray(timeline) || !timeline.length) return [0, 0, 0, null];
   let lo = 0, hi = timeline.length - 1;

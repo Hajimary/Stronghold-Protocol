@@ -187,6 +187,15 @@ test('live editor checks role, origin, instance, human seat and session on the r
   const change = { phase: 'PREP', round: 4, revision: 8, op };
   assert.equal((await edit(change)).error, 'STALE_PIECE');
   assert.deepEqual(calls[1], [playerId, { actor: owner.name, ...change }]);
+  assert.equal((await edit({ section: 'wave' })).revision, 8);
+  assert.deepEqual(calls[2], [playerId, { actor: owner.name, section: 'wave' }]);
+  const rows = Array.from({ length: 60 }, (_, time) => ({
+    enemyKey: 'enemy_1000_gopro_2', count: 2, time, interval: 1, routeIndex: 0,
+  }));
+  const batch = { ...change, section: 'wave', op: { kind: 'wave', scope: 'room', action: 'save', rows } };
+  assert.ok(Buffer.byteLength(JSON.stringify(batch)) > 4096);
+  assert.equal((await edit(batch)).error, 'STALE_PIECE');
+  assert.deepEqual(calls[3], [playerId, { actor: owner.name, ...batch }]);
   // Force a logout between admission and the match-host call.
   let release;
   const barrier = lobby.serial(room, () => new Promise(resolve => { release = resolve; }));
@@ -198,6 +207,6 @@ test('live editor checks role, origin, instance, human seat and session on the r
   } finally { release(); }
   await barrier;
   assert.equal((await pending).status, 401);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 4);
   room.match = null;
 });
