@@ -76,9 +76,29 @@ for (const [version, kind, side] of [['act3autochess@V3_1', 'boss', 'L'], ['act3
   });
 }
 
+test('only a last stand expands a full 63-miner squad to 92, with healing reserved for specialists', t => {
+  const h = fight(t, 'act3autochess@V3_1_1', 'boss', 63);
+  h.run(8);
+  assert.deepEqual(h.numbers(), [63, 0, 0, 0]);
+  h.pulse(0);
+  h.run(2.5);
+  assert.deepEqual(h.numbers(), [92, 0, 0, 0]);
+  h.pulse(60);
+  h.lose(13);
+  h.run(1.2);
+  assert.deepEqual(h.numbers(), [80, 8, 2, 2]);
+  const replacement = h.allies().filter(u => u.defId === MINER).at(-1);
+  assert.ok(replacement.deployedAt > 10.5);
+  for (const u of [replacement, h.unit(UNITED_GUARD), h.unit(UNITED_ARTILLERY), h.unit(UNITED_DRONE)]) {
+    h.b.dealDamage({ target: u, type: 'true', amount: 400 });
+    assert.equal(h.b.heal({ source: replacement, target: u, amount: 100 }), u === replacement ? 0 : 100);
+  }
+  h.invariants();
+});
+
 test('switching during the initial march keeps a single gate and stable seeded order', t => {
   function run() {
-    const h = fight(t, 'act3autochess@V3_1_1', 'boss', 92);
+    const h = fight(t, 'act3autochess@V3_1_1', 'boss', 63);
     h.pulse(0);
     h.run(0.44);
     assert.equal(h.allies().length, 6);

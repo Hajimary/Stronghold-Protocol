@@ -148,9 +148,9 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     assert.equal(m.uniteResultView.losses[ps.playerId], 3);
     assert.equal(ps.stats.lpLost, 3);
     assert.equal(ps.lp, 1);
-    assert.deepEqual(ps.bandProgressView(), { progressType: 'united', miners: 92, saved: true, lowTier: 0 });
+    assert.deepEqual(ps.bandProgressView(), { progressType: 'united', miners: 63, saved: true, lowTier: 0 });
     ps.lp++;
-    assert.equal(ps.bandProgressView().miners, 89);
+    assert.equal(ps.bandProgressView().miners, 61);
     m.lastResults.clear();
     m.lastResults.set(ps.playerId, { leaked: [{}, {}], perfect: false });
     m.settle(null, null);

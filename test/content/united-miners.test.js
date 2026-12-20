@@ -45,14 +45,14 @@ function assertLaunches(h, ownerId, count, gate) {
     assert.deepEqual([info.x, info.y], gate);
     assert.equal(info.marchOrder, Math.sign(spawns[0].marchOrder) * (i % 2 ? -1 : 1) * (i + 1));
     // Timers fire at the first tick on or after each absolute deadline. Rounding each
-    // individual interval instead would drift from 7.28 s to 9.1 s on a full squad.
+    // individual interval instead would drift from 4.96 s to 6.2 s on a full squad.
     const tick = i === 0 ? 0 : Math.ceil(i * 0.08 / h.TICK - 1e-9);
     assert.equal(h.unit(info.id).deployedAt, tick * h.TICK, `${ownerId} miner #${i + 1}`);
   }
 }
 
 for (const season of ['v3_1', 'v3_1_1']) {
-  test(`团结一心 ${season} — KG01 stats, 92 single launches 0.08 s apart and no deployment slot`, (t) => {
+  test(`团结一心 ${season} — KG01 stats, 63 single launches 0.08 s apart and no deployment slot`, (t) => {
     const fight = fixtures(t, season);
     const h = fight({ miners: { count: minerCount(1), atkBonus: 0.12, hpBonus: 0.2 } });
     assert.equal(h.allies().length, 1);
@@ -62,9 +62,9 @@ for (const season of ['v3_1', 'v3_1_1']) {
       u.s.taunt, u.s.blockCnt, u.profile.attackRangeRadius], [2, 9, 3600, 560, 150, 0, 3, 0.7, -1, 1, 1]);
     h.run(0.3);
     assert.equal(h.allies().length, 4);
-    h.run(7.2);
-    assert.equal(h.allies().length, 92);
-    assertLaunches(h, 'p', 92, [2, 9]);
+    h.run(4.7);
+    assert.equal(h.allies().length, 63);
+    assertLaunches(h, 'p', 63, [2, 9]);
     assert.ok(h.allies().every((m) => isMiner(m) && m.hp === 3600 && Math.abs(m.atk - 560) < 1e-8 && !h.b._occ.includes(m)));
     assert.equal(h.b.total, 0);
     h.invariants();
@@ -148,14 +148,46 @@ test('矿工游击队 advances toward ground targets, blocks one and resumes aft
   h.invariants();
 });
 
-test('矿工游击队 heals once a second for half the ATK of each covering medic', (t) => {
-  const h = fixtures(t)({ units: [3, 4, 7].map((col) => ({ uid: col, chessId: 'medic', row: 9, col })) });
-  const u = h.unit(MINER);
+for (const season of ['v3_1', 'v3_1_1']) {
+  test(`团结一心 ${season} — even under multiple medics and a bard, only shields and max HP growth protect miners`, (t) => {
+    const fight = fixtures(t, season);
+    const units = [3, 4].map((col) => ({ uid: col, chessId: 'medic', row: 9, col }));
+    units.push({ uid: 5, chessId: 'chess_char_6_12_a', row: 10, col: 3 });
+    const h = fight({ units, bonds: ursus(3) });
+    const u = h.unit(MINER), medic = h.unit('medic');
+    h.b.dealDamage({ target: u, type: 'true', amount: 1000 });
+    const woundedHp = u.hp, initialMax = u.maxHp;
+    assert.ok(woundedHp > 0 && woundedHp < initialMax);
+    assert.equal(u.profile.noHeal, true);
+    assert.equal(h.b.heal({ source: medic, target: u, amount: 1000 }), 0);
+    for (const mode of ['heal', 'regen', 'restore']) {
+      assert.equal(h.b.heal({ source: u, target: u, amount: 5000, mode, ignoreHealFree: true, overheal: true }), 0);
+    }
+    assert.ok(!u.findBuff('overheal'));
+    h.run(2.2);
+    assert.ok(u.s.hpRegen > 0, 'the bard covers the blue gate');
+    assert.equal(u.hp, woundedHp);
+    h.b.addBuff(u, { key: 'test:shield', shield: 300 });
+    h.b.dealDamage({ target: u, type: 'phys', amount: 350 });
+    assert.equal(u.hp, woundedHp);
+    const ratio = u.hpRatio;
+    h.b.kill(h.spawn('enemy_tank'), u);
+    h.run(0.6);
+    assert.ok(u.maxHp > initialMax);
+    assert.ok(Math.abs(u.hpRatio - ratio) < 1e-8);
+    h.invariants();
+  });
+}
+
+test('联防 caps an oversized squad and also prevents healing on late arrivals', (t) => {
+  const h = fixtures(t)({ miners: { count: 92 } }, { kind: 'unite' });
+  h.run(8);
+  const miners = h.allies().filter(isMiner);
+  assert.equal(miners.length, 63);
+  const u = miners.at(-1);
   h.b.dealDamage({ target: u, type: 'true', amount: 1000 });
-  h.run(0.9);
+  assert.equal(h.b.heal({ source: u, target: u, amount: 200, mode: 'regen' }), 0);
   assert.equal(u.hp, 2000);
-  h.run(0.2);
-  assert.equal(u.hp, 2400);
   h.invariants();
 });
 
@@ -201,15 +233,15 @@ test('团结一心 — 联防 shares the goal and freezes stacks, boss pairs spa
     const boss = fight({}, { kind, combatSpeed: 2, players: [squad({ miners }), { ...right, side: 'R', miners }] });
     assert.equal(boss.allies().length, 2);
     boss.run(7.5);
-    assert.equal(boss.allies().length, 184);
-    assertLaunches(boss, 'p', 92, [2, 2]);
-    assertLaunches(boss, 'q', 92, [18, 2]);
+    assert.equal(boss.allies().length, 126);
+    assertLaunches(boss, 'p', 63, [2, 2]);
+    assertLaunches(boss, 'q', 63, [18, 2]);
     boss.invariants();
   }
 });
 
 test('团结一心 — pending reinforcements do not postpone victory', (t) => {
-  const h = fixtures(t)({ miners: { count: 92, hpBonus: 0 } }, { enemies: [{ key: 'enemy_tank' }] });
+  const h = fixtures(t)({ miners: { count: 63, hpBonus: 0 } }, { enemies: [{ key: 'enemy_tank' }] });
   h.step();
   h.b.kill(h.enemy('enemy_tank'), h.unit(MINER));
   h.step();

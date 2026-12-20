@@ -1589,7 +1589,7 @@ Both regulation versions append 团结一心 after content verification, via [un
 Normal draft deduplication and core exclusions apply. The first pick switches the match to authoritative
 combat at draft close. The player's shop, placement, promotion and offer checks are per seat. No shared
 game-data limits are rewritten. Elite gifts resolve as one ordinary copy before reserving stock.
-The field freezes the roster at preparation end. `miners` holds the squad size from personal LP and additive
+The field freezes the roster at preparation end. `miners` holds the squad size (5 plus 2 per missing personal LP, up to 63) and additive
 ATK and HP bonuses. Each owned tier 1–3 card adds 6% ATK and 10% HP, including duplicate cards.
 The progress panel and battle input use the same percentages.
 `bench` carries hand operators with the same loadouts as the board. `unitedTiles` carries the owner's

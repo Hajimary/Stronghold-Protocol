@@ -9,7 +9,7 @@
   "致命伤害保护": "Lethal hit protection",
   "已消耗": "Spent",
   "可用": "Available",
-  "每场战斗从蓝门派出5名矿工。个人生命每少1点，增派3名。首次受到致命伤害时保留1点个人生命。": "5 miners leave the blue gate each battle, plus 3 for each personal LP missing. The first lethal hit leaves you at 1 personal LP.",
+  "每场战斗从蓝门派出5名矿工。个人生命每少1点，增派2名。矿工无法接受治疗或回复生命。首次受到致命伤害时保留1点个人生命。": "5 miners leave the blue gate each battle, plus 2 for each missing point of personal LP. Miners cannot be healed or recover HP. The first lethal hit leaves you at 1 personal LP.",
   "矿工自动迎敌，各阻挡1名地面敌人。整队计作1名【乌萨斯】干员。场上和整备区每有1名1至3阶干员，所有矿工的生命值+10%，攻击力+6%。": "Miners advance automatically and block 1 ground enemy each. The squad counts as 1 Ursus Operator. Each Tier 1–3 Operator on the field or Bench grants all miners +10% HP and +6% ATK.",
   "未被阻挡的地面敌人越接近蓝门，自动回防的矿工越多。": "The closer an unblocked ground enemy gets to the blue gate, the more miners turn back to intercept it.",
   "进入休整期时，将上回合新增【乌萨斯】临时层数的30%转为固定层数，向下取整，联防不计。": "At the start of the Rest Phase, convert 30% of the temporary Ursus stacks gained last round into permanent stacks, rounded down. Joint defense does not count.",

@@ -15,12 +15,12 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     setGameData(data);
     t.after(() => setGameData(null));
     const h = makeBattle({ data, hooks: [], players: [{
-      playerId: 'p', bandId: UNITED, miners: { count: 92 }, units: [{ uid: 1, chessId: 'op', row: 10, col: 5 }],
+      playerId: 'p', bandId: UNITED, miners: { count: 63 }, units: [{ uid: 1, chessId: 'op', row: 10, col: 5 }],
       bonds: { ursusShip: { active: true, count: 6, tier: 2, layers: 0 } },
     }] });
     h.run(7.5);
     const [survivor, ...fallen] = h.allies().filter(isMiner);
-    assert.equal(fallen.length, 91);
+    assert.equal(fallen.length, 62);
     for (const u of fallen) h.b.kill(u);
     h.b.kill(h.unit('op'));
     const drone = h.b.spawnToken('p', UNITED_DRONE, 9, 3, {

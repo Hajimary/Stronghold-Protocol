@@ -591,7 +591,10 @@ release are also [ASSUMED]. See the [source notes](../research/cannon-projectile
 and a 3 s physical ground attack. Friendly mobile tokens use the ground pursuit logic, block one by strategy
 rule and resume after the target falls. Each tier 1–3 card in the owner's hand or on the
 board at preparation end gives every miner +6% ATK and +10% HP, additive with Ursus. This also applies
-to late arrivals and the relief squad. They receive the medic range recovery and fear penalty. The current
+to late arrivals and the relief squad. Friendly KG01 units keep the fear penalty. Under §37.484 they
+cannot recover HP from medic range, skills, self-healing, regeneration or direct restoration. They can
+receive shields. Max HP changes preserve the current HP ratio. This applies to ordinary miners during
+the last stand as well. The three specialist types retain their usual healing rules. The current
 fields have no pollution, mining structures or destructible rock. The owner may deploy from the hand and
 recall deployed operators during combat. Knockout and recall release the tile and start the normal cooldown.
 The operator waits for manual deployment. Costs are zero and the ten slots count operators only.

@@ -21,6 +21,7 @@
 //   noAttack bool (never attacks)   noAttackUnlessSkill bool (attacks only while its skill is active)
 //   selfHealFilter(dmg) → bool optional eligibility filter for native reaper output healing
 //   noHeal bool (cannot be healed by others)   blockFly bool   onHitStatus {key, duration, value}
+//   noHpRecovery bool (reject all HP recovery modes, including self-healing, regeneration and restoration)
 //   dmgMul(battle, unit, target) → number      afterHit(battle, unit, target, {dealt,x,y})
 //   funnelMul(battle, unit, target) → number (drone ramp, separate from the caster's attack multiplier)
 //   funnelBodyHits n (body hits kept beside that ramp. Omit it for one. 0: drone-only, ramp folded into the hits,

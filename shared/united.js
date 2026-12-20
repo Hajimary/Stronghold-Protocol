@@ -15,7 +15,7 @@ export const UNITED_STAND_SECONDS = 234;
 
 export function minerCount(lp) {
   const life = Math.max(1, Math.min(UNITED_LP, Math.trunc(lp)));
-  return 5 + 3 * (UNITED_LP - life);
+  return 5 + 2 * (UNITED_LP - life);
 }
 
 // Percentage points from the same preparation roster for the progress panel and battle input.

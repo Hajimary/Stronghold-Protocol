@@ -53,7 +53,8 @@ for (const version of versions) {
     assert.equal(others[0].battleInput().miners, undefined);
     assert.equal(minerCount(30), 5);
     assert.equal(minerCount(35), 5);
-    assert.equal(minerCount(1), 92);
+    assert.equal(minerCount(29), 7);
+    assert.equal(minerCount(1), 63);
     const tier = n => m.gd.visibleChess.find(id => m.gd.chess(id).tier === n && m.pool.has(id));
     const [r, c] = ps.battleInput().unitedTiles.find(tile => tile[2] === 'melee');
     give(m, ps, tier(1), 'board', [r, c]);
@@ -62,9 +63,9 @@ for (const version of versions) {
     give(m, ps, tier(4));
     ps.lp = 20;
     const input = ps.battleInput();
-    assert.deepEqual(input.miners, { count: 35, atkBonus: 0.18, hpBonus: 0.3 });
+    assert.deepEqual(input.miners, { count: 25, atkBonus: 0.18, hpBonus: 0.3 });
     assert.equal(input.bench.length, 3);
-    assert.deepEqual(ps.bandProgressView(), { progressType: 'united', miners: 35, lowTier: 3, saved: false });
+    assert.deepEqual(ps.bandProgressView(), { progressType: 'united', miners: 25, lowTier: 3, saved: false });
     const b = m.newBattle(m._normalOpts(ps));
     b.step();
     const first = b.allyUnits.filter(u => u.defId === MINER);
@@ -73,11 +74,12 @@ for (const version of versions) {
     assert.equal(first[0].atk, 590);
     for (let i = 0; i < 90 && !b.finished; i++) b.step();
     const miners = b.allyUnits.filter(u => u.defId === MINER);
-    assert.equal(miners.length, 35);
+    assert.equal(miners.length, 25);
     assert.ok(miners.every(u => u.maxHp === 3900 && u.atk === 590));
     assert.equal(b.errors.length, 0);
     ps.lp = 28;
-    assert.equal(ps.battleInput().miners.count, 11);
+    assert.equal(ps.battleInput().miners.count, 9);
+    assert.equal(ps.bandProgressView().miners, 9);
   });
   test(version + ' a drawn-out Ursus does not prevent drafting or light the bond by itself', t => {
     const { m, ps } = draft(t, version, 2, 4);
@@ -101,7 +103,7 @@ test('the lethal hit preview is read-only, exact and only rescues once even afte
   assert.equal(ps.stats.lpLost, 2);
   assert.equal(ps.unitedSaved, true);
   assert.equal(ps.alive, true);
-  assert.equal(ps.battleInput().miners.count, 92);
+  assert.equal(ps.battleInput().miners.count, 63);
   ps.lp = 3;
   m.settle();
   assert.equal(ps.lp, 0);
@@ -149,6 +151,7 @@ test('a successful defense and a missing field never consume protection; an actu
   m.lastResults.set(ps.playerId, result(key, 0));
   m.lastResults.set(a.playerId, result(key, 1));
   const plan = planUnite(m, m.lastResults);
+  assert.equal(m._uniteOpts(plan, 60).players[0].miners.count, 63);
   m.settle(plan, { perPlayer: {} });
   m.settle(plan, { synthetic: true });
   assert.equal(ps.unitedSaved, false);

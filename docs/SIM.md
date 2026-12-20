@@ -964,6 +964,8 @@ Object healing defaults to `mode: 'heal'`; `regen` bypasses healing modifiers an
 `restore` bypasses healing modifiers, heal events, healing statistics and overheal conversion. Prefer HP-regeneration
 buffs for regeneration attributes. Healing emits `hpChanged` only for actual HP restoration; ordinary healing
 also emits `modifierApplied` with both modifier amount and `hpRestored`. Gauge healing directly changes gauges.
+An intrinsic `profile.noHpRecovery` rejects all three modes before hooks, statistics and overheal
+conversion. Shields and changes to maximum HP follow their own rules.
 The following healing options and legacy positional form remain supported.
 
 `battle.heal(source, target, amount, { overheal=false, self, silent, regen, ignoreHealFree })`: no-op on `noHeal` targets
@@ -2074,7 +2076,10 @@ The personal hunt and death counts are part of the server's battle result, never
 ### United as One (§37.481)
 
 [miners.js](../server/sim/content/bands/miners.js) spawns KG01 as player-owned mobile tokens. The blue gate
-sends one immediately, then one every 0.08 combat seconds until all 5 + 3 per missing LP have entered.
+sends one immediately, then one every 0.08 combat seconds until all 5 + 2 per missing LP have entered.
+The initial limit is 63. Only the last stand replenishes the column to 92 living units. Every KG01,
+including a replacement, has `noHeal` for targeting and `noHpRecovery` for settlement (§37.484).
+Shieldguards, artillery and bombers retain their regular healing rules.
 The signed `marchOrder` in `unitInfo` carries the departure number and side (+ upper, − lower) for both
 spawn events and reconnects. Only the first side depends on the battle seed. Each successive miner takes
 the opposite side. [lethania.js](../server/sim/content/bonds/lethania.js) uses the optional marching row

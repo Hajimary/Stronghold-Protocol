@@ -16,6 +16,8 @@
 export function heal(battle, source, target, amount, opts = {}) {
   if (source?.unitedExit) return 0;
   if (!target || !target.alive || target.removed || !target.deployed || target.bossPool) return 0;
+  // An intrinsic ban also covers self-healing, passive regeneration and direct restoration.
+  if (target.profile?.noHpRecovery) return 0;
   const restore = opts.mode === 'restore';
   const self = source === target || !!opts.self;
   const through = !!(source && source.profile && typeof source.profile.healThrough === 'function' && source.profile.healThrough(source, target));

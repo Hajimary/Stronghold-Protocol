@@ -618,8 +618,8 @@ Hand contents and temporary combat layers stay out of the report. Awards retain 
 
 Third period, both halves, single and co-op except the tutorial. 团结一心 follows the normal one-pick rule.
 It grants 30 personal LP, one lethal-hit rescue to 1 LP, shop level 3 at most, ten operator slots and
-no Elite operators. Equipment still combines. The blue gate sends 5 + 3 × missing personal LP miners, up to
-92, based on LP at battle start. Healing reduces the next squad size. Every tier 1–3 copy in the hand or
+no Elite operators. Equipment still combines. The blue gate sends 5 + 2 × missing personal LP miners, up to
+63, based on LP at battle start. Recovering personal LP reduces the next squad size. Every tier 1–3 copy in the hand or
 on the board adds 6% base ATK and 10% base HP to each miner, including duplicates. The squad counts as one Ursus member, subject to the
 normal draw. Being chosen to help in 联防 also costs the player 1 LP per unsuccessful interception, subject
 to the ordinary per-round cap and personal rescue. Synthetic outcomes do not charge the helper.

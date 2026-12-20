@@ -27,8 +27,9 @@ test('规程 counters use separate labels for purchased operators, discounts and
 });
 
 test('团结一心 shows both squad bonuses for each low-tier card, independently of miner count', () => {
-  for (const [lowTier, miners] of [[0, 92], [1, 5], [3, 35], [11, 5]]) {
+  for (const [lowTier, miners] of [[0, 63], [1, 5], [3, 25], [11, 5]]) {
     const progress = strategyProgressModel({ progressType: 'united', lowTier, miners, saved: false });
+    assert.equal(progress.badge, '矿工 ×' + miners);
     assert.deepEqual(progress.lines, [
       ['矿工游击队', String(miners)],
       ['矿工攻击力', '+' + lowTier * 6 + '%'],

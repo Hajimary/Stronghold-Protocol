@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/united.js';
 import { createRng, deriveSeed } from '../../rng.js';
 import { endFear, moveFeared, stampFear } from '../../fear.js';
-import { directMods, inRange, onField, passiveBuff } from '../support/index.js';
+import { directMods, passiveBuff } from '../support/index.js';
 import { pursueGroundEnemy } from '../bonds/lethania.js';
 import { SALT_CANNON } from '../saltCannon.js';
 import { createUnitedDefense } from './unitedDefense.js';
@@ -14,7 +14,8 @@ import { advanceDrone, reinforcementOptions } from './unitedReinforcements.js';
 import { isolateUnited } from './unitedSolo.js';
 
 const INTERVAL = 0.08;
-const CAPACITY = minerCount(1);
+const INITIAL_CAPACITY = minerCount(1);
+const STAND_CAPACITY = 92;
 const DEF = {
   name: '矿工游击队', profession: 'WARRIOR', attackKind: 'melee', dmgType: 'phys', canHitFly: false,
   stats: { maxHp: 3000, atk: 500, def: 150, res: 0, bat: 3, moveSpeed: 0.7, blockCnt: 1,
@@ -26,20 +27,11 @@ function minerKit() {
   return {
     trait: {
       attack: 'melee', projectile: 'none', dmgType: 'phys', canHitFly: false, groundOnly: true,
-      attackRangeRadius: 1, noHeal: true, canAttack: (_battle, u) => !u.s.flags.fear,
+      attackRangeRadius: 1, noHeal: true, noHpRecovery: true, canAttack: (_battle, u) => !u.s.flags.fear,
       skipEnemy: (e) => e.defId === SALT_CANNON,
     },
-    install(battle, u) {
+    install(_battle, u) {
       u.motion = 'GROUND';
-      // KG01 heals itself once per second per medic covering it, independently of their attacks.
-      battle.every(1, () => {
-        if (!onField(u) || u.hp >= u.maxHp) return;
-        for (const m of battle.allyUnits) {
-          if (m.kind !== 'op' || m.def.profession !== 'MEDIC' || !onField(m) || m.hidden || !inRange(m, u)) continue;
-          battle.heal({ source: u, target: u, amount: m.atk * 0.5 });
-          if (!u.alive || u.hp >= u.maxHp) break;
-        }
-      }, { owner: u });
     },
   };
 }
@@ -106,7 +98,7 @@ export function installMiners(battle, ps) {
   const home = ps.mirror ? gates.at(-1) : gates[0];
   if (!home) return;
   const [row, col] = home;
-  const count = Math.min(CAPACITY, spec.count);
+  const count = Math.min(INITIAL_CAPACITY, spec.count);
   const miners = new Set();
   const refreshDefense = createUnitedDefense(battle, home, miners);
   // Each squad has one departure order across all troop types, independent of other summons.
@@ -138,7 +130,7 @@ export function installMiners(battle, ps) {
     return result;
   }
   function send() {
-    if (miners.size >= CAPACITY) return;
+    if (miners.size >= (reserve ? STAND_CAPACITY : count)) return;
     const { id, opts } = options(reserve?.next() ?? MINER);
     const u = battle.spawnToken(ps.playerId, id, row, col, opts);
     if (u?.alive) miners.add(u);

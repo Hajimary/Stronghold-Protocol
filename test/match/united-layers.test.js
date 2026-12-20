@@ -66,6 +66,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     const { desc, descRaw } = getVersionData(version).bands[UNITED];
     const hint = '如果并没有背水一战的话……';
     assert.equal(descRaw, desc.replace(hint, `<@autochess.red>${hint}</>`));
+    assert.match(desc, /个人生命每少1点，增派2名。矿工无法接受治疗或回复生命。/);
     assert.match(desc, /回防/);
     assert.match(desc, /【乌萨斯】临时层数的30%转为固定层数/);
     assert.equal(desc.split('\n').at(-1), hint);

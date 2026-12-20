@@ -23,7 +23,7 @@ function battle(count = 5, kind = 'normal', extra = {}) {
 }
 
 test('团结一心 — the four blue-gate thresholds are inclusive, round up and share a single flow field', () => {
-  for (const [count, expected] of [[5, [0, 1, 1, 2, 2, 3, 3, 4]], [92, [0, 19, 19, 37, 37, 56, 56, 74]]]) {
+  for (const [count, expected] of [[5, [0, 1, 1, 2, 2, 3, 3, 4]], [63, [0, 13, 13, 26, 26, 38, 38, 51]]]) {
     const h = battle(count).run(8);
     for (const [i, distance] of [5.01, 5, 3.01, 3, 2.01, 2, 1.01, 1].entries()) {
       const enemy = h.spawn('tank', { pos: [9, 2 + distance] });
