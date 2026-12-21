@@ -42,7 +42,9 @@
 import { dispatchOperatorTraits, operatorTraitHandler } from './operatorTraits.js';
 import { itemKey } from './gamedata.js';
 import { isBellonePiece } from '../../shared/bellone.js';
-import { itemBlockedByBellone, itemBlockedByUnited } from '../../shared/itemRules.js';
+import { LAST_KNIGHT } from '../../shared/lastKnight.js';
+import { allowsKnightOffer, chessOffer, renownSlot } from './knightShop.js';
+import { itemBlockedByBellone, itemBlockedByKnight, itemBlockedByUnited } from '../../shared/itemRules.js';
 import { boardOrder, parseKey, tileKey } from './board.js';
 import { pieceBonds as bondsOfPiece } from './bondsMeta.js';
 import { charge } from '../sim/content/dsl/budget.js';
@@ -772,7 +774,8 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
       const cl = ps.find(chessUid);
       if (!il || il.piece.kind !== 'item' || il.area === 'equipped' || !cl || cl.piece.kind !== 'chess' || cl.area === 'equipped') return false;
       const item = gd.item(il.piece.id);
-      if (itemBlockedByBellone(item, cl.piece.id) || itemBlockedByUnited(item, ps.bandId)) return false;
+      if (itemBlockedByBellone(item, cl.piece.id) || itemBlockedByUnited(item, ps.bandId)
+        || itemBlockedByKnight(item, ps.bandId, gd.chess(cl.piece.id))) return false;
       ps._detach(il);
       ps._attach(cl.piece, il.piece);
       ps.checkItemMerges();
@@ -805,14 +808,16 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
       if (!Number.isInteger(i) || i < 0 || i >= ps.shop.slots.length) return false;
       if (slot == null) { ps.shop.slots[i] = null; ps.dirty(); return true; }
       const kind = slot.kind === 'item' ? 'item' : 'chess';
-      if (kind === 'chess' && !ps.permitsElite) slot = { ...slot, id: ps.incomingChessId(slot.id) };
+      if (kind === 'chess' && (!ps.permitsElite || ps.bandId === LAST_KNIGHT)) slot = { ...slot, id: ps.incomingChessId(slot.id) };
       if (kind === 'chess' ? !gd.chess(slot.id) || m.chessExcluded(gd.chess(slot.id), ps) : !gd.item(slot.id)) return false;
+      if (kind === 'chess' && ps.bandId === LAST_KNIGHT
+        && !allowsKnightOffer(ps, slot.id, i, !renownSlot(ps, ps.shop.slots[i]))) return false;
       const basePrice = Number.isFinite(slot.price) ? Math.max(0, Math.trunc(slot.price)) : kind === 'chess' ? gd.chessPrice(slot.id) : gd.itemPrice(slot.id);
       // a card put in while the whole shop is frozen is frozen too, as a reroll marks it (economy.js): the lock shows the
       // shop locked, and 巫恋's 售出 swap left an unfrozen card under it that the combat start then cleared (community
       // report via the owner, 2026-11-14, §37.205). An explicit `frozen` still wins.
       const frozen = slot.frozen != null ? !!slot.frozen : !!ps.shop.frozen;
-      ps.shop.slots[i] = { kind, id: slot.id, basePrice, frozen, sold: false };
+      ps.shop.slots[i] = kind === 'chess' ? chessOffer(ps, slot.id, basePrice, frozen) : { kind, id: slot.id, basePrice, frozen, sold: false };
       ps.dirty();
       return true;
     },

@@ -19,6 +19,7 @@
 
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { LAST_KNIGHT } from '../../shared/lastKnight.js';
 import { hashedPath } from '../../shared/assetPaths.js';
 import { MINER, UNITED } from '../../shared/united.js';
 import { hash16 } from './assetIndex.js';
@@ -139,6 +140,7 @@ const minerModel = {
   animations: { Start: 1.3, Idle: 1.3333, Move: 1, Attack: 1.5333, Die: 1, Default: 0 },
   events: ['OnAttack'], hits: { Attack: [0.5667] },
 };
+const knightAvatar = '/assets/band/' + LAST_KNIGHT + '.webp';
 const unitedAvatar = '/assets/band/' + UNITED + '.webp';
 
 /**
@@ -155,6 +157,7 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
   const buildReady = installed(spineUrls(vigilBuild));
   const minerReady = installed(spineUrls(minerModel));
   const avatarReady = installed([unitedAvatar]);
+  const knightReady = installed([knightAvatar]);
   /** @type {Map<string, { key: string, view: { body: Buffer, hash: string, hashed: number, plain: number } | null, models: string[][] }>} */
   const cache = new Map();
   /** @type {Map<string, Promise<any>>} */
@@ -173,7 +176,8 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
     const includeBuild = name === 'assets.json' && await buildReady;
     const includeMiner = name === 'assets.json' && await minerReady;
     const includeAvatar = name === 'assets.json' && await avatarReady;
-    const customArt = includeBuild || includeMiner || includeAvatar;
+    const includeKnight = name === 'assets.json' && await knightReady;
+    const customArt = includeBuild || includeMiner || includeAvatar || includeKnight;
     if (!indexed && !localStat && !customArt) return null;
     const file = path.join(dir, name);
     const st = await fsp.stat(file).catch(() => null);
@@ -203,6 +207,7 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
     if (includeBuild && isObj(doc?.chars?.char_427_vigil?.spine)) doc.chars.char_427_vigil.spine.build = vigilBuild;
     if (includeMiner && isObj(doc?.tokens)) doc.tokens[MINER] = { spine: minerModel };
     if (includeAvatar && isObj(doc?.bands)) doc.bands[UNITED] = unitedAvatar;
+    if (includeKnight && isObj(doc?.bands)) doc.bands[LAST_KNIGHT] = knightAvatar;
     // one synchronous step: the view and the model lists the index checks a model's URLs against
     const { doc: out, models, hashed, plain } = rewriteManifest(doc, name, indexed ? index : plainIndex);
     const body = Buffer.from(JSON.stringify(out));

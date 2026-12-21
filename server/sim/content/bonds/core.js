@@ -42,6 +42,7 @@
 import * as S from '../support/index.js';
 import { spawnYanyou } from '../tokens.js';
 import { kjeragColdWind } from '../devices.js';
+import { LAST_KNIGHT } from '../../../../shared/lastKnight.js';
 import * as items from '../items.js';
 import { FORCED_EXIT } from '../../constants.js';
 import { damageAttackType, isHpLoss } from '../../attack.js';
@@ -291,7 +292,11 @@ function installVictoria(battle, pid, bb, members) {
   };
   apply();
   onLayers(battle, pid, 'victoriaShip', apply);
-  if (!reached(battle, pid, 'victoriaShip', bb.power_bond_char_cnt)) return;
+  S.onBondPower(battle, pid, 'victoriaShip', reached(battle, pid, 'victoriaShip', bb.power_bond_char_cnt),
+    () => victoriaPower(battle, bb, members));
+}
+
+function victoriaPower(battle, bb, members) {
   const normal = num(bb.atk_normal_equip, 0), golden = normal + num(bb.atk_golden_equip, 0);
   for (const u of members) {
     const ids = S.itemsOf(u);
@@ -318,7 +323,10 @@ function installKjerag(battle, pid, bb, members) {
     if (base > 0 && target > 0) c.dmg.mul *= target / base;
   };
   for (const u of members) onUnitHit(battle, u, onHit);
-  if (reached(battle, pid, 'kjeragShip', bb.power_bond_char_cnt)) kjeragColdWind(battle, pid, bb);
+  if (num(bb.power_bond_char_cnt) > 0 || !S.isVersionData()) {
+    S.onBondPower(battle, pid, 'kjeragShip', reached(battle, pid, 'kjeragShip', bb.power_bond_char_cnt),
+      () => kjeragColdWind(battle, pid, bb));
+  }
 }
 
 // =====================================================================================================================
@@ -539,8 +547,7 @@ function installEgir(battle, pid, bb, members, opts = {}) {
   // first 3 members by position (§23.20); until 0.1.2 the first 3 knocked out took them but a revived member's pending
   // marks could knock it out again (GitHub #33, fixed in devour since).
   // egir_2 keeps the HP buff and the devour, and replaces the free redeploy with a bench switch (opts.respawn false).
-  const max = opts.respawn === false ? 0
-    : (reached(battle, pid, 'egirShip', bb.power_bond_char_cnt) ? Math.max(0, Math.floor(num(bb.max_free_respawn_cnt, 0))) : 0);
+  const max = opts.respawn === false ? 0 : Math.max(0, Math.floor(num(bb.max_free_respawn_cnt, 0)));
   const start = egirStart(battle);
   start.passes++;
   battle.on('battleStart', () => {
@@ -553,6 +560,11 @@ function installEgir(battle, pid, bb, members, opts = {}) {
     }
   }, { once: true });
   if (!(max > 0)) return;
+  S.onBondPower(battle, pid, 'egirShip', reached(battle, pid, 'egirShip', bb.power_bond_char_cnt),
+    () => egirPower(battle, members, start, max));
+}
+
+function egirPower(battle, members, start, max) {
   const memberOps = new Set(members.filter(S.isOp));
   const knockedOut = new Set(); // members whose first knock-out of this battle has happened
   const batch = []; // members knocked out by a battle-start devour, revived (or not) once every pass is over
@@ -615,8 +627,14 @@ function siracusaRolls(dmg) {
 
 function installSiracusa(battle, pid, bb, members) {
   const six = reached(battle, pid, 'siracusaShip', bb.power_bond_char_cnt);
-  installSiracusaDeployment(battle, pid, bb, new Set(members), six);
-  if (!six) return;
+  const unlockStealth = installSiracusaDeployment(battle, pid, bb, new Set(members), six);
+  S.onBondPower(battle, pid, 'siracusaShip', six, () => {
+    unlockStealth();
+    siracusaPower(battle, pid, bb, members);
+  });
+}
+
+function siracusaPower(battle, pid, bb, members) {
   const c = prdConstant(num(bb.prob, 0));
   if (!(c > 0)) return;
   const st = { n: 0 };
@@ -706,6 +724,15 @@ export function install(battle) {
   const version = S.isVersionData();
   for (const p of battle.players) {
     const pid = p.playerId;
+    if (p.bandId === LAST_KNIGHT && version) battle.on('knightBondChanged', ({ playerId, bondId, oldTier }) => {
+      if (playerId !== pid || oldTier || !S.bondActive(battle, pid, bondId)) return;
+      const members = S.bondMembers(battle, pid, bondId);
+      if (!members.length) return;
+      const rec = S.playerBondRecord(battle, pid, bondId);
+      if (reg.installEffect(battle, pid, bondId, rec?.effectId, members)) return;
+      const bb = S.buffParams(rec, BUFF_KEYS[bondId]);
+      if (bb && INSTALLERS[bondId]) INSTALLERS[bondId](battle, pid, bb, members);
+    });
     if (!p.bonds || typeof p.bonds !== 'object') continue;
     for (const [bondId, fn] of Object.entries(INSTALLERS)) {
       if (!S.bondActive(battle, pid, bondId)) continue;

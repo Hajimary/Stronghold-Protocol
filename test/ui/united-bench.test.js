@@ -6,6 +6,7 @@ import { mergeHint, mergeTarget, shopBlockReason, canPlace, placementContext } f
 import { shopCardFlags } from '../../public/js/ui/shop/ShopCanvas.js';
 import { liveLp, pendingTip } from '../../public/js/ui/hud.js';
 import { UNITED } from '../../shared/united.js';
+import { LAST_KNIGHT } from '../../shared/lastKnight.js';
 import { GEO } from '../../shared/constants.js';
 import { png } from '../helpers/pluginFixtures.js';
 
@@ -17,7 +18,7 @@ const roster = [
   { uid: 101, id, unitId: null, cooldown: 0, tiles: [[11, 5], [11, 7]] },
   { uid: 102, id, unitId: null, cooldown: 23, tiles: [] },
 ];
-const snap = { t: 'b.snap', fieldId: 'u', gt: 1, units: [[9, 5, 10, 900, 900, 0, 10, 0, 0]],
+const snap = { t: 'b.snap', fieldId: 'u', gt: 1, dp: 17, units: [[9, 5, 10, 900, 900, 0, 10, 0, 0]],
   united: { battleId: field.battleId, count: 1, cap: 10, roster } };
 
 test('联防漏怪标签保留原数，实际扣血预览遵循服务端的一次保命和帮防分摊', () => {
@@ -31,11 +32,13 @@ test('联防漏怪标签保留原数，实际扣血预览遵循服务端的一�
 
 test('战斗整备只接受同一战场同一次战斗的私有状态，满员、冷却、场上干员不能部署', () => {
   const state = unitedState(UNITED, field, snap);
+  assert.equal(unitedState(LAST_KNIGHT, field, snap), state);
   assert.deepEqual(unitedTiles(state, 101), [[11, 5], [11, 7]]);
   for (const uid of [100, 102, 900]) assert.deepEqual(unitedTiles(state, uid), []);
   assert.deepEqual(unitedTiles({ ...state, count: 10 }, 101), []);
   for (const diff of [{ battleId: 'restarted' }, { live: false }, { prep: true }, { local: true }, { fieldId: 'other' }]) {
     assert.equal(unitedState(UNITED, { ...field, ...diff }, snap), null);
+    assert.equal(unitedState(LAST_KNIGHT, { ...field, ...diff }, snap), null);
   }
   assert.equal(unitedState('band_bellone', field, snap), null);
   assert.equal(unitedState(UNITED, field, { ...snap, united: null }), null);
@@ -120,6 +123,7 @@ for (const kind of ['fallback', 'engine']) {
     };
     const ready = '.united-bench__op[data-uid="101"]';
     await page.waitForSelector(ready, { timeout: 8000 });
+    assert.equal(await page.$('.dpbox'), null);
     assert.equal(await page.$eval('.united-bench__cd', n => n.textContent), '23');
     assert.equal(await page.$eval('.united-bench__op[data-uid="102"]', b => b.disabled), true);
     assert.equal(await page.$eval('.united-bench__count b', n => n.textContent), '1/10');
@@ -149,6 +153,18 @@ for (const kind of ['fallback', 'engine']) {
     await page.waitForSelector(ready + ':disabled');
     await update(null);
     await page.waitForSelector('.united-bench', { hidden: true, timeout: 5000 });
+    await page.evaluate(bandId => {
+      const { store } = globalThis.__MOCK__;
+      store.patch('match', { private: { ...store.get().match.private, bandId } });
+    }, LAST_KNIGHT);
+    await update({ ...snap.united, cap: 8, roster: [roster[0], { ...roster[1], hpPct: 0.37 }] });
+    await page.waitForSelector('.united-bench__hp', { timeout: 5000 });
+    assert.equal(await page.$eval('.united-bench__hp', el => el.style.width), '37%');
+    assert.equal(await page.$eval('.united-bench__count b', n => n.textContent), '1/8');
+    assert.equal(await page.$eval('.dpbox b', el => el.textContent), '17');
+    await drag(await tile(10, 5), await center('.united-bench'));
+    await wait(3);
+    assert.deepEqual((await reqs())[2], ['g.unitedRecall', { battleId: field.battleId, uid: 100 }]);
     assert.deepEqual(errors, []);
     await page.close();
   });

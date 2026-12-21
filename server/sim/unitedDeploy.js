@@ -1,19 +1,24 @@
-// Live deployment for 团结一心. This module never writes to the match hand or the prep board.
+// Live deployment for 团结一心 and the knights of 最后的骑士. The prep board itself stays put.
 // The battle owns the unit, its clock and the set of legal cells. Coordinates/directions on the
 // wire are absolute, including the shifted 联防 board and the right side of a boss field.
 import { GEO } from '../../shared/constants.js';
 import { UNITED, UNITED_CAP } from '../../shared/united.js';
+import { LAST_KNIGHT } from '../../shared/lastKnight.js';
 import { meleeOnHighGround } from '../../shared/highGround.js';
 import { COLS } from './constants.js';
 import { isDir } from './dir.js';
 
 function owner(battle, playerId) {
   const p = battle?.getPlayer?.(playerId);
-  return p?.bandId === UNITED && p.unitedReserves && !p.unitedExit ? p : null;
+  return p?.unitedReserves && !p.unitedExit && (p.bandId === UNITED || p.bandId === LAST_KNIGHT) ? p : null;
 }
 
 const active = u => u.alive && u.deployed;
-const operator = u => u.kind === 'op' && Number.isSafeInteger(u.uid) && u.uid > 0 && u.commandReserveFor == null;
+export const knightOperator = u => u.kind === 'op' && u.player?.bandId === LAST_KNIGHT && Number.isInteger(u.knightStars);
+export const manualOperator = u => u.kind === 'op' && (u.player?.bandId === UNITED || knightOperator(u));
+const operator = u => u.kind === 'op' && Number.isSafeInteger(u.uid) && u.uid > 0 && u.commandReserveFor == null
+  && manualOperator(u);
+export const deployLimit = p => p.bandId === UNITED ? UNITED_CAP : p.input.knightCap ?? UNITED_CAP;
 const wide = u => u.def.position !== 'MELEE' || meleeOnHighGround(u.def.raw);
 export const unitedReady = (b, u) => !u.alive && !u.removed && b.time + 1e-9 >= u.respawnAt;
 
@@ -26,6 +31,15 @@ export function unitedCount(p) {
 function find(p, uid) {
   if (!Number.isSafeInteger(uid) || uid <= 0) return null;
   return p.unitedReserves.get(uid) || p.units.find(u => operator(u) && u.uid === uid);
+}
+
+export function resetKnightCooldowns(battle, playerId) {
+  const p = owner(battle, playerId);
+  if (p?.bandId !== LAST_KNIGHT) return;
+  for (const u of [...p.units, ...p.unitedReserves.values()]) {
+    if (knightOperator(u) && !u.alive && !u.removed && (u.deploySeq > 0 || u.carry?.withdrawn)
+        && Number.isFinite(u.respawnAt) && u.respawnAt > battle.time) u.respawnAt = battle.time;
+  }
 }
 
 // The match supplies its authoritative terrain classification, including per-player terrain cards.
@@ -63,6 +77,7 @@ export function unitedSnapshot(battle, playerId) {
   const p = owner(battle, playerId);
   if (!p || battle.finished) return null;
   const count = unitedCount(p);
+  const cap = deployLimit(p);
   const cache = new Map();
   const options = ranged => {
     if (!cache.has(ranged)) {
@@ -81,10 +96,12 @@ export function unitedSnapshot(battle, playerId) {
       uid: u.uid, id: u.defId, unitId: on ? u.id : null,
       row: on ? u.tileR : null, col: on ? u.tileC : null,
       cooldown: Number.isFinite(remaining) ? Math.ceil(Math.max(0, remaining - 1e-9) / battle.combatSpeed) : null,
-      tiles: battle.started && count < UNITED_CAP && unitedReady(battle, u) ? options(wide(u)) : [],
+      ...(!on && knightOperator(u) ? { hpPct: u.mem.knightHpPct ?? (u.carry?.hpPct === 0 ? 1 / u.s.maxHp : u.carry?.hpPct ?? 1) } : {}),
+      tiles: battle.started && count < cap && unitedReady(battle, u) ? options(wide(u)) : [],
     });
   }
-  return { roster, count, cap: UNITED_CAP };
+  if (p.bandId === LAST_KNIGHT && !roster.length) return null;
+  return { roster, count, cap };
 }
 
 export function deployUnited(battle, playerId, { uid, row, col, dir } = {}) {
@@ -92,7 +109,7 @@ export function deployUnited(battle, playerId, { uid, row, col, dir } = {}) {
   if (!p || !battle.started || battle.finished || !isDir(dir)
       || !Number.isInteger(row) || !Number.isInteger(col) || !battle.grid.inRect(row, col)) return false;
   const u = find(p, uid);
-  if (!u || !unitedReady(battle, u) || unitedCount(p) >= UNITED_CAP
+  if (!u || !unitedReady(battle, u) || unitedCount(p) >= deployLimit(p)
       || !usable(battle, board(battle, p).get(row * COLS + col), wide(u))) return false;
   // Reuse the same battle identity for this card. Once-per-round counters, equipped items and
   // talents survive, and a reconnect sees the latest facing and origin even after a redeployment.

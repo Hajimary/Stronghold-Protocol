@@ -2222,7 +2222,7 @@ function MatchScreen() {
           onFail=${() => { failShopCanvasFonts(); setWebglShop({ status: 'failed', runtime: null }); }} />`
         : html`<${ShopBar} reg=${regShop} priv=${priv} editable=${editable} collapsed=${barCollapsed} refreshBusy=${refreshBusy} onCollapse=${setCollapsed}
           barRef=${barRef} offBonds=${offBonds}
-          onBuy=${buy} onLevel=${() => actions.levelUp()} onRefresh=${() => actions.refresh()} onFreeze=${() => actions.freeze()}
+          onBuy=${buy} onLevel=${() => actions.levelUp()} onRefresh=${() => actions.refresh()} onFreeze=${() => actions.freeze()} onKnightShop=${actions.knightShop}
           onDetail=${(id, kind, hint) => setDetail({ kind: kind === 'item' ? 'item' : 'chess', id, hint: hint || null, tap: ++cardTap.current })}
           onDetailClose=${() => setDetail((d) => (d?.kind === 'chess' || d?.kind === 'item' ? null : d))}
           onRefuse=${(reason) => { toast(reason, 'warn'); audio.sfx('error', { volume: 0.5 }); }}
@@ -2236,7 +2236,7 @@ function MatchScreen() {
         : null}
 
       ${combat || mode === 'settle' ? html`<${CombatHud} pub=${pub} myId=${myId} watching=${watchingNow} hud=${hud} myDone=${!!myDone && alive}
-        spectating=${!alive} spectator=${spectator} onWatch=${watchField} move=${belloneMove} united=${!!united}
+        spectating=${!alive} spectator=${spectator} onWatch=${watchField} move=${belloneMove} united=${!!united} showDp=${!united || priv?.bandId !== UNITED}
         client=${cc ? { progress, observing: observingName ? { name: observingName } : null, onBack: alive ? backHome : null, layers, layer, onLayer: setLayer }
           : layers.length ? { layers, layer, onLayer: selectStandLayer } : null} />` : null}
 

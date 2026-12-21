@@ -46,10 +46,12 @@ export default {
         },
       },
       talents: [{ install(battle, unit) {
-        const cut = Math.abs(num(t.value, -1)), cap = num(t.max_stack_cnt, 1), every = num(t.flag) === 1;
+        const cut = Math.abs(num(t.value, -1));
         let deploys = 0;
         battle.on('deploy', ({ unit: u }) => {
           if (u === unit) {
+            const current = unit.def?.talents?.[0]?.bb ?? t;
+            const cap = num(current.max_stack_cnt, 1), every = num(current.flag) === 1;
             deploys++;
             if (!every && deploys > 1) return;
             for (const a of battle.allyUnits) {

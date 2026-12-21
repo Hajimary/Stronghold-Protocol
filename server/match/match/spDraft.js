@@ -7,6 +7,7 @@
 import { PHASE, ERR } from '../../../shared/constants.js';
 import { BELLONE } from '../../../shared/bellone.js';
 import { isWolfBounty } from '../../../shared/belloneHunt.js';
+import { signKnightBounty } from '../knightBounties.js';
 import { generateDraft, applyCard, bountyBattles, isMultiRoundBounty, bountyCard } from '../choices.js';
 import { onPickCard } from '../botEmotes.js';
 import { weightedPick } from '../waves.js';
@@ -153,7 +154,7 @@ export class MatchSpDraft {
     return OK;
   }
 
-  /** g.choice { idx, choiceId }: the owner's pick of its open personal choice — the card becomes a bounty on its next battles. */
+  /** g.choice { idx, choiceId }: accept the owner's personal pick, including the knight's non-bounty slug. */
   pickPersonalChoice(ps, idx, choiceId) {
     if (this.phase !== PHASE.PREP) return fail(ERR.WRONG_PHASE);
     if (!ps.alive) return fail(ERR.ELIMINATED);
@@ -161,7 +162,8 @@ export class MatchSpDraft {
     const pending = ps.personalChoice;
     if (!pending || pending.id !== choiceId || pending.round !== this.round) return fail(ERR.BAD_TARGET);
     if (!Number.isInteger(idx) || idx < 0 || idx >= pending.cards.length) return fail(ERR.BAD_TARGET);
-    if (!this.addBounty(ps, pending.cards[idx])) return fail(ERR.BAD_TARGET);
+    const card = pending.cards[idx];
+    if (!(pending.knight ? signKnightBounty(ps, card) : this.addBounty(ps, card))) return fail(ERR.BAD_TARGET);
     ps.personalChoice = null;
     ps.dirty();
     return OK;
@@ -176,6 +178,7 @@ export class MatchSpDraft {
   autoPickPersonalChoice(ps, mode) {
     const pending = ps.personalChoice;
     if (!pending) return undefined;
+    if (pending.knight) return this.pickPersonalChoice(ps, 0, pending.id);
     const indices = pending.cards.map((c, i) => i);
     const idx = mode === 'bot'
       ? this.botFor(ps).pickCard(this, ps, pending.cards.map((c) => bountyCard(this.gd, c)), indices)

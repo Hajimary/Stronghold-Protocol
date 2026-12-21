@@ -38,8 +38,10 @@
 // while the field runs (a split child, a summon) never crossed the leaker's own goal, so the field tags it `uniteRuntime`
 // at birth (sim/battle/spawns.js) and neither uniteSurvivors nor the HUD's ×N reads it.
 
+import { computeBonds } from './bondsMeta.js';
 import { buildUniteWave } from './waves.js';
 import { layerGainRoom } from '../../shared/constants.js';
+import { LAST_KNIGHT, knightStars } from '../../shared/lastKnight.js';
 
 /**
  * @param {import('./Match.js').Match} m
@@ -128,6 +130,42 @@ export function helperOrder(m, perfects, results) {
   return select.sort((a, b) => S(b).units - S(a).units || (S(b).active - S(a).active) || S(b).layers - S(a).layers || S(b).standing - S(a).standing || a.seat - b.seat);
 }
 
+// The inventory stays at its pre-combat rank until settlement. Build the helper's
+// live rank on detached cards so reconnects and admin restarts cannot grant kills.
+function carryKnightRanks(ps, input, result) {
+  if (ps.bandId !== LAST_KNIGHT || !result?.knightKills?.length) return;
+  const cards = new Map([...input.units, ...(input.bench || [])]
+    .filter(card => Number.isInteger(card.knightStars)).map(card => [card.uid, card]));
+  let promoted = false;
+  for (const kill of result.knightKills) {
+    const card = cards.get(kill.uid);
+    if (!card) continue;
+    card.knightKills++;
+    const rank = knightStars(card.knightKills);
+    if (rank <= card.knightStars) continue;
+    promoted = true;
+    card.knightStars = rank;
+    if (card.knightStars >= 2 && !ps.gd.isGolden(card.chessId)) {
+      card.chessId = ps.gd.goldenIdOf(card.chessId) ?? card.chessId;
+      if (card.knightEliteModuleId) card.moduleId = card.knightEliteModuleId;
+    }
+  }
+  if (!promoted) return;
+  // Count new memberships on a detached roster. Keep the layers reached on the home field.
+  const ranked = p => {
+    const card = p && cards.get(p.uid);
+    return card ? { ...p, id: card.chessId, knightStars: card.knightStars } : p;
+  };
+  const updated = computeBonds(ps.gd, {
+    m: ps.m, bandId: ps.bandId, layers: ps.layers, bondCountBonus: ps.bondCountBonus,
+    hand: ps.hand.map(ranked), board: new Map(Array.from(ps.board, ([key, p]) => [key, ranked(p)])),
+  });
+  for (const [id, state] of Object.entries(input.bonds)) {
+    const next = updated[id];
+    if (next) Object.assign(state, { count: next.count, tier: next.tier, active: next.active });
+  }
+}
+
 /** Battle options for the unite field (without data/logger, added by the match). */
 export function uniteBattleOpts(m, plan, timeLimit, { preview = false } = {}) {
   const wave = buildUniteWave(m.gd, plan.leaked, plan.helpers.length, timeLimit);
@@ -142,7 +180,10 @@ export function uniteBattleOpts(m, plan, timeLimit, { preview = false } = {}) {
       // a summon: its SP only ("召唤物仅修改技力"); one off the field at the end enters fresh [ASSUMED]
       if (summonUids.has(u.uid)) { if (u.alive) carry.set(u.uid, { sp }); continue; }
       // knocked out at the end of its own combat: 强制退场 right after the deployment (see header)
-      if (!u.alive) { carry.set(u.uid, { down: true }); continue; }
+      if (!u.alive) {
+        carry.set(u.uid, u.knightHpPct > 0 ? { hpPct: u.knightHpPct, withdrawn: true, cooldown: u.knightCooldown ?? 0 } : { down: true });
+        continue;
+      }
       // HP ratio and SP only: a skill still running at the end is not carried (unitsEnd `skillActive` stays unused —
       // community report #34, GitHub #82)
       carry.set(u.uid, { hpPct: Number.isFinite(u.hpPct) ? Math.max(0, Math.min(1, u.hpPct)) : 1, sp });
@@ -151,6 +192,7 @@ export function uniteBattleOpts(m, plan, timeLimit, { preview = false } = {}) {
     const colOffset = plan.helpers.length > 1 && i === 0 ? 8 : 0;
     // the layers its own combat reached (bondsView, the round's pending gains; PRTS "以其阵地当前的状态") — see header
     const input = ps.battleInput({ side: 'L', colOffset, carry, reached: true });
+    carryKnightRanks(ps, input, r);
     if (r?.tempLayerGains && Object.keys(r.tempLayerGains).length) input.tempLayers = { ...r.tempLayerGains };
     // An admin restart reuses the own battles' results and the same leaks. Run
     // opening hooks with detached capabilities so it cannot pay a second grant.

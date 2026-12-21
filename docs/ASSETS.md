@@ -1251,3 +1251,7 @@ The named-key run preserves existing `used` entries. To rebuild the entire used 
 Preparation reuses battle idle and landing markers [ASSUMED]; it plays no cannon birth effect. Scouting a teammate's
 preparation board keeps its static devices, including after a stage rebuild or 2D/3D switch. Cannon death uses the
 native destruction effect, or the generic death fallback when it is unavailable, without crate-break debris.
+
+## 最后的骑士头像
+
+可选的 `public/assets/band/band_last_knight.webp` 与团结一心一样单独安装。部署时放入素材目录后再启动服务。启动时若找到该文件，会将它加入带内容哈希的策略头像清单。使用原立绘的头盔与肩甲裁剪，叠加青绿调色、暗角和横向扫描线。素材不进入 Git。

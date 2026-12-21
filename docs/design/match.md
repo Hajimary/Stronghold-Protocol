@@ -643,3 +643,11 @@ fight. Further leaks cannot spend the last LP. Killing the boss ends the extensi
 set LP to zero and settle the current boss fight. Every viewer including the defender is shown that
 player's half once at activation. Subsequent manual camera choices win. Music and the HUD follow the
 same server deadline, including reconnects. An admin replay resets the entire encounter to its opening.
+
+### 最后的骑士 (§37.487)
+
+- 第三期上下半正常策略池，入门协议除外，同房限一人。沿用默认生命和开局资金，另给 6 声望。选定后在首次发牌前解除本房卡西米尔限制。其他房间不受影响。
+- 骑士商店按等级和共享库存抽取原生卡西米尔干员，按原价两倍收声望。本人不得持有同名骑士，空位补装备。卖出后再招募重置进度。外部招募每次消耗 2 声望，刷新一批其他干员，按常规资金购买。普通刷新收资金，下次普通或自动刷新恢复骑士池，保留锁定格。
+- 点击余额角标切换显示。每次可用 1 资金换 1 声望，或用 2 声望换 1 资金。本人主战无漏怪获得 3 声望，协防亲自击杀每满 30 个获得 1 声望，余数跨轮保留。
+- 普通回合强制从 0 到 5 资金各一项中选择，超时选 0。选择从当轮起永久生效，首领和隐藏战只继承。0 档每次额外加入一只普通源石虫，照常计算漏怪和防守，不是悬赏。其余按每次选择独立追踪，己方首次击杀得赏金，以后不再得资金，每次击杀得 1 声望。队友代杀和联防不结算。
+- 十名原生骑士独立记录本人亲手击杀，达到 3、7、12 个目标当场升星。仅二星晋升可精锐。同一张骑士牌保留生命比例，包括联防、撤退与休整。阵亡本战禁止再上，下次休整只剩 1 点生命。整备区可免费部署，仍受地形、部署上限和再部署冷却约束。外援遵守原规则。

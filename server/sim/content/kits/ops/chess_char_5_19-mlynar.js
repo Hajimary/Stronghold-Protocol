@@ -140,7 +140,7 @@ export default {
               || src?.side !== 'ally' || !isOp(src) || !isKazimierz(src)
               || !['NORMAL', 'SPLASH'].includes(damageAttackType(c.dmg))) return;
             const tags = src === unit && c.dmg.isAttack ? ['skill', 'mlynarMark', 'mlynarOwn'] : ['skill', 'mlynarMark'];
-            battle.dealDamage({ source: unit, target: e, amount: unit.s.atk * extra, type: 'true',
+            battle.dealDamage({ source: unit, target: e, amount: unit.s.atk * num(unit.skill.bb.atk_scale, extra), type: 'true',
               attackType: 'ADDITION', applyWay: 'NONE', calculation: 'precomputed', isSkill: true,
               origin: c.dmg, tags });
           } },

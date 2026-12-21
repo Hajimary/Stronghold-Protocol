@@ -46,6 +46,7 @@
 import { useEffect, useReducer } from '../vendor/hooks.module.js';
 import { t } from '../../shared/i18n.js';
 import { localizeUnited } from '../../shared/unitedData.js';
+import { localizeLastKnight } from '../../shared/lastKnightData.js';
 import { localizeBellone } from '../../shared/belloneData.js';
 import { applyFileOverlay } from '../../shared/i18nData.js';
 import { canonicalLang } from '../../shared/i18nPacks.js';
@@ -312,6 +313,7 @@ export function createDataStore(opts = {}) {
       if (versioned) {
         value = localizeBellone(name, value, t);
         value = localizeUnited(name, value, t);
+        value = localizeLastKnight(name, value, t);
       }
       l = { lang: locale, base: e.value, versioned, value, index: null };
       localized.set(name, l);

@@ -106,6 +106,7 @@ export function hudBands(kind, size, opts) {
   let safeBottom = 0;
   let corner = 0;
   let bondsBottom = 0;
+  let knightTools = 0;
   try {
     rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 100;
     // 异形屏适配 (ui/screenFit.js): the board's host may not start at the viewport's top — the HUD rects are measured from it
@@ -117,6 +118,12 @@ export function hudBands(kind, size, opts) {
     // Keep the same minimum band before mount and while collapsed, so toggling cannot shrink it.
     const bonds = document.querySelector('.gm__bonds')?.getBoundingClientRect();
     if (bonds?.height > 0) bondsBottom = Math.max(0, bonds.bottom - oy);
+    // The three extra shop buttons extend over the rightmost bench pads. Include their CSS height,
+    // including the phone tap minimum, but not the remaining-count label (pointer-events: none).
+    if (!folded) {
+      const tool = document.querySelector('.shopbar--knight .toolbtn--external');
+      if (tool?.offsetHeight > 0) knightTools = tool.offsetHeight + rem * 0.1;
+    }
     if (folded || partial) {
       if (hud && hud.bottom - oy > 0) safeBottom = Math.max(0, h - (hud.bottom - oy));
       corner = cornerBand(h, oy);
@@ -132,7 +139,7 @@ export function hudBands(kind, size, opts) {
   return {
     top: Math.min(h * 0.4, Math.max(bondsBottom, safeTop + Math.max(rem * HUD_REM.bondStripBottom,
       rem * HUD_REM.bondStripTop + HUD_REM.bondArrowPx))),
-    bottom: Math.min(h * 0.4, bottom),
+    bottom: knightTools ? Math.min(h * 0.5, bottom + knightTools * (partial ? 0.7 : 1)) : Math.min(h * 0.4, bottom),
   };
 }
 

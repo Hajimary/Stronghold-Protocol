@@ -3,6 +3,7 @@
 
 import { GEO } from '../../../../shared/constants.js';
 import { UNITED } from '../../../../shared/united.js';
+import { EXTERNAL_COST, KNIGHT_EXCHANGE, LAST_KNIGHT, isKnight } from '../../../../shared/lastKnight.js';
 import { isObj } from './shared.js';
 import { t, tName } from '../../../../shared/i18n.js';
 
@@ -38,6 +39,7 @@ export function mergeProgress(priv, chessId, getChess = () => null) {
   // No copy can ever complete a promotion. Hide both shops' pips, landing preview and promotion flags.
   if (priv?.bandId === UNITED) return { copies: 0, need: 0 };
   const c = getChess(chessId);
+  if (priv?.bandId === LAST_KNIGHT && isKnight(c)) return { copies: 0, need: 0 };
   const base = c?.baseId || chessId;
   const need = Number.isInteger(c?.upgradeNum) && c.upgradeNum > 0 ? c.upgradeNum : 3;
   if (c?.isGolden) return { copies: 0, need };
@@ -164,7 +166,7 @@ export function stashWarning(priv) {
 
 /**
  * Why a shop action is unavailable (null when available).
- * @param {'buy'|'reward'|'refresh'|'freeze'|'levelUp'|'ready'} kind
+ * @param {'buy'|'reward'|'refresh'|'freeze'|'levelUp'|'ready'|'external'|'renown'|'funds'} kind
  * @param {{ priv:any, editable:boolean, slot?:any, config?:any }} ctx
  * @returns {string|null} Chinese reason
  */
@@ -173,7 +175,7 @@ export function shopBlockReason(kind, { priv, editable, slot, config = null } = 
   if (priv.alive === false) return t('你已被淘汰');
   if (kind === 'ready') {
     if (priv.commandDraft) return t('请先完成指令选择');
-    if (priv.personalChoice) return t('请先完成教鞭选择');
+    if (priv.personalChoice) return priv.personalChoice.knight ? t('选择本轮新增的敌人') : t('请先完成教鞭选择');
     return priv.canReady === false ? (config?.version?.rules?.equipHand === true
       ? stashWarning(priv) || t('尚未就绪')
       : t('临时整备区不为空，请先处理溢出的资源')) : null;
@@ -183,10 +185,18 @@ export function shopBlockReason(kind, { priv, editable, slot, config = null } = 
     return priv.ready ? t('已准备就绪，取消准备后才能操作') : t('当前阶段无法进行该操作');
   }
   const funds = Number(priv.funds) || 0;
+  const renown = Number(priv.renown) || 0;
   const shop = priv.shop || {};
+  if (priv.bandId === LAST_KNIGHT && shop.frozen && (kind === 'external' || kind === 'refresh')) return t('请先解冻商店');
+  if (kind === 'external' || kind === 'renown' || kind === 'funds') {
+    if (priv.bandId !== LAST_KNIGHT) return t('当前阶段无法进行该操作');
+    if (kind === 'renown') return funds < 1 ? t('资金不足') : null;
+    return renown < (kind === 'external' ? EXTERNAL_COST : KNIGHT_EXCHANGE) ? t('声望不足') : null;
+  }
   if (kind === 'buy' || kind === 'reward') {
     if (!isObj(slot) || slot.sold) return kind === 'reward' ? t('已选择') : t('已售出');
-    if ((Number(slot.price) || 0) > funds) return t('资金不足');
+    const byRenown = slot.currency === 'renown';
+    if ((Number(slot.price) || 0) > (byRenown ? renown : funds)) return byRenown ? t('声望不足') : t('资金不足');
     // a full hand refuses every purchase / pick, a merge-completing one too (PRTS 卫戍协议/帮助 §手牌区, GitHub #82)
     if (handFull(priv, slot.kind, config)) return slot.kind === 'item' && config?.version?.rules?.equipHand === true ? t('装备区已满') : t('整备区已满');
     return null;

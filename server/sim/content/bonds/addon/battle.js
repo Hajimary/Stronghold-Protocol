@@ -78,6 +78,7 @@ import { isHpLoss, reserveTransfer } from '../../../attack.js';
 import { BOSS_ROW_OFFSET } from '../../../constants.js';
 import { GEO } from '../../../../../shared/constants.js';
 import { isYoung } from '../../../../../shared/bellone.js';
+import { LAST_KNIGHT } from '../../../../../shared/lastKnight.js';
 import {
   num, bondRecord, buffParams, bondTier, bondLayers, isMember, isElite, isGroundOp, onField, playerOps, passiveBuff,
   fxOn, N4, N8, directMods, COLS, isFirstPeriod,
@@ -490,16 +491,32 @@ function raidRedeploy(battle, u, r, c) {
 
 export function install(battle) {
   if (!battle || !Array.isArray(battle.players) || !battle.players.length) return;
-  installArcaneExtra(battle);
+  let arcanePower = installArcaneExtra(battle);
   const states = [];
+  const dynamic = battle.players.some(p => p.bandId === LAST_KNIGHT);
   for (const p of battle.players) {
     const st = makeState(battle, p);
-    if (Object.keys(st.tiers).length) states.push(st);
+    if (Object.keys(st.tiers).length || p.bandId === LAST_KNIGHT) states.push(st);
   }
   if (!states.length) return;
   const byPid = Object.create(null);
   for (const st of states) { byPid[st.pid] = st; applyPassives(battle, st); applyStatic(battle, st); }
-  const has = (id, tier = 1) => states.some((st) => (st.tiers[id] ?? 0) >= tier);
+  // The knight may gain a new 精准 member, or a new tier of a bond held by 薇薇安娜 (including
+  // equipment). Reuse the existing handlers, so promotions cannot double a proc or a damage rider.
+  if (dynamic) battle.on('knightBondChanged', ({ playerId, bondId }) => {
+    const st = byPid[playerId];
+    if (!st || !LAYERED.has(bondId)) return;
+    const t = bondTier(battle, playerId, bondId);
+    if (!t) return;
+    st.tiers[bondId] = t;
+    st.bb[bondId] = bondBb(bondId);
+    st.ops = playerOps(battle, playerId);
+    st.members[bondId] = new Set(st.ops.filter(u => isMember(battle, u, bondId)));
+    applyPassives(battle, st);
+    if (bondId === ID.skillful) updateAura(battle, st);
+    if (bondId === ID.arcane && !arcanePower) arcanePower = installArcaneExtra(battle);
+  });
+  const has = (id, tier = 1) => (dynamic && LAYERED.has(id)) || states.some((st) => (st.tiers[id] ?? 0) >= tier);
 
   if (states.some((st) => st.tiers[ID.preci] >= 2 && num(st.bb[ID.preci]?.silence) > 0)) {
     battle.on('attack', ({ attacker, targets }) => {
@@ -511,7 +528,7 @@ export function install(battle) {
   }
 
   // live layers
-  if (states.some((st) => Object.keys(st.tiers).some((id) => LAYERED.has(id)))) {
+  if (dynamic || states.some((st) => Object.keys(st.tiers).some((id) => LAYERED.has(id)))) {
     const refresh = (c) => {
       const st = byPid[c.playerId];
       if (!st || !st.tiers[c.bondId] || !LAYERED.has(c.bondId) || st.pending) return;
@@ -527,7 +544,7 @@ export function install(battle) {
 
   // 灵巧 aura (deploy / death immediately, relocations through a cheap poll)
   if (has(ID.skillful)) {
-    const aura = states.filter((st) => st.tiers[ID.skillful]);
+    const aura = dynamic ? states : states.filter((st) => st.tiers[ID.skillful]);
     const refresh = (pid) => { for (const st of aura) if (pid == null || st.pid === pid) updateAura(battle, st); };
     battle.on('battleStart', () => refresh(null));
     battle.on('deploy', (c) => { if (c.unit && c.unit.kind === 'op' && byPid[c.unit.ownerId]?.tiers[ID.skillful]) refresh(c.unit.ownerId); });
@@ -537,16 +554,16 @@ export function install(battle) {
 
   // 突袭
   if (has(ID.raid)) {
-    const raid = states.filter((st) => st.tiers[ID.raid] && st.members[ID.raid].size);
+    const raid = dynamic ? states : states.filter((st) => st.tiers[ID.raid] && st.members[ID.raid].size);
     if (raid.length) {
       battle.on('deploy', (c) => {
         const u = c.unit;
         // Only a revive: the previous exit was a knock-out and the operator is back before its respawn timer.
         // A retreat (宴 / 史尔特尔 / 伊内丝 / 耀骑士临光), a move, a timer redeploy and the initial deploy stay on the old poll.
         if (!u || c.initial || c.move || u.removeReason !== 'killed' || !(u.respawnAt > battle.time + 1e-9)) return;
-        if (raid.some((st) => st.members[ID.raid].has(u))) u.mem.raidReviveSeq = u.deploySeq;
+        if (raid.some((st) => st.members[ID.raid]?.has(u))) u.mem.raidReviveSeq = u.deploySeq;
       });
-      battle.every(RAID_POLL, () => { for (const st of raid) raidPoll(battle, st); });
+      battle.every(RAID_POLL, () => { for (const st of raid) if (st.tiers[ID.raid]) raidPoll(battle, st); });
     }
   }
 

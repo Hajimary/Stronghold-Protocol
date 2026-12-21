@@ -19,6 +19,7 @@
 // game reads a non-default version yet (M0).
 
 import { installUnited } from '../shared/unitedData.js';
+import { installLastKnight } from '../shared/lastKnightData.js';
 import { installBellone } from '../shared/belloneData.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -92,6 +93,7 @@ export function loadData(dir = DATA_DIR, { log = console, expected = DATA_FILES 
   if (missing.length) log.warn(`[data] missing data files: ${missing.map((k) => k + '.json').join(', ')}`);
   installBellone(out);
   installUnited(out);
+  installLastKnight(out);
   return deepFreeze(out);
 }
 
@@ -175,6 +177,7 @@ export function setData(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new TypeError('setData: a data object { <file>: record map } is required');
   installBellone(data);
   installUnited(data);
+  installLastKnight(data);
   singleton = deepFreeze(data);
   return singleton;
 }

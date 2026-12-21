@@ -1045,6 +1045,7 @@
 .united-bench__op[aria-pressed="true"] { transform: translateY(-.08rem); outline: 2px solid var(--mint-400); }
 .united-bench__op:disabled .square-op-thumb, .united-bench__page:disabled { opacity: .45; cursor: default; }
 .united-bench__cd { position: absolute; inset: 0; display: grid; place-items: center; color: white; background: rgba(0, 0, 0, .45); font-size: max(calc(.3 * var(--t)), 17px); }
+.united-bench__hp { position: absolute; bottom: 0; left: 0; height: max(.04rem, 3px); background: #52e3b3; }
 .united-bench__page { flex: none; width: max(.38rem, 26px); min-height: var(--slot); }
 .united-bench__page .icon { width: max(.25rem, 16px); height: max(.25rem, 16px); }
 .united-bench__cancel {

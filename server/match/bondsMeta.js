@@ -24,6 +24,7 @@
 // Layers (`ps.layers[bondId]`) persist between rounds. Effects require activation.
 // 规程 excludes noStack layer balances; covenant retains hidden counts (research 02 §2.2).
 
+import { LAST_KNIGHT } from '../../shared/lastKnight.js';
 import { layerGainRoom } from '../../shared/constants.js';
 import { UNITED } from '../../shared/united.js';
 import { grantedBondsByMorph, ruleOption } from '../../shared/plugins/rules.js';
@@ -41,6 +42,7 @@ export const DEPUTY_BOND = 'deputShip';
 export function pieceBonds(gd, piece, rules = null) {
   const c = gd.chess(piece.id);
   const out = c && Array.isArray(c.bonds) ? c.bonds.slice() : [];
+  if (piece.knightStars > 0 && c?.charId === 'char_420_flamtl' && !out.includes('preciShip')) out.push('preciShip');
   const items = Array.isArray(piece.items) ? piece.items : [];
   if (items.length === 0) return out; // perf: nothing to pair (grantedBondsByMorph of an empty list yields nothing)
   const mode = ruleOption(rules, 'morphPairing');
@@ -59,7 +61,7 @@ export function pieceBonds(gd, piece, rules = null) {
  */
 const PIECE_INFO = new WeakMap();
 function pieceInfo(gd, p, rules) {
-  if (!(Array.isArray(p.items) && p.items.length)) {
+  if (!p.knightStars && !(Array.isArray(p.items) && p.items.length)) {
     const rec = gd.chess(p.id);
     if (rec) { // the second guard (see above): an entry is valid while the id resolves to the record it was built from
       let m = PIECE_INFO.get(gd);
@@ -90,7 +92,18 @@ function membership(gd, ps) {
   for (const p of boardChess) {
     const { base, golden, bonds } = pieceInfo(gd, p, ps.m?.rules);
     if (golden) goldenOnBoard++;
-    for (const b of bonds) { add(onBoard, b, base); add(onBoardVariant, b, `${base}|${golden ? 1 : 0}`); }
+    const viviana = ps.bandId === LAST_KNIGHT && p.knightStars > 0 && gd.chess(p.id)?.charId === 'char_4098_vvana';
+    for (const b of bonds) {
+      add(onBoard, b, base);
+      add(onBoardVariant, b, `${base}|${golden ? 1 : 0}`);
+      if (!viviana) continue;
+      const bonus = b === 'arcaneShip' && p.knightStars >= 3 ? 2 : 1;
+      for (let i = 0; i < bonus; i++) {
+        const member = `${base}|knight${i}`;
+        add(onBoard, b, member);
+        add(onBoardVariant, b, member);
+      }
+    }
   }
   for (const p of handChess) {
     const { base, bonds } = pieceInfo(gd, p, ps.m?.rules);

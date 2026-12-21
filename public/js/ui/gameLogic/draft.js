@@ -96,8 +96,10 @@ export function normalizePersonalChoice(pub, priv, myId) {
   if (pub?.phase !== PHASE.PREP || !priv || priv.playerId !== myId || priv.alive === false
     || !choice || choice.round !== pub.round) return null;
   return {
-    ...normalizeSp({ family: 'bounty', name: t('教鞭 · 战术特训'), desc: t('请选择一项战术特训'),
+    ...normalizeSp({ family: 'bounty', name: choice.knight ? t('骑士精神') : t('教鞭 · 战术特训'),
+      desc: choice.knight ? t('选择本轮新增的敌人') : t('请选择一项战术特训'),
       cards: choice.cards, turn: myId, order: [myId], picks: {} }),
+    ...(choice.knight ? { knight: true } : {}),
     id: choice.id,
   };
 }

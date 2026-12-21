@@ -621,6 +621,7 @@ export const C2S = {
   // free (Match.timeoutBand); absent / null clears it
   'g.bandFocus': { bandId: nullable(isId), $optional: ['bandId'] },
   'g.buy': { slot: (v) => isInt(v, 0, 15) },
+  'g.knightShop': { action: v => v === 'renown' || v === 'funds' || v === 'external' },
   'g.refresh': {},
   'g.freeze': {},
   'g.levelUp': {},

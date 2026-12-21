@@ -4,6 +4,7 @@
 // a normal wave or the boss pairing — planned before the players' round start).
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { LAST_KNIGHT, KNIGHT_BOND } from '../../../shared/lastKnight.js';
 import { PHASE, ERR } from '../../../shared/constants.js';
 import { BELLONE } from '../../../shared/bellone.js';
 import { UNITED } from '../../../shared/united.js';
@@ -93,6 +94,12 @@ export class MatchPhases {
     const left = choice.picked === null ? [] : choice.groups[1 - choice.picked];
     const base = this.disabledBonds.filter((b) => !left.includes(b));
     const drawn = [...base, ...(idx === null ? [] : choice.groups[1 - idx])].sort();
+    this._rebuildDraftPool(drawn);
+    choice.picked = idx;
+  }
+
+  // No purchases or grants before the end of draft. GameData and stock belong to this match.
+  _rebuildDraftPool(drawn) {
     const banned = bannedChessForBonds(this.gd, drawn, this.staticInactiveBonds);
     const pool = new SharedPool(this.gd, { banned });
     const off = new Set([...drawn, ...this.staticInactiveBonds]);
@@ -100,7 +107,6 @@ export class MatchPhases {
     this.disabledBonds = drawn;
     this.bannedChess = banned;
     this.pool = pool;
-    choice.picked = idx;
     for (const [i, p] of this.order.entries()) {
       p.diyStock = stocks[i].stock;
       p.diyBanned = stocks[i].banned;
@@ -351,8 +357,18 @@ export class MatchPhases {
       this.markPrivate(ps);
     }
     void timeout;
+    const knight = this.order.find(ps => ps.bandId === LAST_KNIGHT);
+    if (knight) {
+      knight.renown = 6;
+      if (this.disabledBonds.includes(KNIGHT_BOND) || this.staticInactiveBonds.includes(KNIGHT_BOND)) {
+        this.gd.modeInactiveBonds.delete(KNIGHT_BOND);
+        this.staticInactiveBonds = this.staticInactiveBonds.filter(b => b !== KNIGHT_BOND);
+        this._rebuildDraftPool(this.disabledBonds.filter(b => b !== KNIGHT_BOND));
+        for (const ps of this.order) ps.recompute();
+      }
+    }
     // Movement and manual deployment both need a live server clock, including shared and re-run battles.
-    if (this.order.some(ps => ps.bandId === BELLONE || ps.bandId === UNITED)) this.clientCombat = false;
+    if (this.order.some(ps => ps.bandId === BELLONE || ps.bandId === UNITED || ps.bandId === LAST_KNIGHT)) this.clientCombat = false;
     if (this.gd.diyBringLimits) this.enterCustomCheck();
     else this.enterBattleCheck();
   }

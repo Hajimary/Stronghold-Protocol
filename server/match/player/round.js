@@ -6,6 +6,8 @@
 // Installed on PlayerState.prototype by server/match/PlayerState.js (a method container: never instantiated; `this` is
 // the player state).
 
+import { knightView } from '../knightPromotion.js';
+import { LAST_KNIGHT, isKnightPiece } from '../../../shared/lastKnight.js';
 import { UNITED, minerBonuses } from '../../../shared/united.js';
 import { boardOrder, parseKey, pieceDir } from '../board.js';
 import { settlementSnapshot } from '../results.js';
@@ -97,9 +99,11 @@ export class PlayerRound {
     this._tempDue.clear();
     this.offers = [];
     this.bounties = [];
+    this.knightSlugs = null;
     this.personalChoice = null;
     this.shop.slots = [];
     this.funds = 0;
+    this.renown = 0;
     this.pendingFunds = 0;
     this.recompute();
   }
@@ -167,6 +171,7 @@ export class PlayerRound {
     for (const { r, c, piece } of boardOrder(this.board)) {
       if (piece.kind === 'chess') {
         const u = { uid: piece.uid, kind: 'chess', chessId: piece.id, row: r, col: c, dir: pieceDir(piece), items: (piece.items || []).map((i) => i.id) };
+        Object.assign(u, knightView(this, piece));
         const progress = equippedItemProgress(this, piece);
         if (progress) u.itemProgress = progress;
         const tags = garrisonShowTags(this, piece);
@@ -185,6 +190,7 @@ export class PlayerRound {
           const lo = this.loadoutFor(this.gd.chess(piece.id));
           u.skillIndex = lo.skillIndex;
           u.moduleId = lo.moduleId;
+          if (u.knightStars < 2) u.knightEliteModuleId = this.loadoutFor(this.gd.chess(this.gd.goldenIdOf(piece.id))).moduleId;
         }
         // 0.2.2: the potential / 练度 of an operator the player owns (the chess as itself, an owned 自选 pick — the player's
         // 干员调配 settings, 潜能 6 / 精英2 Lv.60 by default and for bots; never a stand-in's nor a prototype pick's)
@@ -196,6 +202,7 @@ export class PlayerRound {
         const skinId = this.skinFor(this.gd.chess(piece.id), pick ? pick.charId : null);
         if (skinId) u.skin = skinId;
         if (carry && carry.has(piece.uid)) u.carryState = carry.get(piece.uid);
+        else if (Number.isFinite(u.knightHpPct)) u.carryState = { hpPct: u.knightHpPct };
         units.push(u);
       } else if (piece.kind === 'token') {
         const u = { uid: piece.uid, kind: 'token', tokenId: piece.id, row: r, col: c, dir: pieceDir(piece), ownerUid: piece.ownerUid };
@@ -223,18 +230,31 @@ export class PlayerRound {
     if (this.bandId === UNITED) {
       const { atkPct, hpPct } = minerBonuses(bandProgress.lowTier);
       input.miners = { count: bandProgress.miners, atkBonus: atkPct / 100, hpBonus: hpPct / 100 };
+    }
+    if (this.bandId === LAST_KNIGHT) input.knightCap = this.deployCap;
+    if (this.bandId === UNITED || this.bandId === LAST_KNIGHT) {
       input.unitedTiles = Array.from(this.deployMap(), ([key, cls]) => [...parseKey(key), cls]);
     }
     const bench = regulationBench(this);
     if (bench) {
       // A card fielded during the personal wave is still a hand card in 联防.
       // Carry its end state once, by uid, just like an operator from the prep board.
-      if (this.bandId === UNITED && carry) {
+      if ((this.bandId === UNITED || this.bandId === LAST_KNIGHT) && carry) {
         for (const u of bench) if (carry.has(u.uid)) u.carryState = carry.get(u.uid);
       }
       input.bench = bench;
     }
     return input;
+  }
+
+  // Write only the accepted result. A replay, preview or interrupted field must never drain HP.
+  commitKnightHp(result) {
+    if (this.bandId !== LAST_KNIGHT) return;
+    for (const u of result?.unitsEnd || []) {
+      if (!Number.isFinite(u.knightHpPct)) continue;
+      const piece = this.find(u.uid)?.piece;
+      if (isKnightPiece(this, piece)) piece.knightHpPct = Math.max(0, Math.min(1, u.knightHpPct));
+    }
   }
 }
 
@@ -259,7 +279,7 @@ function boardNeedsBench(ps) {
 
 /** Hand chess the switch garrisons may summon. Same loadout fields as a board unit. Rightmost is the highest index. */
 function regulationBench(ps) {
-  if (ps.bandId !== UNITED && !boardNeedsBench(ps)) return null;
+  if (ps.bandId !== UNITED && ps.bandId !== LAST_KNIGHT && !boardNeedsBench(ps)) return null;
   const bench = [];
   for (let i = 0; i < ps.hand.length; i++) {
     const piece = ps.hand[i];
@@ -270,6 +290,8 @@ function regulationBench(ps) {
       items: (piece.items || []).map((it) => it.id),
       bonds: Array.isArray(rec && rec.bonds) ? rec.bonds.slice() : [],
     };
+    Object.assign(u, knightView(ps, piece));
+    if (Number.isFinite(u.knightHpPct)) u.carryState = { hpPct: u.knightHpPct };
     const progress = equippedItemProgress(ps, piece);
     if (progress) u.itemProgress = progress;
     const tags = garrisonShowTags(ps, piece);
@@ -283,6 +305,7 @@ function regulationBench(ps) {
       const lo = ps.loadoutFor(rec);
       u.skillIndex = lo.skillIndex;
       u.moduleId = lo.moduleId;
+      if (u.knightStars < 2) u.knightEliteModuleId = ps.loadoutFor(ps.gd.chess(ps.gd.goldenIdOf(piece.id))).moduleId;
     }
     const cv = u.standIn ? null : ps.cultivationFor(rec);
     if (cv) { u.potential = cv.potential; u.cultivate = cv.cultivate; }

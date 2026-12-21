@@ -11,7 +11,8 @@ import { PHASE, GEO } from '../../../shared/constants.js';
 import { TICK } from '../../sim/constants.js';
 import { createRng, deriveSeed } from '../../sim/rng.js';
 import { creditedKillsOf } from '../../sim/spec.js';
-import { buildBossWave, bountySpawns } from '../waves.js';
+import { buildBossWave, bountySpawns, personalAdditions } from '../waves.js';
+import { settleKnightBounties } from '../knightBounties.js';
 import { bossWaveFor } from '../adminWave.js';
 import { pairPlayers, bossPairSalt, bossPoolHp, SharedBossPool, CreditPool, hiddenEligible, BOSS_HIT_STEPS, bossLayerGainsEnabled } from '../finalAssault.js';
 import { cleanLeaderOps, syncFieldLeaderOps, leaderTopRows } from '../leaderRank.js';
@@ -112,7 +113,8 @@ export class MatchBoss {
       // bounties with battles left (a multi-round card lasts MULTI_ROUND_BOUNTY_BATTLES) follow their player into the
       // boss field, on the player's half
       g.forEach((ps, j) => {
-        for (const b of bountySpawns(this.gd, this.round, wave, ps.bounties, ps.playerId, { solo: this.isSolo, side: j === 0 ? 'L' : 'R' })) spawns.push(b);
+        const additions = personalAdditions(this.gd, this.round, ps);
+        for (const b of bountySpawns(this.gd, this.round, wave, additions, ps.playerId, { solo: this.isSolo, side: j === 0 ? 'L' : 'R' })) spawns.push(b);
       });
       const inputs = g.map((ps, j) => {
         const input = ps.battleInput({ side: j === 0 ? 'L' : 'R', colOffset: j === 0 ? 0 : 8 });
@@ -506,10 +508,11 @@ export class MatchBoss {
    */
   _settleBossBounties(ps, pp, perfect) {
     let coins = Math.max(0, Math.trunc(Number(pp.coins) || 0));
+    coins += settleKnightBounties(ps, pp, perfect);
     if (perfect) for (const b of ps.bounties) if (b.card.payout === 'perfect') coins += b.card.coin;
     if (coins > 0) { ps.pendingFunds += coins; ps.stats.fundsGained += coins; }
     if (!ps.bounties.length) return;
-    for (const b of ps.bounties) b.roundsLeft--;
+    for (const b of ps.bounties) if (!b.knight) b.roundsLeft--;
     ps.bounties = ps.bounties.filter((b) => b.roundsLeft > 0);
     ps.dirty();
   }
@@ -689,6 +692,7 @@ export class MatchBoss {
         }
         if (ps) applyTempLayers(this.gd, ps, pp);
         if (pp && ps) {
+          ps.commitKnightHp(pp);
           ps.stats.dmgDealt += Number(pp.damageDealt) || 0;
           ps.stats.kills += Number(pp.killed) || 0;
           ps.creditedKills += creditedKillsOf(pp);

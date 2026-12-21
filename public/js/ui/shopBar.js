@@ -41,6 +41,7 @@ import { themeCharacterKey } from '../../../shared/uiTheme.js';
 import { regulationCharacter, regChromeUrls, regChromeStyle, regChromeTheme, regUpgradeModel, regShopCardFaceModel, regShopEmptyCardModel, regShopBackdropModel, regTierViImageStyle, prefabCssRotation } from './regHud.js';
 import { usePrefabPack } from './prefab/view.js';
 import { t } from '../../../shared/i18n.js';
+import { EXTERNAL_COST, KNIGHT_EXCHANGE, LAST_KNIGHT } from '../../../shared/lastKnight.js';
 import { itemText } from './showTags.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
@@ -49,6 +50,8 @@ function PriceHex({ slot, free, poor = false }) {
   const tone = priceTone(slot);
   const price = Number(slot?.price) || 0;
   if (free || price === 0) return html`<span class="scard__free">FREE</span>`;
+  if (slot.currency === 'renown') return html`<${HexBadge} value=${price} icon="crown" tone=${poor ? 'dark' : 'mint'}
+    class=${cx('scard__price', 'scard__price--renown', poor && 'is-poor')} title=${poor ? t('声望不足') : t('声望')} />`;
   // like the original (img_bg_price_not_enough) the price turns grey while the funds don't cover it
   return html`<${HexBadge} value=${price} tone=${poor ? 'dark' : tone} size="md" class=${cx('scard__price', poor && 'is-poor')}
     title=${poor ? t('资金不足') : tone === 'discount' ? t('折扣价（原价 {basePrice}）', { basePrice: slot.basePrice }) : tone === 'premium' ? t('加价（原价 {basePrice}）', { basePrice: slot.basePrice }) : t('价格')} />`;
@@ -176,6 +179,7 @@ export function ChessCard({ slot, idx, priv, frozen = false, reason = null, free
   const lo = si ? standInLoadout(si, LOOKUPS.getChess, data.get('backups')) : c ? chessLoadout(c, priv?.loadout, dr ? diyGetter(LOOKUPS.getChess, priv, diyData) : LOOKUPS.getChess, { ops: priv?.ops ?? null, effects: data.get('effects') }) : null;
   const tap = () => { if (onTap) onTap(idx); else if (!disabled) onBuy(idx); else onDetail(slot.id, 'chess', hint); };
   const name = `${c?.name || t('干员')}${si ? t('（{note}）', { note: standInForText(c0.name) }) : ''}`;
+  const price = slot.currency === 'renown' ? `${slot.price} ${t('声望')}` : slot.price;
   if (reg) {
     const button = html`<button type="button" class=${cx('scard', 'scard--reg', `scard--t${tier}`, frozen && 'is-frozen', disabled && 'is-disabled', willMerge && 'is-merge', armed && 'is-armed', si && 'is-standin', repeat && 'is-repeat')}
       style=${face?.backing?.style} data-shop-slot=${free ? undefined : idx} aria-keyshortcuts=${free ? undefined : hotkeyLabelOf('buy')}
@@ -216,13 +220,13 @@ export function ChessCard({ slot, idx, priv, frozen = false, reason = null, free
       style=${backing?.style} data-shop-slot=${free ? undefined : idx} aria-keyshortcuts=${free ? undefined : hotkeyLabelOf('buy')}
       title=${free || reason ? undefined : t('购买鼠标指向的商品 · {key}', { key: hotkeyLabelOf('buy') })}
       onClick=${tap} onContextMenu=${(e) => { e.preventDefault(); onDetail(slot.id, 'chess', hint); }}
-      aria-label=${`${t('{name}，价格 {price}', { name, price: slot.price })}${armed ? (disabled ? t('，无法购买') : t('，再次点击确认')) : ''}`} aria-pressed=${onTap ? String(!!armed) : undefined}>
+      aria-label=${`${t('{name}，价格 {price}', { name, price })}${armed ? (disabled ? t('，无法购买') : t('，再次点击确认')) : ''}`} aria-pressed=${onTap ? String(!!armed) : undefined}>
     <span class="scard__bg" aria-hidden="true"></span>
     <span class="scard__water" aria-hidden="true">${bonds[0] ? html`<${BondGlyph} bondId=${bonds[0]} />` : null}</span>
     <${OperatorImage} m=${m} chess=${c} portrait ownerId=${priv?.playerId} class="scard__art" />
     <span class="scard__top">
       <${TierChip} tier=${tier} size="md" />
-      <${PriceHex} slot=${slot} free=${free} poor=${reason === t('资金不足')} />
+      <${PriceHex} slot=${slot} free=${free} poor=${reason === t('资金不足') || reason === t('声望不足')} />
       ${prog.copies > 0 ? html`<span class="scard__pips" title=${t('已拥有 {copies}/{need}', { copies: prog.copies, need: prog.need })}>
         ${Array.from({ length: prog.need }, (_, i) => html`<i key=${i} class=${i < prog.copies ? 'on' : ''}></i>`)}
       </span>` : null}
@@ -590,7 +594,31 @@ function useRegFit(clusterRef, on) {
   }, [on]);
 }
 
-export function ShopBar({ reg = false, priv, editable, collapsed, refreshBusy = false, onCollapse, onBuy, onLevel, onRefresh, onFreeze, onDetail, onDetailClose, onRefuse, barRef,
+function KnightTools({ priv, editable, refreshBusy, onKnightShop }) {
+  const exchange = (action, cost, label) => {
+    const reason = shopBlockReason(action, { priv, editable });
+    const coin = html`<${CoinGlyph} />`;
+    const crown = html`<${Icon} name="crown" />`;
+    return html`<button type="button" class="toolbtn toolbtn--exchange" disabled=${!!reason} onClick=${() => onKnightShop(action)}
+        title=${reason || label} aria-label=${label} data-knight-shop=${action}>
+      <span class="num">${cost}${action === 'renown' ? coin : crown}</span>
+      <${Icon} name="chevronRight" />
+      <span class="num">1${action === 'renown' ? crown : coin}</span>
+    </button>`;
+  };
+  const reason = shopBlockReason('external', { priv, editable });
+  const label = t('花费 {cost} 声望刷新外部招募', { cost: EXTERNAL_COST });
+  return html`<${Fragment}>
+    ${exchange('renown', 1, t('1 资金兑换 1 声望'))}
+    ${exchange('funds', KNIGHT_EXCHANGE, t('{cost} 声望兑换 1 资金', { cost: KNIGHT_EXCHANGE }))}
+    <button type="button" class="toolbtn toolbtn--external" disabled=${!!reason || refreshBusy} onClick=${() => onKnightShop('external')}
+        title=${reason || (refreshBusy ? t('正在刷新…') : label)} aria-label=${label} data-knight-shop="external">
+      <span>${t('外部招募')}</span><${HexBadge} value=${EXTERNAL_COST} icon="crown" tone=${reason || refreshBusy ? 'dark' : 'mint'} size="sm" />
+    </button>
+  <//>`;
+}
+
+export function ShopBar({ reg = false, priv, editable, collapsed, refreshBusy = false, onCollapse, onBuy, onLevel, onRefresh, onFreeze, onKnightShop, onDetail, onDetailClose, onRefuse, barRef,
   reward = null, onReward, onRewardLater, onArm = null, offBonds = null }) {
   const settings = useSettings();
   const themeCharacter = themePack(settings?.uiTheme)?.character || null;
@@ -621,6 +649,12 @@ export function ShopBar({ reg = false, priv, editable, collapsed, refreshBusy = 
   const { chess: chessSlots, item: itemSlots } = splitShopSlots(slots, layout);
   const frozen = !!shop.frozen;
   const funds = Number(priv?.funds) || 0;
+  // Season three uses the covenant bar. The selected balance is local and never changes how a card is paid for.
+  const knight = priv?.bandId === LAST_KNIGHT;
+  const [showRenown, setShowRenown] = useState(false);
+  const renownShown = knight && showRenown;
+  const balance = renownShown ? Number(priv.renown) || 0 : funds;
+  const swapLabel = knight ? (renownShown ? t('显示资金') : t('显示声望')) : '';
   const remaining = Math.max(0, (priv?.deployCap ?? 8) - (priv?.deployCount ?? 0));
   const lvReason = shopBlockReason('levelUp', { config: data.get('config'), priv, editable });
   const refReason = shopBlockReason('refresh', { config: data.get('config'), priv, editable });
@@ -680,7 +714,7 @@ export function ShopBar({ reg = false, priv, editable, collapsed, refreshBusy = 
       </div>`;
     }
     return html`<div class="shopbar-tab" ref=${barRef}>
-      <div class="shopbar-tab__funds"><${CoinGlyph} /><b class="num">${funds}</b></div>
+      <div class="shopbar-tab__funds">${renownShown ? html`<${Icon} name="crown" class="renown-icon" />` : html`<${CoinGlyph} />`}<b class="num">${balance}</b></div>
       <button type="button" class="shopbar-tab__btn" onClick=${() => onCollapse(false)}><${Icon} name="chevronLeft" />${t('展开商店')}</button>
     </div>`;
   }
@@ -756,9 +790,10 @@ export function ShopBar({ reg = false, priv, editable, collapsed, refreshBusy = 
     </section><//>`;
   }
 
-  return html`<${Fragment}><${ShopBackdrop} model=${backdrop} /><section class=${cx('shopbar', frozen && 'is-frozen', !editable && 'is-locked', showReward && 'has-reward', armed && 'has-armed')} ref=${barRef} aria-label=${t('调度中心')}>
+  return html`<${Fragment}><${ShopBackdrop} model=${backdrop} /><section class=${cx('shopbar', knight && 'shopbar--knight', frozen && 'is-frozen', !editable && 'is-locked', showReward && 'has-reward', armed && 'has-armed')} ref=${barRef} aria-label=${t('调度中心')}>
     <div class="shopbar__tools">
       <span class="shopbar__remain">${t('剩余可放置角色：')}<b class=${cx('num', remaining === 0 && 't-orange')}>${remaining}</b></span>
+      ${knight ? html`<${KnightTools} priv=${priv} editable=${editable} refreshBusy=${refreshBusy} onKnightShop=${onKnightShop} />` : null}
       <button type="button" class=${cx('toolbtn', 'toolbtn--ice', frozen && 'is-on')} disabled=${!!frzReason} onClick=${onFreeze}
         title=${frzReason || (frozen ? t('解冻商店 · {key}', { key: hk.freeze }) : t('冻结商店（下回合保留） · {key}', { key: hk.freeze }))}>
         <${Img} src=${uiUrl(data.get('assets'), frozen ? 'shopPanel/frozen_icon2' : 'shopPanel/frozen_icon')} class="toolbtn__img" fallback=${html`<${Icon} name="snow" />`} />
@@ -797,11 +832,14 @@ export function ShopBar({ reg = false, priv, editable, collapsed, refreshBusy = 
       </div>`}
       <div class=${themeCharacterKey(themeCharacter) ? 'funds has-char' : 'funds'}>
         <${FundsChar} character=${themeCharacter} />
-        <div class="funds__hex">
-          <${CoinGlyph} class="funds__coin" />
-          <b class="funds__num num">${funds}</b>
+        ${knight ? html`<button type="button" class="funds__swap" title=${swapLabel} aria-label=${swapLabel} onClick=${() => setShowRenown((v) => !v)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h17l-5-5M21 16H4l5 5" fill="none" stroke="currentColor" stroke-width="2" /></svg>
+        </button>` : null}
+        <div class=${cx('funds__hex', renownShown && 'funds__hex--renown')}>
+          ${renownShown ? html`<${Icon} name="crown" class="renown-icon" />` : html`<${CoinGlyph} class="funds__coin" />`}
+          <b class="funds__num num">${balance}</b>
         </div>
-        <span class="funds__label">${t('目前资金')}</span>
+        <span class="funds__label">${renownShown ? t('目前声望') : t('目前资金')}</span>
         <button type="button" class="funds__collapse" onClick=${() => onCollapse(true)}><${Icon} name="close" />${t('收起')}</button>
       </div>
     </div>

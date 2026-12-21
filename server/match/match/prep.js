@@ -3,11 +3,13 @@
 // (onPrepEnd, PlayerState.endPrep, then COMBAT or the Final Assault / Hidden Core).
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { rankUpKnights } from '../knightPromotion.js';
 import { BELLONE, YOUNG, ADVISOR } from '../../../shared/bellone.js';
 import { PHASE } from '../../../shared/constants.js';
 import { testSlice } from '../testTrace.js';
 import { DELAYS } from './common.js';
 import { beginCommandPrep } from '../bandCommands.js';
+import { offerKnightBounties } from '../knightBounties.js';
 
 /**
  * §37.72 [ASSUMED] Wall-clock ms the built-in bot's prep may still need once an external plan seat's decision ends (its
@@ -34,7 +36,9 @@ export class MatchPrep {
     const alive = this.alivePlayers();
     for (const ps of alive) {
       ps.ready = false;
+      rankUpKnights(ps);
       beginCommandPrep(ps);
+      offerKnightBounties(ps);
       if (ps.bandId === BELLONE) {
         if (this.round === 1) ps.grantBellone(YOUNG);
         if (this.round === 3) ps.grantBellone(ADVISOR);

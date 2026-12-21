@@ -90,6 +90,8 @@
 // tools/botbench.mjs.
 
 import { botBondUnavailable } from './botBondGroups.js';
+import { fundsNeeded, knightShopAction, renownSlot } from './knightShop.js';
+import { EXTERNAL_COST, LAST_KNIGHT } from '../../shared/lastKnight.js';
 import { advisorPlan, planOf, planMain, planSells, planItemWanted, planEquips, planContains, planUnitWeight, planPlacementWeight,
   planBuyTarget } from './aiPlan.js';
 import { planProtected } from './aiEconomy.js';
@@ -104,7 +106,7 @@ import { rotateOffset, normDir, mirrorDir, oppositeDir } from '../sim/dir.js';
 import { itemKey } from './gamedata.js';
 import { commandSkill, commandView, keepsFunds } from './bandCommands.js';
 import { computeBonds, pieceBonds } from './bondsMeta.js';
-import { isFlyKey, bountySpawns } from './waves.js';
+import { isFlyKey, bountySpawns, personalAdditions } from './waves.js';
 import { normalWaveFor, waveModelKey } from './adminWave.js';
 import { previewPlayer } from './preview.js';
 import { bossPoolHp, SharedBossPool, bossLayerGainsEnabled } from './finalAssault.js';
@@ -116,7 +118,7 @@ import { bodyKeys, normHitArea } from '../sim/body.js';
 import { attackRangeGrid, loadoutRecord, resolveRecordLoadout } from '../../shared/loadoutRecord.js';
 import { cultivateMul } from '../../shared/potential.js';
 import { morphSlotPolicy, ruleOption } from '../../shared/plugins/rules.js';
-import { chessIsDiy, itemBlockedByBellone, itemBlockedByUnited, itemForbidsDiy } from '../../shared/itemRules.js';
+import { chessIsDiy, itemBlockedByBellone, itemBlockedByKnight, itemBlockedByUnited, itemForbidsDiy } from '../../shared/itemRules.js';
 
 /**
  * Drive a step generator (planLayoutSteps, createRehearsalSteps, arrangeSteps, botPrepBeginSteps …) to its end in one
@@ -908,7 +910,7 @@ function layerRefresh(m, ps) {
   const cost = ps.shop.freeRefreshes > 0 ? 0 : gd.refreshPrice;
   if (ps.funds < cost + 2 || ps.shop.frozen || refreshLayers(m, ps) < tradeMin(m) * Math.max(1, cost)) return false;
   const ctx = context(m, ps);
-  if (ps.shop.slots.some((s) => s && !s.sold && s.kind === 'chess' && ps.priceOf(s) <= ps.funds && (ps.completesChessMerge(s.id)
+  if (ps.shop.slots.some((s) => s && !s.sold && s.kind === 'chess' && fundsNeeded(ps, s) <= ps.funds && (ps.completesChessMerge(s.id)
     || (ctx.focus && !ctx.owned.bases.has(gd.baseIdOf(s.id)) && (chessRec(m, s.id, ps)?.bonds || []).includes(ctx.focus))))) return false;
   return tryDo(() => ps.refresh());
 }
@@ -918,7 +920,7 @@ function tradeOnce(m, ps, ctxOf) {
   const gd = ps.gd || m.gd;
   const engine = gainCountLayers(m, ps);
   // the buy loop's context is built only when the shop shows an affordable layer unit (it runs every loop step)
-  if (!ps.shop.slots.some((sl) => sl && !sl.sold && sl.kind === 'chess' && ps.priceOf(sl) <= ps.funds
+  if (!ps.shop.slots.some((sl) => sl && !sl.sold && sl.kind === 'chess' && fundsNeeded(ps, sl) <= ps.funds
     && (engine > 0 || acquireLayers(m, ps, gd.chess(sl.id) || {}).size))) return false;
   const ctx = ctxOf();
   const active = new Set(Object.entries(ps.bonds).filter(([, b]) => b && b.active).map(([id]) => id));
@@ -927,7 +929,7 @@ function tradeOnce(m, ps, ctxOf) {
   let bestV = 0;
   ps.shop.slots.forEach((sl, i) => {
     if (!sl || sl.sold || sl.kind !== 'chess') return;
-    const price = ps.priceOf(sl);
+    const price = fundsNeeded(ps, sl);
     const c = price <= ps.funds ? gd.chess(sl.id) : null;
     if (!c) return;
     let layers = engine;
@@ -1951,7 +1953,8 @@ function bossCandidateOpts(m, ps, byUid, plan) {
   let spawns = (Array.isArray(wave.spawns) ? wave.spawns : []).map((s) => ({ ...s, mods: s.mods ? { ...s.mods } : undefined }));
   const waveSpawns = (Array.isArray(wave.spawns) ? wave.spawns : []).map((s) => ({ ...s, mods: s.mods ? { ...s.mods } : undefined }));
   players.forEach((p, j) => {
-    for (const b of bountySpawns(m.gd, m.round, wave, p.bounties, p.playerId, { solo: !!m.isSolo, side: j === 0 ? 'L' : 'R' })) spawns.push(b);
+    const additions = personalAdditions(m.gd, m.round, p);
+    for (const b of bountySpawns(m.gd, m.round, wave, additions, p.playerId, { solo: !!m.isSolo, side: j === 0 ? 'L' : 'R' })) spawns.push(b);
   });
   let routes = wave.routes;
   const alive = typeof m.alivePlayers === 'function' ? m.alivePlayers() : players;
@@ -2496,7 +2499,7 @@ export function botPrep(m, ps) {
 export function maybeFreeze(m, ps, policy = null) {
   if (ps.shop.frozen) return;
   // §37.71: an explicit plan target (planBuyTarget) the seat cannot pay is kept like a merge copy
-  if (ps.shop.slots.some((s) => s && !s.sold && s.kind === 'chess' && ps.priceOf(s) > ps.funds
+  if (ps.shop.slots.some((s) => s && !s.sold && s.kind === 'chess' && fundsNeeded(ps, s) > ps.funds
     && (ps.completesChessMerge(s.id) || planBuyTarget(m, ps, s.id))
     && (!policy || policy.core(m, ps, s.id) || buyScoreOf(m, ps, s.id, policy) >= 60))) tryDo(() => ps.freeze());
   // §37.69: a missing 谢拉格 member the 杰西卡 seat could not pay stays for the next round
@@ -2511,6 +2514,12 @@ function advisorPrepState(m, ps) {
 
 function buyOffer(m, ps, index) {
   const slot = ps.shop.slots[index];
+  if (renownSlot(ps, slot)) {
+    if (slot.sold || ps.handSlot('chess') < 0 || m.chessExcluded(ps.gd.chess(slot.id), ps)) return false;
+    const need = fundsNeeded(ps, slot);
+    if (need > ps.funds) return false;
+    for (let i = 0; i < need; i++) if (!knightShopAction(ps, 'renown').ok) return false;
+  }
   const protect = slot?.kind === 'chess' && planBuyTarget(m, ps, slot.id);
   const before = protect ? new Set(ps.allChess().map(p => p.uid)) : null;
   if (!tryDo(() => ps.buy(index))) return false;
@@ -2563,7 +2572,7 @@ export function levelUp(m, ps, { spare = false, policy = null } = {}) {
   const gd = ps?.gd || m.gd;
   if (policy) {
     if (!policy.canLevel(m, ps) || ps.offers.length) return;
-    if (ps.shop.slots.some(s => s && !s.sold && s.kind === 'chess' && ps.priceOf(s) <= ps.funds
+    if (ps.shop.slots.some(s => s && !s.sold && s.kind === 'chess' && fundsNeeded(ps, s) <= ps.funds
       && ps.completesChessMerge(s.id) && policy.core(m, ps, s.id))) return;
     return tryDo(() => ps.levelUp());
   }
@@ -2683,7 +2692,7 @@ function pagerBuy(m, ps) {
   let bestT = -1;
   const cap = ps.funds - plannedLevelFunds(m, ps);
   ps.shop.slots.forEach((s, i) => {
-    if (!s || s.sold || s.kind !== 'chess' || ps.priceOf(s) > cap) return;
+    if (!s || s.sold || s.kind !== 'chess' || fundsNeeded(ps, s) > cap) return;
     const c = chessRec(m, s.id, ps);
     if (!c || !(c.bonds || []).includes(h.bond) || h.owned.bases.has(gd.baseIdOf(s.id))) return;
     if (c.tier > bestT) { bestT = c.tier; best = i; }
@@ -2747,6 +2756,7 @@ export function* buyLoopSteps(m, ps, { fillOnly = false, maxRefreshes = 0, polic
   // §37.71: caps the ordinary search below only (layerRefresh, bandRefresh and pagerRefresh keep their own rules)
   if (advisorEconomy?.maxRefreshes != null) maxRefreshes = Math.min(maxRefreshes, advisorEconomy.maxRefreshes);
   let refreshes = 0;
+  let triedExternal = false;
   const minPrice = 2;
   const reserve = fundsReserve(m, ps);
   const customPolicy = !!policy;
@@ -2783,7 +2793,7 @@ export function* buyLoopSteps(m, ps, { fillOnly = false, maxRefreshes = 0, polic
     if (used >= gd.benchSize - 1 && ownedN > ps.deployCap) sellWeakestHand(m, ps, { keepFresh: true });
     // a full hand refuses every purchase, the third copy of a held pair too (PlayerState.buy, PRTS 卫戍协议/帮助 §手牌区):
     // an affordable one sheds the weakest hand single first (like the shed above, never one of this prep)
-    if (freeSlot(ps.hand) < 0 && ps.shop.slots.some((s) => s && !s.sold && s.kind === 'chess' && ps.priceOf(s) <= ps.funds
+    if (freeSlot(ps.hand) < 0 && ps.shop.slots.some((s) => s && !s.sold && s.kind === 'chess' && fundsNeeded(ps, s) <= ps.funds
       && (ps.completesChessMerge(s.id) || (!mergesOnly && planBuyTarget(m, ps, s.id))))) {
       sellWeakestHand(m, ps, { handOnly: true, keepFresh: true });
     }
@@ -2798,7 +2808,7 @@ export function* buyLoopSteps(m, ps, { fillOnly = false, maxRefreshes = 0, polic
     let cur = null;
     ps.shop.slots.forEach((s, i) => {
       if (!s || s.sold) return;
-      const price = ps.priceOf(s);
+      const price = fundsNeeded(ps, s);
       if (price > ps.funds) return;
       let sc;
       if (s.kind === 'chess') {
@@ -2881,7 +2891,7 @@ export function* buyLoopSteps(m, ps, { fillOnly = false, maxRefreshes = 0, polic
     // the refreshes its price would pay for (each may show the third copy of a held pair, refreshValue)
     let buy = best >= 0 && bestS >= (boardFull ? BUY_FULL_MIN : 3);
     if (buy && boardFull && canRefresh && !bestMerges && !wantedSlots.has(best)) {
-      const price = Math.max(1, ps.priceOf(ps.shop.slots[best]));
+      const price = Math.max(1, fundsNeeded(ps, ps.shop.slots[best]));
       if (bestS < refreshValue(m, ps, ctx) * price / Math.max(1, refreshCost)) buy = false;
     }
     if (buy) {
@@ -2909,10 +2919,18 @@ export function* buyLoopSteps(m, ps, { fillOnly = false, maxRefreshes = 0, polic
     // away (maybeFreeze keeps it for the next round)
     if (fillOnly && !customPolicy && pagerRefresh(m, ps)) continue;
     if (!customPolicy && pagerShowsMissing(m, ps)) return;
+    // After levelling, try one external row to fill an empty deployment slot when the
+    // knight market has no candidates. Reserve enough actual funds to buy an ally.
+    if (ps.bandId === LAST_KNIGHT && !triedExternal && !fillOnly && !customPolicy && !boardFull
+      && refreshes < maxRefreshes && !ps.shop.frozen && ps.renown >= EXTERNAL_COST && ps.funds - reserve >= minPrice
+      && ps.handSlot('chess') >= 0 && !ps.shop.slots.some(s => s?.kind === 'chess' && !s.sold)) {
+      triedExternal = true;
+      if (tryDo(() => knightShopAction(ps, 'external'))) { refreshes++; continue; }
+    }
     if (canRefresh) {
       // Manual g.refresh cancels freezing and replaces its cards. §37.71: save an unaffordable explicit plan target first.
       if (ps.shop.slots.some(s => s && !s.sold && s.kind === 'chess'
-        && planBuyTarget(m, ps, s.id) && ps.priceOf(s) > ps.funds)) { maybeFreeze(m, ps); return; }
+        && planBuyTarget(m, ps, s.id) && fundsNeeded(ps, s) > ps.funds)) { maybeFreeze(m, ps); return; }
       if (!tryDo(() => ps.refresh())) return;
       refreshes++;
       continue;
@@ -2950,7 +2968,7 @@ function planItemRoomFor(m, ps) {
 function planTargetBuy(m, ps) {
   if (freeSlot(ps.hand) < 0) return false;
   const reserve = fundsReserve(m, ps);
-  const i = ps.shop.slots.findIndex(s => s && !s.sold && s.kind === 'chess' && planBuyTarget(m, ps, s.id) && ps.priceOf(s) <= ps.funds - reserve);
+  const i = ps.shop.slots.findIndex(s => s && !s.sold && s.kind === 'chess' && planBuyTarget(m, ps, s.id) && fundsNeeded(ps, s) <= ps.funds - reserve);
   if (i < 0 || !buyOffer(m, ps, i)) return false;
   takeOffers(m, ps);
   return true;
@@ -4321,6 +4339,7 @@ export function itemTarget(m, ps, item, ctx = context(m, ps), usePlan = true) {
   const equip = planned?.equip?.find(e => e.id === item.id);
   const forbidsDiy = itemForbidsDiy(rec);
   const eligible = p => !itemBlockedByBellone(rec, p.id)
+    && !itemBlockedByKnight(rec, ps.bandId, gd.chess(p.id))
     && !(forbidsDiy && chessIsDiy(chessRec(m, p.id, ps)));
   const preferred = equip && ps.allChess().find(p => gd.baseIdOf(equip.target) === gd.baseIdOf(p.id) && slotFree(m, ps, p, rec));
   // a plan that names a 自选 carrier for 信标 (or any item the text forbids) falls through to someone else

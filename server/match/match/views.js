@@ -4,6 +4,7 @@
 // coming enemies; in a boss round's prep on the player's half of the boss field).
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { knightView } from '../knightPromotion.js';
 import { itemProgress, equippedItemProgress } from '../itemProgress.js';
 import { garrisonShowTags, itemShowTags } from '../showTags.js';
 import { PHASE, GEO } from '../../../shared/constants.js';
@@ -344,7 +345,7 @@ export class MatchViews {
     if (this.bossWaves) {
       const g = this.bossGroupOf(ps);
       if (!g) return [];
-      return previewOf([...g.wave.spawns, ...bountySpawns(this.gd, this.round, g.wave, ps.bounties, ps.playerId, { solo: this.isSolo, side: g.side })]);
+      return previewOf([...g.wave.spawns, ...bountySpawns(this.gd, this.round, g.wave, personalAdditions(this.gd, this.round, ps), ps.playerId, { solo: this.isSolo, side: g.side })]);
     }
     const wave = normalWaveFor(this, ps);
     if (!wave) return [];
@@ -423,6 +424,7 @@ export class MatchViews {
         // the equipped items (like the sim's UnitInfo): a 变形同构体 wearer shows as a member of the bond it grants
         items: piece.kind === 'chess' && Array.isArray(piece.items) && piece.items.length ? piece.items.map((it) => it.id) : undefined,
         itemProgress: equippedItemProgress(ps, piece),
+        ...knightView(ps, piece),
         garrisonTags: garrisonShowTags(ps, piece),
         showTag: piece.kind === 'item' ? itemShowTags(ps, piece) : undefined,
         progress: piece.kind === 'item' ? itemProgress(ps, piece) : undefined,
@@ -496,6 +498,7 @@ export class MatchViews {
         moduleId: lo && typeof lo.moduleId === 'string' ? lo.moduleId : undefined,
         items: piece.kind === 'chess' && Array.isArray(piece.items) && piece.items.length ? piece.items.map((it) => it.id) : undefined,
         itemProgress: equippedItemProgress(ps, piece),
+        ...knightView(ps, piece),
         garrisonTags: garrisonShowTags(ps, piece),
         showTag: piece.kind === 'item' ? itemShowTags(ps, piece) : undefined,
         progress: piece.kind === 'item' ? itemProgress(ps, piece) : undefined,

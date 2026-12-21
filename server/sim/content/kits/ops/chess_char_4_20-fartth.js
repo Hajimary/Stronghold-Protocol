@@ -40,7 +40,8 @@ export default withDefaults({
           mods: { aspd: num(bb.attack_speed), taunt },
           onStart({ battle, unit }) { battle.fx('link', { x: unit.x, y: unit.y, id: unit.id }); },
           onTick({ battle, unit }) {
-            const keys = [];
+            if (unit.knightStars >= 3) return; // the active skill already covers the entire field
+            const keys = [...(unit.mem.knightSupport ?? [])];
             for (const e of battle.enemies) if (e.alive && !e.hidden && e.blockedBy && e.blockedBy.side === 'ally' && e.blockedBy.alive) keys.push(tileKey(e));
             keys.sort((a, b) => a - b);
             setAllied(battle, unit, keys.length ? keys : null);
@@ -65,8 +66,9 @@ export default withDefaults({
           // 同盟支援 reaches BLOCKED enemies outside her range only: the blocked enemies' tiles are extra range keys, so an
           // unblocked enemy (a flyer…) standing on such a tile outside her own range is dropped for the next valid target
           battle.on('beforeAttack', (c) => {
-            if (c.attacker !== unit || !skillActive(unit) || !unit.extraRangeKeys) return;
+            if (c.attacker !== unit || !skillActive(unit) || !unit.extraRangeKeys || unit.knightStars >= 3) return;
             const own = new Set(absoluteRangeKeys(unit.rangeGrid, unit.tileR, unit.tileC, unit.dir, unit.s.rangeExtend));
+            if (unit.mem.knightSupport) for (const key of unit.mem.knightSupport) own.add(key);
             const ok = (e) => bodyInRange(e, own) || !!(e.blockedBy && e.blockedBy.side === 'ally' && e.blockedBy.alive);
             if (c.targets.every(ok)) return;
             const cands = battle.enemiesInKeys(unit.rangeKeys, unit, c.profile);
@@ -76,17 +78,19 @@ export default withDefaults({
             c.targets = cands.slice(0, Math.max(1, c.targets.length));
           }, { owner: unit, priority: 5 });
         }
-        const sp = num(tb.sp, 0); // module DEA-Y: 攻击的敌人未被击倒时自身额外获得1点技力
-        if (sp > 0) {
+        if (num(tb.sp) > 0 || Number.isInteger(unit.knightStars)) {
           // (`damaged` fires before the kill: a lethal hit leaves the target `alive` with 0 HP — that one gives no SP)
           battle.on('damaged', (c) => {
-            if (c.source === unit && c.dmg?.isAttack && !c.dmg.isSplash && c.target.side === 'enemy' && c.target.alive && !downed(c.target)) unit.skill?.gainSp(sp, 'module');
+            if (c.source !== unit) return;
+            const sp = num((unit.def?.traitBb ?? tb).sp); // DEA-Y: a non-lethal hit refunds one SP
+            if (sp > 0 && c.dmg?.isAttack && !c.dmg.isSplash && c.target.side === 'enemy' && c.target.alive && !downed(c.target)) unit.skill?.gainSp(sp, 'module');
           }, { owner: unit });
         }
-        const ds = num(tb.damage_scale, 0), lo = num(tb.min_dist, 1), hi = num(tb.max_dist, 4.5);
         battle.on('hit', (c) => {
           if (c.source !== unit || !c.dmg.isAttack) return;
-          if (S3 && skillActive(unit) && unit.baseRangeKeys && !bodyInRange(c.target, unit.baseRangeKeys)) c.dmg.mul *= num(bb.damage_scale, 1.25);
+          const mod = unit.def?.traitBb ?? tb;
+          const ds = num(mod.damage_scale, 0), lo = num(mod.min_dist, 1), hi = num(mod.max_dist, 4.5);
+          if (S3 && skillActive(unit) && unit.baseRangeKeys && !bodyInRange(c.target, unit.baseRangeKeys)) c.dmg.mul *= num(unit.skill.bb.damage_scale, 1.25);
           if (ds > 0) { const d = hypot(c.target.x - unit.x, c.target.y - unit.y); c.dmg.mul *= 1 + ds * Math.max(0, Math.min(1, (d - lo) / Math.max(1e-6, hi - lo))); }
         }, { owner: unit });
       },

@@ -892,6 +892,7 @@ export async function createFieldView(host, options = {}) {
     const rec = si || dr || chess;
     return {
       kind: 'op', side: 'ally', defId: piece.id,
+      knightStars: piece.knightStars, knightHpPct: piece.knightHpPct,
       spine: rec?.assets?.spine || rec?.charId || null, avatar: rec?.assets?.avatar || rec?.charId || null,
       tier: chess?.tier || piece.tier || 1, golden: !!(piece.golden || chess?.isGolden), dir,
       // 皮肤 (docs/SKINS.md): the appearance this player chose for the piece's operator. It rides on the piece itself
@@ -1037,6 +1038,7 @@ export async function createFieldView(host, options = {}) {
       if (v instanceof UnitView) v.bench = e.area === 'hand' && info.kind === 'op';
       if (v.setCount) v.setCount(e.piece.kind === 'token' ? e.piece.count : 0);
       if (v.setItemProgress) v.setItemProgress(pieceItemProgress(e.piece));
+      v.setKnightRank?.(e.piece.knightStars, e.piece.knightHpPct);
       if (v.setItems) v.setItems(Array.isArray(e.piece.items) ? e.piece.items.map((it) => { const r = data.item(it?.id); return assets.itemIcon ? assets.itemIcon(r ? { trapId: r.trapId, iconId: r.iconId } : it?.id) : null; }) : []);
       v._showFacing = e.area === 'board';
       // the stored facing (a piece held by the direction step shows the wheel's preview instead)
@@ -1126,7 +1128,7 @@ export async function createFieldView(host, options = {}) {
       const sig = `${info.defId}|${info.golden ? 1 : 0}|${info.spine || ''}|${info.skin || ''}|${info.x},${info.y}|${info.dir || ''}|${(info.items || []).join(',')}`;
       let v = views.get(info.id);
       if (v && v._sig !== sig) { dropView(info.id); v = null; }
-      if (v) { v.info.itemProgress = info.itemProgress; v.setItemProgress?.(info.itemProgress); continue; }
+      if (v) { v.info.itemProgress = info.itemProgress; v.setItemProgress?.(info.itemProgress); v.setKnightRank?.(info.knightStars, info.knightHpPct); continue; }
       v = new UnitView(ctx, { ...info, maxHp: 1 }, { prep: true });
       v._sig = sig;
       v.setWorld(info.x, info.y, heightAt(info.y, info.x));
@@ -1829,6 +1831,17 @@ export async function createFieldView(host, options = {}) {
   function handleEvent(e, now) {
     switch (e[0]) {
       case 'resource': fx.resourceNumber(views.get(e[1]), e); break;
+      case 'knightRank': {
+        // Promotion is not a deployment. Do not play the entry effects or reset the live animation.
+        const info = applyInfo(e[1]);
+        const v = info && views.get(info.id);
+        if (v) {
+          v.info = info;
+          v.setKnightRank?.(info.knightStars);
+          if (v.chip && info.golden && !v.golden) v.setEliteChip();
+        }
+        break;
+      }
       case 'spawn': {
         const info = applyInfo(e[1]);
         if (!info) break;

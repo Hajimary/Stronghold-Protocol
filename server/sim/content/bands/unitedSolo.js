@@ -16,6 +16,8 @@ export function isolateUnited(battle, playerId) {
     departed.add(p.playerId);
   }
   if (!departed.size) return true;
+  // No death hooks fire for departing units. Drop their cross-player auras before releasing their owners.
+  battle.emit('unitedIsolation', { playerId });
   for (const u of battle.allyUnits) {
     if (!departed.has(u.ownerId ?? u.mem.commandOwnerId)) continue;
     u.unitedExit = true;

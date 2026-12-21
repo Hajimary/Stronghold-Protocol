@@ -19,6 +19,7 @@
 
 import { getData } from '../../../data.js';
 import { isGuerrilla } from '../../../../shared/united.js';
+import { LAST_KNIGHT } from '../../../../shared/lastKnight.js';
 import { grantedBondsByMorph } from '../../../../shared/plugins/rules.js';
 import { RECORD_MAPS } from '../../../../shared/plugins/dataUtils.js';
 import { COLS, DIRECT_BONUS_STACKING } from '../../constants.js';
@@ -193,6 +194,19 @@ export function bondTier(battle, pid, bondId) {
   return b && b.active ? Math.max(1, Math.floor(num(b.tier, 1))) : 0;
 }
 export const bondActive = (battle, pid, bondId, minTier = 1) => bondTier(battle, pid, bondId) >= minTier;
+
+/** Install an additional tier once. 薇薇安娜 can reach it mid-battle, including a bond granted by equipment.
+ * Keeping the lower tier installed preserves its counters and avoids replaying deployments or battle start. */
+export function onBondPower(battle, pid, id, ready, install) {
+  if (ready) return install();
+  if (battle.getPlayer(pid)?.bandId !== LAST_KNIGHT) return;
+  const h = battle.on('knightBondChanged', ({ playerId, bondId }) => {
+    if (pid !== playerId || id !== bondId || !bondActive(battle, pid, id, 2)) return;
+    battle.off(h);
+    install();
+  });
+}
+
 /** Effective battle layers (permanent + temporary, also while inactive). */
 export const bondLayers = (battle, pid, bondId) => typeof battle.effectiveBondLayers === 'function'
   ? battle.effectiveBondLayers(pid, bondId) : Math.max(0, num(bondState(battle, pid, bondId)?.layers, 0));
@@ -272,9 +286,11 @@ export function unitBonds(u) {
   const items = itemsOf(u);
   const plus = u.player?.morphPairing === 'plus';
   // The official key stays items.join('|'), so a cached official result is unchanged.
-  const key = (plus ? 'plus|' : '') + items.join('|');
+  const precision = u.knightStars >= 1 && u.def?.charId === 'char_420_flamtl';
+  const key = (plus ? 'plus|' : '') + (precision ? 'knight|' : '') + items.join('|');
   if (cached && cached.key === key) return cached.bonds;
   const out = [...(Array.isArray(u.def?.bonds) ? u.def.bonds : Array.isArray(u.def?.raw?.bonds) ? u.def.raw.bonds : [])];
+  if (precision && !out.includes('preciShip')) out.push('preciShip');
   for (const b of grantedBondsByMorph(items, (id) => itemRecord(id), { mode: plus ? 'plus' : 'official', bondOk: (id) => !!bondRecord(id) })) {
     if (!out.includes(b)) out.push(b);
   }

@@ -11,6 +11,8 @@ import { pieceDir, parseDir, mergeTile } from '../board.js';
 import { MAX_OFFER_SLOTS } from './common.js';
 import { onMerge } from '../botEmotes.js';
 import { ADVISOR, ADVISOR_ELITE, BELLONE, YOUNG, YOUNG_ELITE, isBellonePiece } from '../../../shared/bellone.js';
+import { LAST_KNIGHT, isKnight, isKnightPiece } from '../../../shared/lastKnight.js';
+import { retireKnightOffers } from '../knightShop.js';
 
 /**
  * 精英化 keeps the sale price (the owner, 2026-11-14: 「精英化应该继承售价的」, DESIGN §37.209): the elite takes the highest
@@ -37,7 +39,8 @@ export function carrySellPrice(elite, copies, table) {
 export class PlayerAcquire {
   /** [ASSUMED] An elite gift or reward grants one regular copy, before stock, gain hooks and offer de-duplication. */
   incomingChessId(id) {
-    return !this.permitsElite && this.gd.chess(id)?.isGolden ? this.gd.baseIdOf(id) : id;
+    const rec = this.gd.chess(id);
+    return rec?.isGolden && (!this.permitsElite || (this.bandId === LAST_KNIGHT && isKnight(rec))) ? this.gd.baseIdOf(id) : id;
   }
 
   /** Strategy grants have no pool copies and cannot be requested through normal gain hooks. */
@@ -82,7 +85,7 @@ export class PlayerAcquire {
   completesChessMerge(chessId) {
     if (!this.permitsElite) return false;
     const rec = this.gd.chess(chessId);
-    if (!rec || rec.isGolden) return false;
+    if (!rec || rec.isGolden || (this.bandId === LAST_KNIGHT && isKnight(rec))) return false;
     const need = this.gd.mergeCount(chessId);
     if (!(need > 1) || !this.gd.goldenIdOf(chessId)) return false;
     return this.countCopies(this.gd.baseIdOf(chessId)) + 1 >= need;
@@ -115,6 +118,7 @@ export class PlayerAcquire {
     } else {
       this.stow(piece, { allowTemp: true, toTemp });
     }
+    if (isKnightPiece(this, piece)) retireKnightOffers(this, base);
     this.recompute();
     // [ASSUMED] Custom gain fires for the acquired copy, not the elite produced by a merge.
     // Silent setup acquisitions are still acquisitions; official gain behavior stays unchanged.
@@ -141,7 +145,7 @@ export class PlayerAcquire {
    * @param {any} incoming the acquired, not yet stowed copy (null: only owned copies)
    */
   _mergeChess(baseId, incoming) {
-    if (!this.permitsElite) return null;
+    if (!this.permitsElite || (this.bandId === LAST_KNIGHT && isKnight(this.gd.chess(baseId)))) return null;
     const need = this.gd.mergeCount(baseId);
     const goldenId = this.gd.goldenIdOf(baseId);
     if (!(need > 1) || !goldenId) return null;
@@ -190,7 +194,7 @@ export class PlayerAcquire {
 
   /** Promote a normal chess piece to its elite in place (升华, 博士投影). Takes extra pool copies when available. */
   promote(piece) {
-    if (!this.permitsElite || !piece || piece.kind !== 'chess' || this.gd.isGolden(piece.id)) return false;
+    if (!this.permitsElite || !piece || piece.kind !== 'chess' || this.gd.isGolden(piece.id) || isKnightPiece(this, piece)) return false;
     const goldenId = this.gd.goldenIdOf(piece.id);
     if (!goldenId) return false;
     const base = this.gd.baseIdOf(piece.id);

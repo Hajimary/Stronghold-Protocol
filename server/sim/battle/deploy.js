@@ -8,8 +8,9 @@ import { unitInfo } from '../snapshot.js';
 import { fin } from './util.js';
 import { isYoung } from '../../../shared/bellone.js';
 import { isHuntTarget } from '../../../shared/belloneHunt.js';
-import { UNITED_CAP } from '../../../shared/united.js';
-import { unitedCount } from '../unitedDeploy.js';
+import { awardKnightStar } from '../content/bands/knightRank.js';
+import { UNITED } from '../../../shared/united.js';
+import { deployLimit, knightOperator, manualOperator, unitedCount } from '../unitedDeploy.js';
 
 export class BattleDeploy {
   /**
@@ -28,8 +29,10 @@ export class BattleDeploy {
    */
   _deploy(u, { initial = false, carry = null, tile = null, keepSp = null, preBattleAggroSeq = null, mobilePosition = null } = {}) {
     if ((u.alive && u.deployed) || u._removing || u.unitedExit || u.player?.unitedExit) return false;
-    const united = u.kind === 'op' && u.player?.unitedReserves;
-    if (united && unitedCount(u.player) >= UNITED_CAP) return false;
+    const manual = manualOperator(u);
+    const knight = knightOperator(u);
+    if (knight && (u.carry?.down || u.mem.knightHpPct === 0)) return false;
+    if (u.kind === 'op' && u.player?.unitedReserves && unitedCount(u.player) >= deployLimit(u.player)) return false;
     const R0 = tile ? tile[0] : u.homeR, C0 = tile ? tile[1] : u.homeC;
     const mobile = u.kind === 'token' && u.mem?.lethaniaPursuit === true;
     if (mobile && (!mobilePosition || !Number.isFinite(mobilePosition.x) || !Number.isFinite(mobilePosition.y))) {
@@ -89,10 +92,12 @@ export class BattleDeploy {
     u.hp = u.s.maxHp;
     // 联防 carry (PRTS 卫戍协议/帮助 §联防阶段 "将对应单位的生命比例、技力修改至与上一阶段结束时相同（召唤物仅修改技力…）"):
     // an operator restores HP/SP, a summon SP only; actual 联防 opening restoration is deferred until Battle.start ends
-    const cs = initial || (first && this._startDeploying) ? (carry ?? u.carry) : null;
+    const cs = initial || (first && (this._startDeploying || knight)) ? (carry ?? u.carry) : null;
     // 联防 reconstructs deployment/battle-start effects first, then restores HP/SP once in Battle.start.
     const restoreLater = this.kind === 'unite' && this._startDeploying;
     if (!restoreLater && cs && u.kind === 'op' && Number.isFinite(cs.hpPct) && cs.hpPct > 0) u.hp = u.s.maxHp * Math.min(1, cs.hpPct);
+    if (knight && first && cs?.hpPct === 0) u.hp = 1;
+    if (knight && !first && u.mem.knightHpPct > 0) u.hp = u.s.maxHp * u.mem.knightHpPct;
     // The marked Leithania pursuers are continuous entities, not deployment-tile occupants. Their exact death-site
     // position may overlap a friend, a downed body, another pursuer, or a non-deployable road tile.
     if (!mobile) this._occ[k] = u;
@@ -113,7 +118,7 @@ export class BattleDeploy {
     }
     // A manual re-entry can face a new direction. A watcher joining while the card was on the
     // bench never received its UnitInfo either, so publish the full current record on return.
-    if (first || united) this._ev(['spawn', unitInfo(u)]);
+    if (first || manual) this._ev(['spawn', unitInfo(u)]);
     this._ev(['deploy', u.id]);
     if (this._hooks.deploy) this.emit('deploy', { unit: u, initial });
     // Explicit carry outside the 联防 opening follows this one deployment. The opening itself restores at the end
@@ -121,7 +126,7 @@ export class BattleDeploy {
     if (!restoreLater && cs && Number.isFinite(cs.sp) && u.alive && u.skill) u.skill.setSpTotal(cs.sp);
     // A surviving hand card enters 联防 on demand. Restore its previous HP/SP once, only after
     // this deployment's effects, in the same order as the opening board.
-    if (united && first && !restoreLater && this.kind === 'unite') this._restoreUniteCarry(u);
+    if (manual && first && !restoreLater && this.kind === 'unite') this._restoreUniteCarry(u);
     return true;
   }
 
@@ -152,6 +157,8 @@ export class BattleDeploy {
   }
 
   _remove(unit, reason, killer = null, permanent = false, dying = false) {
+    // Capture before removal clears HP modifiers. Withdrawals keep wounds, knock-outs lock this card.
+    if (knightOperator(unit)) unit.mem.knightHpPct = Math.max(0, Math.min(1, unit.hpRatio));
     this._cutAttackStand(unit);
     unit.alive = false;
     unit.removeReason = reason;
@@ -203,6 +210,14 @@ export class BattleDeploy {
         // Only final removal survives the Wolf Lord's first-form revive in kill(). Bellone fields run on the
         // server, so this personal objective is never sourced from a client's b.result.
         if (pp && isHuntTarget(unit) && killer?.side === 'ally' && killer.ownerId === unit.ownerId) pp.belloneHunted = true;
+        // Keep the contract and the final blow on this attempt's result until settlement. Revives,
+        // fragments, escapes and discarded runs must never award another kill for the same contract.
+        if (pp && this.kind !== 'unite' && unit.tag === 'bounty' && unit.mods?.knightBounty && unit.mods.bountyId
+            && killer?.side === 'ally' && killer.ownerId === unit.ownerId) {
+          const uid = killer.kind === 'op' ? killer.uid : null;
+          (pp.knightKills ??= []).push({ id: unit.mods.bountyId, enemyKey: unit.defId, uid });
+          if (uid != null) awardKnightStar(this, killer);
+        }
         if (unit.counted) {
           this.killed++;
           if (pp) pp.killed++;
@@ -221,9 +236,11 @@ export class BattleDeploy {
     if (reason !== 'leak') this._ev(['die', unit.id, reason]);
     if (unit.unitedExit) return; // isolateUnited releases all departing owners together
     if (this._hooks.death) this.emit('death', { unit, reason, killer, dying: !!dying });
+    // Give switch-on-death talents their chance to field a substitute before locking a fallen knight.
+    if (knightOperator(unit) && unit.mem.knightHpPct === 0) unit.removed = true;
     // A hand-switch effect temporarily removes the fallen carrier so another operator may
     // replace it. 团结一心 keeps that carrier in the temporary hand on its normal timer.
-    if (unit.kind === 'op' && unit.player?.unitedReserves && reason === 'killed' && !permanent
+    if (unit.kind === 'op' && unit.player?.bandId === UNITED && reason === 'killed' && !permanent
         && Number.isFinite(unit.respawnAt)) unit.removed = false;
     if (unit.removed) this._toRelease.push(unit);
   }
@@ -259,7 +276,7 @@ export class BattleDeploy {
 
   /** Deployment fees only. Merchant upkeep and skills which spend DP still use their own costs. */
   deploymentCost(unit, cost = unit.base.cost * unit.s.costMul) {
-    return unit.player?.unitedReserves ? 0 : cost;
+    return unit.player?.bandId === UNITED || knightOperator(unit) ? 0 : cost;
   }
 
   /**
@@ -307,12 +324,13 @@ export class BattleDeploy {
    */
   _checkRedeploys() {
     for (const u of this.allyUnits) {
-      if (u.alive || u.removed || u.kind !== 'op' || u.player?.unitedReserves) continue;
+      if (u.alive || u.removed || u.kind !== 'op' || manualOperator(u)) continue;
       if (this.time + 1e-9 < u.respawnAt) continue;
       // the DP first: an operator past its timer mostly waits for DP, and the tile checks scan every ally
       const ps = this.getPlayer(u.ownerId);
       const cost = u.base.cost * u.s.costMul;
       if (!ps || ps.dp + 1e-9 < cost) continue;
+      if (ps.unitedReserves && unitedCount(ps) >= deployLimit(ps)) continue;
       const [r, c] = this.restTile(u);
       const occ = this._occ[r * COLS + c];
       if (occ && occ.alive && occ !== u) continue;

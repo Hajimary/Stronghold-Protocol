@@ -21,11 +21,12 @@
 //   shop     slot count follows the rolled layout; ids known; banned chess never offered by the shop / rewards; no
 //            queued reward offer past its due prep (offer.due < prepsEnded: it lapses at that prep's end, §37.339)
 //   elim.    an eliminated player owns nothing (board, hand, temp, shop, offers, bounties, funds)
-//   choice   a player's open 教鞭 choice (`personalChoice`) is one of an alive, not-Ready player in the PREP of its own round,
-//            with one to three different cards
+//   choice   an open personalChoice requires an alive, not-Ready player in the PREP of its own round,
+//            with one to three different 教鞭 cards or a knight's ordinary slug and five paying bounties
 //   match    phase known; teamLp / boss pool within range; combat fields match the alive players
 
 import { PHASE, BOND_LAYER_CAP } from '../../shared/constants.js';
+import { LAST_KNIGHT, isKnight } from '../../shared/lastKnight.js';
 import { morphSlotPolicy, ruleOption } from '../../shared/plugins/rules.js';
 import { FIELD, canPlace, placeClass, positionClass, parseKey } from './board.js';
 import { computeBonds } from './bondsMeta.js';
@@ -59,6 +60,8 @@ export function collectViolations(m, { limit = 25 } = {}) {
     // the player's view of the data (its slotted 自选 slots are its operators) and the copies its 自选 pieces hold
     const pgd = ps.gd || gd;
     const diyHeld = new Map();
+    const knights = ps.bandId === LAST_KNIGHT ? new Set() : null;
+    if (knights && (!Number.isSafeInteger(ps.renown) || ps.renown < 0)) fail(`${id}: renown ${ps.renown}`);
     if (!Number.isInteger(ps.funds) || ps.funds < 0) fail(`${id}: funds ${ps.funds}`);
     if (!Number.isInteger(ps.pendingFunds) || ps.pendingFunds < 0) fail(`${id}: pendingFunds ${ps.pendingFunds}`);
     if (!Number.isFinite(ps.lp)) fail(`${id}: lp ${ps.lp}`);
@@ -83,14 +86,15 @@ export function collectViolations(m, { limit = 25 } = {}) {
     if (!ps.alive) {
       if (ps.board.size) fail(`${id}: eliminated but keeps ${ps.board.size} board pieces`);
       if (ps.hand.some(Boolean) || ps.temp.some(Boolean)) fail(`${id}: eliminated but keeps hand/temp pieces`);
-      if (ps.shop.slots.length || ps.offers.length || ps.bounties.length) fail(`${id}: eliminated but keeps shop/offers/bounties`);
+      if (ps.shop.slots.length || ps.offers.length || ps.bounties.length || ps.knightSlugs) fail(`${id}: eliminated but keeps shop/offers/bounties`);
       if (ps.funds || ps.pendingFunds) fail(`${id}: eliminated with funds ${ps.funds}+${ps.pendingFunds}`);
     }
-    // 教鞭's personal choice (Match.offerBountyChoice): resolved before the prep ends — by its owner, the deadline or the bot
+    // Both kinds of personal choice resolve before the prep ends — by the owner, the deadline or the bot.
     const pc = ps.personalChoice;
     if (pc) {
       if (!ps.alive || ps.ready || m.phase !== PHASE.PREP || pc.round !== m.round) fail(`${id}: a personal choice outside its own prep (${m.phase} R${m.round}, offered in R${pc.round})`);
-      if (!Array.isArray(pc.cards) || !pc.cards.length || pc.cards.length > 3 || new Set(pc.cards.map((c) => c && c.effectId)).size !== pc.cards.length) fail(`${id}: personal choice of ${pc.cards && pc.cards.length} cards`);
+      if (!Array.isArray(pc.cards) || !pc.cards.length || pc.cards.length > (pc.knight ? 6 : 3) || new Set(pc.cards.map((c) => c && c.effectId)).size !== pc.cards.length) fail(`${id}: personal choice of ${pc.cards && pc.cards.length} cards`);
+      if (pc.knight && (pc.cards.length !== 6 || pc.cards.some((c, i) => c.coin !== i))) fail(`${id}: incorrect knight rewards`);
     }
 
     // pieces
@@ -107,6 +111,11 @@ export function collectViolations(m, { limit = 25 } = {}) {
         const rec = pgd.chess(p.id);
         if (!rec) { fail(`${id}: unknown chess ${p.id}`); continue; }
         if (!ps.permitsElite && rec.isGolden) fail(`${id}: elite operator ${p.id} under a no-promotion strategy`);
+        if (knights && isKnight(rec)) {
+          if (knights.has(rec.charId)) fail(`${id}: duplicate knight ${rec.charId}`);
+          knights.add(rec.charId);
+          if (!!rec.isGolden !== (p.knightStars >= 2)) fail(`${id}: knight ${p.id} at the wrong promotion`);
+        }
         if (rec.isDiy && !rec.diyFor) fail(`${id}: owns ${p.id}, a 自选 slot it has not filled`);
         const slots = morphSlotPolicy(ruleOption(m.rules, 'morphPairing'), (it) => !!pgd.item(it?.id)?.canGiveBond);
         if (!Array.isArray(p.items) || slots.slotsUsed(p.items) > slots.slotCap(pgd.equipSlots(p.id))) fail(`${id}: ${p.id} carries ${p.items && p.items.length} items`);

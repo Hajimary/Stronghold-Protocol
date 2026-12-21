@@ -32,19 +32,19 @@ function ProgressList({ list }) {
 
 /**
  * @param {{ pub:any, myId:string, watching:string|null, hud:any, myDone:boolean, onWatch:(fieldId:string)=>void, spectating?: boolean,
- *   move?: null | { armed: boolean, moving: boolean, toggle: () => void }, united?: boolean,
+ *   move?: null | { armed: boolean, moving: boolean, toggle: () => void }, united?: boolean, showDp?: boolean,
  *   client?: null | { progress?: any[]|null, observing?: { name: string }|null, onBack?: () => void,
  *                     layers?: Array<{ key: string, label: string, self: boolean, watch: boolean }>, layer?: string, onLayer?: (k: string) => void } }} props
  */
-export function CombatHud({ pub, myId, watching, hud, myDone, onWatch, spectating = false, spectator = false, client = null, move = null, united = false }) {
+export function CombatHud({ pub, myId, watching, hud, myDone, onWatch, spectating = false, spectator = false, client = null, move = null, united = false, showDp = !united }) {
   // `spectator`: a spectator seat (community report #26) watches like an eliminated player, under its own caption
-  if (client) return ClientHud({ hud, myDone, spectating, spectator, client, united });
+  if (client) return ClientHud({ hud, myDone, spectating, spectator, client, united, showDp });
   const fields = (Array.isArray(pub?.fields) ? pub.fields : []).filter((f) => f && f.live !== false);
   // the watched field may already have finished (not live): still name it
   const label = switcherLabel(pub, watching, myId, spectating);
   const canCycle = fields.length > 1;
   return html`<div class="chud">
-    ${!united ? html`<${DpCounter} dp=${hud?.dp} />` : null}
+    ${showDp ? html`<${DpCounter} dp=${hud?.dp} />` : null}
     <div class=${cx('chud__bottom', move && 'chud__bottom--move', united && 'chud__bottom--united')}>
       ${myDone ? html`<div class="chud__msg" role="status"><${Icon} name="hourglass" /><span>${t('作战结束，等待队友完成作战')}</span></div>` : null}
       ${spectating ? (spectator ? html`<div class="chud__msg" role="status"><${GIcon} name="eye" /><span>${t('观战中')}</span></div>`
@@ -66,7 +66,7 @@ export function CombatHud({ pub, myId, watching, hud, myDone, onWatch, spectatin
   </div>`;
 }
 
-function ClientHud({ hud, myDone, spectating, spectator = false, client, united }) {
+function ClientHud({ hud, myDone, spectating, spectator = false, client, united, showDp }) {
   const layers = Array.isArray(client.layers) ? client.layers : [];
   const idx = Math.max(0, layers.findIndex((l) => l.key === (client.layer || 'ALL')));
   const cur = layers[idx] || null;
@@ -78,7 +78,7 @@ function ClientHud({ hud, myDone, spectating, spectator = false, client, united 
   const observing = client.observing;
   const halves = layers.length > 0;
   return html`<div class="chud">
-    ${!united ? html`<${DpCounter} dp=${hud?.dp} />` : null}
+    ${showDp ? html`<${DpCounter} dp=${hud?.dp} />` : null}
     <div class=${cx('chud__bottom', united && 'chud__bottom--united')}>
       ${myDone && !observing ? html`<div class="chud__msg chud__wait" role="status"><${Icon} name="hourglass" /><span>${t('作战结束，等待队友完成作战')}</span></div>
         <${ProgressList} list=${client.progress} />` : null}

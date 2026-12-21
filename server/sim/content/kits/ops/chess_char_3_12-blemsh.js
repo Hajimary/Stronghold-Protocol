@@ -165,7 +165,10 @@ export default {
             if (s.length) ctx.targets = [s[0], ...ctx.targets.filter((t) => t !== s[0])].slice(0, Math.max(1, ctx.targets.length));
           }, { owner: unit });
           battle.on('hit', (ctx) => {
-            if (ctx.source === unit && ctx.target.side === 'enemy' && ctx.target.s.flags.sleep) ctx.dmg.amount *= mercy; // 攻击力提升至 atk_scale, before DEF
+            if (ctx.source !== unit || ctx.target.side !== 'enemy' || !ctx.target.s.flags.sleep) return;
+            // The three-star 慑敌辉光 multiplier replaces 仁慈's scale while S2 runs.
+            const knight = unit.knightStars >= 3 && unit.skill?.active && unit.skill.id === 'skchr_blemsh_2';
+            ctx.dmg.amount *= knight ? 2 : mercy; // 攻击力提升至 atk_scale, before DEF
           }, { owner: unit });
           // (a lone sleeper is found by the engine's own target search: `trait.hitSleep` makes sleepers targetable
           // and damageable for her only)
@@ -181,6 +184,8 @@ export default {
         if (ctx.source === unit && ctx.target && ctx.target.hpRatio < num(tb.hp_ratio, 0.5)) ctx.amount *= num(tb.heal_scale, 1);
       }, { owner: unit });
     }
+    // Only the elite module supplies this installer, separate from her permanent talents.
+    kit.onElite = kit.install;
     return kit;
   },
 };

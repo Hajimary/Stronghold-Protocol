@@ -129,6 +129,25 @@ export default {
     const tb = traitBb(chess);
     const b1 = bbOf(chess, S1), b2 = bbOf(chess, S2), b3 = bbOf(chess, S3);
     const twice = num(b2['attack@atk_scale_twice'], 1);
+    const moduleEffect = (battle, unit) => {
+      // AFT-D: 元素伤害 at the output of every damage of hers on an enemy in its 灼燃 爆发冷却 (not on this rider's own)
+      const er = num(tb.ep_damage_ratio);
+      if (er > 0) {
+        battle.on('hit', (c) => {
+          const t = c.target;
+          if (c.source !== unit || !t || t.side !== 'enemy' || tagged(c.dmg, AFTD_TAG) || !hasHp(t) || !t.findBuff('burnBurst')) return;
+          battle.dealDamage(unit, t, { amount: unit.s.atk * er, type: 'elemental', element: 'burn', canDodge: false, tags: [AFTD_TAG, 'dot'] });
+        }, { owner: unit, priority: OUTPUT_PRIORITY });
+      }
+      // AFT-Y: 自身阻挡的敌人受到10%的法术脆弱效果
+      const fragile = num(tb.damage_scale, 1) - 1;
+      if (fragile > 0) {
+        battle.every(FRAGILE_IV, () => {
+          if (!up(unit)) return;
+          for (const e of unit.blocking) if (e.alive) battle.applyStatus(e, 'artsFragile', { duration: FRAGILE_DUR, value: fragile, source: unit });
+        }, { owner: unit });
+      }
+    };
     return {
       skills: {
         [S1]: {
@@ -221,7 +240,7 @@ export default {
             if (c.source !== unit || !isElite(c.target) || !up(unit)) return;
             const have = layers();
             if (have >= max) return;
-            const prob = p * (unit.skill?.active && unit.skill.id === S3 ? s3Scale : 1);
+            const prob = p * (unit.skill?.active && unit.skill.id === S3 ? num(unit.skill.bb.talent_scale, s3Scale) : 1);
             if (!(prob > 0) || !battle.rng.chance(prob)) return;
             setLayers(have + 1);
             battle.fx('shield', { x: unit.x, y: unit.y, id: unit.id });
@@ -262,24 +281,9 @@ export default {
             if (unit.skill?.id === S3) unit.skill.setTrigger('DEFAULT', null);   // the first cast of a deployment: the data's rule
           }, { owner: unit });
         }
-        // AFT-D: 元素伤害 at the output of every damage of hers on an enemy in its 灼燃 爆发冷却 (not on this rider's own)
-        const er = num(tb.ep_damage_ratio);
-        if (er > 0) {
-          battle.on('hit', (c) => {
-            const t = c.target;
-            if (c.source !== unit || !t || t.side !== 'enemy' || tagged(c.dmg, AFTD_TAG) || !hasHp(t) || !t.findBuff('burnBurst')) return;
-            battle.dealDamage(unit, t, { amount: unit.s.atk * er, type: 'elemental', element: 'burn', canDodge: false, tags: [AFTD_TAG, 'dot'] });
-          }, { owner: unit, priority: OUTPUT_PRIORITY });
-        }
-        // AFT-Y: 自身阻挡的敌人受到10%的法术脆弱效果
-        const fragile = num(tb.damage_scale, 1) - 1;
-        if (fragile > 0) {
-          battle.every(FRAGILE_IV, () => {
-            if (!up(unit)) return;
-            for (const e of unit.blocking) if (e.alive) battle.applyStatus(e, 'artsFragile', { duration: FRAGILE_DUR, value: fragile, source: unit });
-          }, { owner: unit });
-        }
+        moduleEffect(battle, unit);
       },
+      onElite: moduleEffect,
     };
   },
 };

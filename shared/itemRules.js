@@ -3,6 +3,7 @@
 
 import { isBellonePiece } from './bellone.js';
 import { UNITED } from './united.js';
+import { LAST_KNIGHT, isKnight } from './lastKnight.js';
 
 // Reject these effects before consuming the item or replacing equipment on a full carrier.
 const LOCKED_CARRIER_EFFECTS = new Set([
@@ -18,7 +19,15 @@ export function itemBlockedByBellone(item, chessId) {
 
 /** Both Doctor's Projection grades must be refused before consuming the item or removing equipment. */
 export function itemBlockedByUnited(item, bandId) {
-  return bandId === UNITED && Array.isArray(item?.buffs)
+  return bandId === UNITED && promotesOperator(item);
+}
+
+export function itemBlockedByKnight(item, bandId, chessRec) {
+  return bandId === LAST_KNIGHT && isKnight(chessRec) && promotesOperator(item);
+}
+
+function promotesOperator(item) {
+  return Array.isArray(item?.buffs)
     && item.buffs.some(b => b?.key === 'use_equip_upgrade_char' || b?.key === 'equip_round_start_upgrade_char');
 }
 

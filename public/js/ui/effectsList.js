@@ -36,6 +36,8 @@ const SOURCES = ['effects', 'bands', 'items', 'garrisons'];
 export function effectDesc(e, bonds = null) {
   const desc = e.desc || '';
   const ref = e.descRef;
+  if (ref?.kind === 'knightBounty') return ref.claimed ? t('每场出现 1 名。首次赏金已领取，击杀获得 1 声望。')
+    : t('本场起每场出现 1 名。每次击杀获得 1 声望，首杀额外获得 {coin} 资金。', { coin: ref.coin });
   if (ref?.kind === 'bandSkill') {
     const band = typeof ref.bandId === 'string' ? data.lookup('bands', ref.bandId) : null;
     const skill = band?.skills?.find((s) => s?.effectId === ref.effectId) || null;

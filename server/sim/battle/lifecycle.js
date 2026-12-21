@@ -5,6 +5,7 @@
 
 import { FORCED_EXIT, MAX_BATTLE_TIME } from '../constants.js';
 import { noteAttackCommit, updateAlly, updateEnemy } from '../ai.js';
+import { knightOperator } from '../unitedDeploy.js';
 
 export class BattleLifecycle {
   start() {
@@ -69,7 +70,7 @@ export class BattleLifecycle {
     // Give it the same fresh cooldown, keeping the card off the field and its old tile free.
     if (this.kind === 'unite') for (const p of this.players) {
       if (!p.unitedReserves) continue;
-      for (const u of p.unitedReserves.values()) if (u.carry?.down) {
+      for (const u of p.unitedReserves.values()) if (u.carry?.down && !u.removed) {
         u.respawnAt = this.time + Math.max(0, u.base.respawnTime * u.persist.redeployMul * u.s.redeployMul);
       }
     }
@@ -259,6 +260,10 @@ export class BattleLifecycle {
       // `skillActive` is reported, never carried.
       pp.unitsEnd = ps.units.filter((u) => u.kind === 'op' || (u.kind === 'token' && u.uid != null)).map((u) => ({
         uid: u.uid, id: u.id, defId: u.defId,
+        ...(knightOperator(u) ? {
+          knightHpPct: u.alive ? u.hpRatio : u.mem.knightHpPct ?? u.carry?.hpPct ?? 0,
+          knightCooldown: !u.alive && Number.isFinite(u.respawnAt) ? Math.max(0, u.respawnAt - this.time) : 0,
+        } : {}),
         hpPct: u.alive ? Math.max(0, Math.min(1, u.hp / u.s.maxHp)) : 0,
         sp: u.skill && !u.skill.noSkill ? Math.round(u.skill.spTotal * 100) / 100 : 0,
         skillActive: !!(u.skill && u.skill.active && u.skill.kind !== 'passive'),

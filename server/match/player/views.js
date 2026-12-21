@@ -3,10 +3,13 @@
 // Installed on PlayerState.prototype by server/match/PlayerState.js (a method container: never instantiated; `this` is
 // the player state).
 
+import { knightView } from '../knightPromotion.js';
 import { itemProgress } from '../itemProgress.js';
 import { itemShowTags, garrisonShowTags } from '../showTags.js';
 import { PHASE } from '../../../shared/constants.js';
 import { BELLONE, isBellonePiece } from '../../../shared/bellone.js';
+import { LAST_KNIGHT } from '../../../shared/lastKnight.js';
+import { renownSlot } from '../knightShop.js';
 import { boardOrder, pieceDir } from '../board.js';
 import { displayLayers } from '../layerViews.js';
 import { bondList, offBondCounts } from '../bondsMeta.js';
@@ -38,6 +41,7 @@ export class PlayerViews {
     const skinId = p.kind === 'chess' ? this.skinFor(rec) : p.kind === 'token' ? this.tokenSkin(p) : null;
     const v = {
       uid: p.uid,
+      ...knightView(this, p),
       kind: p.kind,
       id: p.id,
       golden: !!(rec && rec.isGolden),
@@ -99,6 +103,13 @@ export class PlayerViews {
       out.push(v);
     }
     for (const b of this.bounties) {
+      if (b.knight) {
+        out.push({
+          id: b.id, name: b.card.name, iconKind: 'choice', iconId: b.card.effectId, counter: null,
+          descRef: { kind: 'knightBounty', claimed: b.claimed, coin: b.reward }, counterText: '之后的每场作战', // i18n-ignore: localized by effectsList.js
+        });
+        continue;
+      }
       // the battles the bounty's enemies still come for (an official multi-round card: every battle, no counter) and
       // the card's official rich text (blue "下场作战" / "两场作战", red "每场"; a multi-round card reads as long as it
       // lasts — choices.js bountyText, MULTI_ROUND_BOUNTY_BATTLES) — user playtest #6 item 4
@@ -113,7 +124,10 @@ export class PlayerViews {
   }
 
   privateView() {
-    const slots = this.shop.slots.map((s) => (s ? { kind: s.kind, id: s.id, price: this.priceOf(s), basePrice: s.basePrice, sold: !!s.sold, frozen: !!s.frozen } : null));
+    const slots = this.shop.slots.map((s) => (s ? {
+      kind: s.kind, id: s.id, price: this.priceOf(s), basePrice: s.basePrice, sold: !!s.sold, frozen: !!s.frozen,
+      ...(renownSlot(this, s) ? { currency: 'renown' } : {}),
+    } : null));
     const offer = this.offers[0] || null;
     const free = this.shop.freeRefreshes > 0;
     const board = [];
@@ -128,6 +142,7 @@ export class PlayerViews {
       alive: this.alive,
       lp: this.lp,
       funds: this.funds,
+      ...(this.bandId === LAST_KNIGHT ? { renown: this.renown || 0 } : {}),
       bandId: this.bandId,
       ...(this.bandId === BELLONE ? { belloneHunted: !!this.belloneHunted } : {}),
       ...(this.command ? { command: commandView(this), commandDraft: commandDraftView(this) } : {}),
@@ -137,7 +152,11 @@ export class PlayerViews {
         id: this.personalChoice.id,
         round: this.personalChoice.round,
         sourceItemId: this.personalChoice.sourceItemId,
-        cards: this.personalChoice.cards.map((c) => bountyCard(this.gd, c)),
+        ...(this.personalChoice.knight ? { knight: true } : {}),
+        cards: this.personalChoice.cards.map(c => this.personalChoice.knight
+          ? { kind: 'bounty', id: c.effectId, enemyKey: c.enemyKey, count: 1, tier: c.tier,
+            name: this.gd.enemy(c.enemyKey).name, coin: c.coin, knight: true }
+          : bountyCard(this.gd, c)),
       } : null,
       shop: {
         level: this.shop.level,

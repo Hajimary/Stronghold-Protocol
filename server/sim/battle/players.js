@@ -2,10 +2,13 @@
 // from the PlayerBattleInput, token defs for an owner's loadout, and the kit / profile / skill setup of a unit.
 // Installed on Battle.prototype by server/sim/Battle.js (a method container: never instantiated; `this` is the battle).
 
+import { installKnightFirst } from '../content/bands/lastKnightFirst.js';
+import { installKnightSecond } from '../content/bands/lastKnightSecond.js';
+import { LAST_KNIGHT, isKnight } from '../../../shared/lastKnight.js';
 import { COLS, BOSS_ROW_OFFSET } from '../constants.js';
 import { GEO } from '../../../shared/constants.js';
-import { UNITED, UNITED_CAP } from '../../../shared/united.js';
-import { unitedCount, unitedReady } from '../unitedDeploy.js';
+import { UNITED } from '../../../shared/united.js';
+import { deployLimit, knightOperator, unitedCount, unitedReady } from '../unitedDeploy.js';
 import { Unit } from '../units.js';
 import { normDir, mirrorDir } from '../dir.js';
 import { SkillRuntime } from '../skills.js';
@@ -43,6 +46,12 @@ export class BattlePlayers {
     };
     for (const [id, bond] of Object.entries(ps.bonds)) if (bond && (this.data.regulationLayers && this.data.rawBond?.(id)?.noStack)) bond.layers = 0;
     if (this.opts.morphPairing === 'plus') ps.morphPairing = 'plus';
+    if (ps.bandId === LAST_KNIGHT) {
+      // The original bench-switch talents spawn by inventory uid instead of replaying the input.
+      ps.knightCards = new Map([...(p.units || []), ...(p.bench || [])]
+        .filter(card => card?.kind === 'chess' || card?.chessId)
+        .map(card => [card.uid, card]));
+    }
     this.players.push(ps);
     this._perPlayer[ps.playerId] = {
       // `killed` / `total` / `leaked` / `perfect` keep the official `counted` reading (DESIGN §5.1); `killedInTotal` /
@@ -64,7 +73,7 @@ export class BattlePlayers {
         if (unit && unit.kind === 'token' && !unit.ownerUnit && u.ownerUid != null) late.push([unit, u]);
       } catch (e) { this._internalError('createUnit', e); }
     }
-    if (ps.bandId === UNITED) {
+    if (ps.bandId === UNITED || ps.bandId === LAST_KNIGHT) {
       // Resolve hand cards with the very same loadout and item path as board pieces. Their
       // identity is available to the bond installers but the cards themselves do not stand
       // anywhere, have no battle-start talents and create no public unit or statistics.
@@ -73,9 +82,9 @@ export class BattlePlayers {
         if (card?.kind !== 'chess' || !Number.isSafeInteger(card.uid) || card.uid <= 0
             || ps.unitedReserves.has(card.uid) || ps.units.some(u => u.uid === card.uid)) continue;
         const u = this._createAllyFromInput(ps, { ...card, row: -1, col: -1, abs: true }, true);
-        if (!u) continue;
+        if (!u || (ps.bandId === LAST_KNIGHT && !knightOperator(u))) continue;
         // A helper's withdrawn hand cards start their full cooldown after battle-start modifiers.
-        u.respawnAt = this.kind === 'unite' && u.carry?.down ? Infinity : 0;
+        u.respawnAt = this.kind === 'unite' && u.carry?.down ? Infinity : u.carry?.withdrawn ? u.carry.cooldown : 0;
         ps.unitedReserves.set(u.uid, u);
       }
     }
@@ -223,7 +232,7 @@ export class BattlePlayers {
     // A normal hand-switch talent may claim the same inventory uid before a manual order.
     // Use its prepared object exactly once, never create a second copy for the other path.
     if (kind === 'op' && ps?.unitedReserves && !extra.reserveOnly) {
-      if (unitedCount(ps) >= UNITED_CAP) return null;
+      if (unitedCount(ps) >= deployLimit(ps)) return null;
       const reserve = ps.unitedReserves.get(extra.uid);
       if (reserve) return unitedReady(this, reserve) ? this._fieldReserve(reserve, r, c, extra.dir ?? ps.dir) : null;
       if (extra.uid != null && ps.units.some(u => u.uid === extra.uid)) return null;
@@ -244,6 +253,19 @@ export class BattlePlayers {
     u.items = [];
     u.rangeGrid = def.rangeGrid;
     u.player = ps;
+    if (kind === 'op' && ps?.knightCards) {
+      const card = ps.knightCards.get(u.uid);
+      if (card?.chessId === def.id && (isKnight(def.raw) || isKnight(def))) {
+        u.knightStars = Number.isInteger(card.knightStars) ? Math.max(0, Math.min(3, card.knightStars)) : 0;
+        u.knightKills = card.knightKills || 0;
+        u.carry = card.carryState ?? null;
+        if (u.carry?.down) u.removed = true;
+        if (u.carry?.withdrawn) {
+          u.deferDeploy = true;
+          u.respawnAt = u.carry.cooldown;
+        }
+      }
+    }
     if (extra.reserveOnly) return u;
     this.units.push(u);
     this.allyUnits.push(u);
@@ -330,6 +352,10 @@ export class BattlePlayers {
     // their hand-written copy deleted in the same change. Calling it before kit.install would let a kit's own buff and
     // this rule both land on the same unit.
     this._safe(() => installTraitAttackSpeed(this, u), 'traitMods.attackSpeed', u);
+    if (u.knightStars > 0) {
+      this._safe(() => installKnightFirst(this, u), 'knight.first', u);
+      this._safe(() => installKnightSecond(this, u), 'knight.second', u);
+    }
     return u.kit;
   }
 }

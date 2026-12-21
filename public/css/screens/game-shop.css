@@ -57,6 +57,32 @@
 .toolbtn__free { font-size: .13rem; padding: .01rem .06rem; background: var(--mint-500); color: var(--text-on-mint); letter-spacing: 0; }
 .toolbtn .hex { --hex-h: .26rem; }
 
+/* 最后的骑士 — keep all three controls in the existing tool row, clear of the bench. */
+.shopbar--knight .shopbar__tools { grid-template-columns: repeat(5, max-content); column-gap: .09rem; }
+.toolbtn--exchange, .toolbtn--external { --tb: var(--mint-400); gap: .04rem; padding: 0 .08rem; letter-spacing: 0; white-space: nowrap; }
+.toolbtn--exchange { --tb: var(--line-3); color: var(--text-hi); }
+.toolbtn--exchange .num { display: inline-flex; align-items: center; }
+.toolbtn--exchange > .icon { width: .15rem; color: var(--text-lo); }
+.toolbtn--exchange .coin-glyph { width: .23rem; height: .23rem; }
+.toolbtn--exchange .num .icon, .renown-icon { color: var(--mint-400); }
+.toolbtn--exchange:disabled .num { filter: grayscale(1); opacity: .7; }
+.toolbtn--external .hex__icon { width: .18rem; height: .18rem; }
+.shopbar--knight .scard__price--renown { left: 57%; }
+.shopbar--knight .funds { position: relative; }
+.shopbar--knight .funds:not(.has-char) { justify-content: flex-end; }
+.funds__swap {
+  position: absolute; right: 0; top: 0; z-index: 1; display: grid; place-items: center; width: .4rem; height: .4rem;
+  padding: 0; color: var(--mint-400); border: 1px solid var(--mint-700); background: var(--bg-ink);
+}
+.funds__swap:hover, .funds__swap:focus-visible { background: var(--mint-700); color: var(--text-hi); }
+.funds__swap svg { width: .26rem; height: .26rem; }
+.sp-coarse .funds__swap { min-width: 26px; min-height: 24px; }
+.sp-coarse .shopbar--knight .funds__hex { height: .78rem; }
+.funds .funds__hex--renown { background: linear-gradient(180deg, #14352c, #0b1814); }
+.funds .funds__hex--renown::before { box-shadow: inset 0 0 0 2px var(--mint-400); }
+.funds__hex .renown-icon { width: .34rem; height: .34rem; }
+.shopbar-tab__funds .renown-icon { width: .26rem; height: .26rem; }
+
 .shopbar__row {
   position: relative; display: flex; align-items: stretch; gap: .08rem; padding: .1rem;
   background: linear-gradient(180deg, rgba(14, 19, 17, .94), rgba(8, 11, 10, .97)); background: linear-gradient(180deg, rgba(14, 19, 17, .94), color-mix(in srgb, var(--bg-ink) 97%, transparent));

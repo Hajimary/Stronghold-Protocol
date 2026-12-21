@@ -63,6 +63,15 @@ export async function act(t, fields = {}, opts = {}) {
   }
 }
 
+// Both paid refreshes replace the same row. Ignore either button (and R) while the other request is in flight.
+function refreshShop(external = false) {
+  if (refreshPending) return Promise.resolve(false);
+  refreshPending = true;
+  emitRefreshBusy();
+  const result = external ? act('g.knightShop', { action: 'external' }, { sfx: 'refresh' }) : act('g.refresh');
+  return result.finally(() => { refreshPending = false; emitRefreshBusy(); });
+}
+
 export const actions = {
   bondGroup: (idx, setupRevision) => act('g.bondGroup', { idx, setupRevision }),
   infoReady: (setupRevision = 0) => act('g.infoReady', { setupRevision }),
@@ -75,13 +84,8 @@ export const actions = {
   command: (effectId, target) => act('g.command', { effectId, target }, { sfx: 'confirm' }),
   commandChoice: (choiceId, idx) => act('g.commandChoice', { choiceId, idx }, { sfx: 'pick' }),
   buy: (slot) => act('g.buy', { slot }),
-  // a tap while the previous g.refresh is still on the wire is dropped (GitHub #501) — see onRefreshBusy above
-  refresh: () => {
-    if (refreshPending) return Promise.resolve(false);
-    refreshPending = true;
-    emitRefreshBusy();
-    return act('g.refresh').finally(() => { refreshPending = false; emitRefreshBusy(); });
-  },
+  refresh: () => refreshShop(),
+  knightShop: (action) => action === 'external' ? refreshShop(true) : act('g.knightShop', { action }, { sfx: 'buy' }),
   freeze: () => act('g.freeze'),
   levelUp: () => act('g.levelUp'),
   sell: (uid) => act('g.sell', { uid }),

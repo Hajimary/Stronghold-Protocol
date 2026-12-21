@@ -13,6 +13,7 @@ import { FLOW_TICKER_PRIORITY, DELAYS, applyTempLayers, commitBattleLayerGains }
 import { msg } from '../../../shared/i18n.js';
 import { onSettle, resetRoundCounters } from '../botEmotes.js';
 import { creditedKillsOf } from '../../sim/spec.js';
+import { settleKnightBounties } from '../knightBounties.js';
 
 export class MatchSettle {
   settle(plan, uniteResult) {
@@ -44,6 +45,8 @@ export class MatchSettle {
       if (r.belloneHunted === true && huntDue(ps, this.gd, this.round)) ps.belloneHunted = true;
       const counted = (r.leaked || []).filter((l) => l && l.counted !== false).length;
       const up = uniteResult?.perPlayer?.[ps.playerId];
+      ps.commitKnightHp(r);
+      if (uniteRan && up) ps.commitKnightHp(up);
       const leakers = uniteRan && plan.leakers.includes(ps) ? survivors.get(ps.playerId) || 0 : counted;
       // A successful defense can prevent a leak, never a death already recorded in the personal field.
       // Charge only a participating helper and only for the same billable leaks as the leakers.
@@ -63,6 +66,7 @@ export class MatchSettle {
       ps.stats.perfectStreak = loss > 0 || counted > 0 ? 0 : (ps.stats.perfectStreak || 0) + 1;
       // bounty coins (own battle + unite kills) are credited to the next prep
       let coins = Math.max(0, Math.trunc(Number(r.coins) || 0));
+      coins += settleKnightBounties(ps, this.lastResults.get(ps.playerId), r.perfect === true, uniteRan && plan.helpers.includes(ps) ? up : null);
       if (up) {
         coins += Math.max(0, Math.trunc(Number(up.coins) || 0));
         ps.stats.dmgDealt += Number(up.damageDealt) || 0;
@@ -72,7 +76,7 @@ export class MatchSettle {
       // perfect-payout bounties (战术特训): own phase perfect
       for (const b of ps.bounties) if (b.card.payout === 'perfect' && counted === 0 && r.perfect !== false) coins += b.card.coin;
       if (coins > 0) { ps.pendingFunds += coins; ps.stats.fundsGained += coins; }
-      for (const b of ps.bounties) b.roundsLeft--;
+      for (const b of ps.bounties) if (!b.knight) b.roundsLeft--;
       ps.bounties = ps.bounties.filter((b) => b.roundsLeft > 0);
       // IN_BATTLE layer gains, at most the room left under BOND_LAYER_CAP (999, as the battle's live copy:
       // Battle.addLayers). A bond at the cap gains nothing and dispatches nothing. Boss / hidden fields commit the

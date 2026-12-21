@@ -477,6 +477,7 @@ export function bountySpawns(gd, round, wave, bounties, playerId, { solo = false
 // Share the insertion timing, route and scaling of walker bounties, without creating a payable or transferable
 // bounty. Derive it afresh for each personal field (including a rehearsal or restart), never on the shared wave.
 export function personalAdditions(gd, round, ps) {
+  if (ps.knightSlugs) return [...ps.bounties, { ordinary: true, card: ps.knightSlugs }];
   if (!huntDue(ps, gd, round)) return ps.bounties;
   return [...ps.bounties, { hunt: true, card: { enemyKey: WOLF_LORD, count: 1 } }];
 }
@@ -545,8 +546,9 @@ function bountyPlan(gd, round, wave, bounties, playerId, side) {
         routeIndex,
         count: run.len,
         interval: run.len > 1 ? step : 0,
-        mods: { ...roundMods(scale), slot: classOf(gd, c.enemyKey), ...(b.hunt ? {} : { bountyId: b.id }) },
-        tag: b.hunt ? HUNT_TAG : 'bounty',
+        mods: { ...roundMods(scale), slot: classOf(gd, c.enemyKey), ...(b.hunt || b.ordinary ? {} : { bountyId: b.id }),
+          ...(b.knight ? { knightBounty: true } : {}) },
+        tag: b.hunt ? HUNT_TAG : b.ordinary ? null : 'bounty',
         // An escaped hunt target costs no LP and never enters 联防. The battle still waits for it to be resolved.
         ...(b.hunt ? { countInTotal: false } : {}),
         ownerPlayerId: playerId,

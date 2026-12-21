@@ -20,6 +20,10 @@ export default withDefaults({
     const p = num(bb.prob, 0.6);
     const S3 = isSel(def, 'skchr_flamtl_3');
     const g = grid(def.skill?.rangeGrid);
+    const moduleBuff = (battle, unit) => {
+      const ma = num(tb.atk, 0), md = num(tb.def, 0); // SOL-X: 阻挡敌人时攻击力和防御力各+8%
+      if (ma || md) whileDeployed(battle, unit, 0.1, () => toggleBuff(battle, unit, 'flamtl:module', unit.blocking.length > 0, { atkPct: ma, defPct: md }));
+    };
     return {
       skills: alt(def, {
         // (自动触发: an AUTO skill takes no 技能策略 — an AUTO DP skill fires as soon as it is ready, like 伺夜 S1)
@@ -75,11 +79,7 @@ export default withDefaults({
           if (F && reason === 'duration' && F.given < total) battle.addDp(unit.ownerId, per * (total - F.given), unit);
         },
       },
-      install(battle, unit) {
-        const ma = num(tb.atk, 0), md = num(tb.def, 0); // module SOL-X: 阻挡敌人时攻击力和防御力各+8%
-        if (ma || md) whileDeployed(battle, unit, 0.1, () => toggleBuff(battle, unit, 'flamtl:module', unit.blocking.length > 0, { atkPct: ma, defPct: md }));
-
-      },
+      install: moduleBuff, onElite: moduleBuff,
       talents: [
         { install(battle, unit) { // 前锋剑术: after a dodge the next attack hits twice and every blocked enemy
           battle.on('dodge', (c) => { if (c.target === unit) unit.mem.riposte = true; }, { owner: unit });

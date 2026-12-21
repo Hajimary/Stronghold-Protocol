@@ -22,6 +22,13 @@
 // copies like any chess, drawn by that player only.
 
 import { BELLONE, isBelloneOriginal, isBellonePiece } from '../../shared/bellone.js';
+import { LAST_KNIGHT, isKnight } from '../../shared/lastKnight.js';
+
+/** An elite still owns its original name, as does a card waiting in the temporary reserve. */
+export function ownsKnight(player, rec) {
+  return player?.bandId === LAST_KNIGHT && isKnight(rec)
+    && player.someChess(piece => player.gd.chess(piece.id)?.charId === rec.charId);
+}
 
 /** Private strategy forms never enter recruitment. Only the Bellone seat loses the two originals,
  * including composed DIY picks. Shared stock and other players' odds remain untouched. */
@@ -128,6 +135,7 @@ export class SharedPool {
         if (!ignoreCounts && e.left <= 0) continue;
         if (tier != null ? e.tier !== tier : e.tier > maxTier && !(extraEntries && e.tierExempt === true)) continue;
         if (player?.bandId === BELLONE && reservedChess(player.gd.chess(id), player.bandId)) continue;
+        if (player?.bandId === LAST_KNIGHT && ownsKnight(player, player.gd.chess(id))) continue;
         if (filter && !filter(id, e)) continue;
         out.push([id, ignoreCounts ? 1 : e.left]);
       }

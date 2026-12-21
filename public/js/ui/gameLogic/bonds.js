@@ -1,5 +1,6 @@
 // ui/gameLogic/bonds.js — bond counts, members, harmony, 本局禁用. Re-exported from ../gameLogic.js.
 
+import { LAST_KNIGHT, KNIGHT_BOND } from '../../../../shared/lastKnight.js';
 import { int, isObj } from './shared.js';
 import { diyPicks } from './diy.js';
 import { t, N_ } from '../../../../shared/i18n.js';
@@ -387,6 +388,8 @@ export function bannedPerBond(bonds, bannedChess) {
  */
 export function disabledBondSets(pub, staticInactive = []) {
   const off = new Set(Array.isArray(staticInactive) ? staticInactive : []);
+  if (Array.isArray(pub?.disabledBonds) && !pub.disabledBonds.includes(KNIGHT_BOND)
+    && pub.players?.some(p => p.bandId === LAST_KNIGHT)) off.delete(KNIGHT_BOND);
   const src = Array.isArray(pub?.drawnDisabledBonds) ? pub.drawnDisabledBonds : Array.isArray(pub?.disabledBonds) ? pub.disabledBonds : [];
   const drawn = new Set(src.filter((b) => typeof b === 'string' && !off.has(b)));
   return { drawn, off };
@@ -438,7 +441,7 @@ export function modeOffBonds(mode) {
  * @returns {string[]}
  */
 export function bandOffBonds(band, off) {
-  if (!(off instanceof Set) || !off.size || !Array.isArray(band?.bondIds)) return [];
+  if (band?.bandId === LAST_KNIGHT || !(off instanceof Set) || !off.size || !Array.isArray(band?.bondIds)) return [];
   return band.bondIds.filter((b) => typeof b === 'string' && off.has(b));
 }
 

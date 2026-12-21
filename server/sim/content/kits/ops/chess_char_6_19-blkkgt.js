@@ -63,25 +63,29 @@ function blkkgt(bb, chess, def) {
   };
   // module 新合同: trait "攻击时无视敌人70点的防御力"; talent 活着的传奇 "攻击力+8%…地面敌人首次进入自身攻击范围时，使其战栗6秒"
   const penFlat = num(tb.def_penetrate_fixed), legendAtk = num(t1.atk), legendTremble = num(t1.not_combat);
+  const moduleEffect = (battle, unit) => {
+    if (penFlat > 0 || legendAtk) battle.addBuff(unit, { key: 'blkkgt:contract', mods: { defIgnoreFlat: penFlat, atkPct: legendAtk }, persist: true, allowDead: true });
+    if (legendTremble > 0) {
+      const seen = new WeakSet();
+      battle.on('tick', () => {
+        if (!live(unit)) return;
+        for (const e of battle.enemiesInKeys(unit.rangeKeys, unit, ANY)) {
+          if (e.isFlying || seen.has(e)) continue;
+          seen.add(e);
+          battle.applyStatus(e, 'tremble', { duration: legendTremble, source: unit });
+        }
+      }, { owner: unit });
+    }
+  };
   return {
     skills,
+    onElite: moduleEffect,
     install(battle, unit) {
-      if (penFlat > 0 || legendAtk) battle.addBuff(unit, { key: 'blkkgt:contract', mods: { defIgnoreFlat: penFlat, atkPct: legendAtk }, persist: true, allowDead: true });
+      moduleEffect(battle, unit);
       // S3 slashes: 晕眩免疫, 冻结免疫 (PRTS 备注)
       battle.on('beforeStatus', (c) => {
         if (c.target === unit && unit.mem.dgb && (c.status === 'stun' || c.status === 'freeze')) c.cancel = true;
       }, { owner: unit });
-      if (legendTremble > 0) {
-        const seen = new WeakSet();
-        battle.on('tick', () => {
-          if (!live(unit)) return;
-          for (const e of battle.enemiesInKeys(unit.rangeKeys, unit, ANY)) {
-            if (e.isFlying || seen.has(e)) continue;
-            seen.add(e);
-            battle.applyStatus(e, 'tremble', { duration: legendTremble, source: unit });
-          }
-        }, { owner: unit });
-      }
     },
     skill: {
       kind: 'duration',
@@ -90,9 +94,10 @@ function blkkgt(bb, chess, def) {
       attack: { noAttack: true },
       // PRTS 备注 "※多段斩击期间，自身获得无敌，晕眩免疫，冻结免疫": invulnerable while the slashes run (removed in onEnd,
       // before the finisher); stun / freeze refused by her `beforeStatus` hook (install) while `mem.dgb` is set
-      onStart({ battle, unit }) {
+      onStart({ battle, unit, skill }) {
+        // A longer 归于宁静 keeps slashing at its usual interval until the finisher.
         unit.mem.dgb = { n: 1, acc: 0, pacc: 0 };
-        battle.addBuff(unit, { key: 'blkkgt:slashes', duration: slashes * iv + 1, flags: { invulnerable: true }, visible: true, source: unit });
+        battle.addBuff(unit, { key: 'blkkgt:slashes', duration: skill.duration + 1, flags: { invulnerable: true }, visible: true, source: unit });
         slash(battle, unit, num(bb.d_atk_scale, 1));
       },
       onTick({ battle, unit, dt }) {
@@ -100,7 +105,8 @@ function blkkgt(bb, chess, def) {
         if (!m) return;
         m.acc += dt;
         m.pacc += dt;
-        while (m.acc + 1e-9 >= iv && m.n < slashes) { m.acc -= iv; m.n++; slash(battle, unit, num(bb.d_atk_scale, 1)); } // loop-cap: interval floored and textCount total-times
+        const count = unit.knightStars >= 3 ? Math.ceil(unit.skill.duration / iv - 1e-9) : slashes;
+        while (m.acc + 1e-9 >= iv && m.n < count) { m.acc -= iv; m.n++; slash(battle, unit, num(bb.d_atk_scale, 1)); } // loop-cap: interval floored and textCount total-times
         if (m.pacc + 1e-9 >= pullIv) { m.pacc -= pullIv; pull(battle, unit, num(bb.p_force)); }
       },
       onEnd({ battle, unit, reason }) {
@@ -115,16 +121,17 @@ function blkkgt(bb, chess, def) {
     },
     talents: [
       { install(battle, unit) { // 活着的传奇 → “天生的武者” → module (skill damage +10 %)
-        const prob = num(t0.prob), sc = num(t0.atk_scale, 1), tr = num(t0.not_combat), pen = num(t1.def_penetrate), skillMul = num(tb.damage_scale, 1);
+        const prob = num(t0.prob), tr = num(t0.not_combat), pen = num(t1.def_penetrate);
         battle.on('hit', (ctx) => {
           const t = ctx.target, d = ctx.dmg;
           if (ctx.source !== unit || !t || t.side !== 'enemy' || d.type === 'element') return;
           if (pen > 0 && t.findBuff('tremble')) d.defIgnorePct += pen;
           const p = unit.skill?.active || unit.mem.dgbFinale ? num(bb.prob, prob) : prob;
           if (p > 0 && (p >= 1 || battle.rng() < p)) {
-            d.amount *= sc;
+            d.amount *= num(unit.def?.talents?.[0]?.bb?.atk_scale, num(t0.atk_scale, 1));
             if (tr > 0 && t.alive) battle.applyStatus(t, 'tremble', { duration: tr, source: unit });
           }
+          const skillMul = num((unit.def?.traitBb ?? tb).damage_scale, 1);
           if (skillMul > 1 && d.isSkill) d.mul *= skillMul;
         }, { owner: unit });
       } },

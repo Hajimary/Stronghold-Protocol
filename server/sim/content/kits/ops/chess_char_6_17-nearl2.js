@@ -70,22 +70,33 @@ function nearl2(bb, chess, def) {
   // module “骑士家族”: "被击倒时不撤退且回复所有生命但生命上限-60%，攻击速度+30（单次部署只触发1次）" and 不畏苦暗
   // "部署时及首次被击倒时…" (the burst again)
   const standVal = num(tb.value), standAs = num(tb.attack_speed), standHp = num(tb.hp_ratio, 1);
+  const stand = (battle, unit) => {
+    if (standVal > 0) {
+      battle.on('deploy', ({ unit: u }) => { if (u === unit) unit.mem.nearlStood = false; }, { owner: unit });
+      battle.on('fatal', (ctx) => {
+        if (ctx.unit !== unit || ctx.prevented || unit.mem.nearlStood) return;
+        ctx.prevented = true;
+        unit.mem.nearlStood = true;
+        battle.addBuff(unit, { key: 'nearl2:stand', mods: { hpMul: Math.max(0.05, 1 - standVal), aspd: standAs }, visible: true });
+        unit.hp = Math.max(1, unit.s.maxHp * standHp);
+        battle.fx('undying', { x: unit.x, y: unit.y, id: unit.id });
+        battle.emit('nearl2:knockdown', { unit });
+      }, { owner: unit, priority: -60 });
+    }
+  };
+  const dawnBuff = (battle, unit) => {
+    const p = num(t1.def_penetrate);
+    if (p) battle.addBuff(unit, { key: 'nearl2:dawn', mods: { defIgnorePct: p }, persist: true, allowDead: true });
+  };
   return {
     skills,
     install(battle, unit) {
       if (sid === 'skchr_nearl2_2') lastOps.map = ensureDeployTracker(battle);
-      if (standVal > 0) {
-        battle.on('deploy', ({ unit: u }) => { if (u === unit) unit.mem.nearlStood = false; }, { owner: unit });
-        battle.on('fatal', (ctx) => {
-          if (ctx.unit !== unit || ctx.prevented || unit.mem.nearlStood) return;
-          ctx.prevented = true;
-          unit.mem.nearlStood = true;
-          battle.addBuff(unit, { key: 'nearl2:stand', mods: { hpMul: Math.max(0.05, 1 - standVal), aspd: standAs }, visible: true });
-          unit.hp = Math.max(1, unit.s.maxHp * standHp);
-          battle.fx('undying', { x: unit.x, y: unit.y, id: unit.id });
-          battle.emit('nearl2:knockdown', { unit });
-        }, { owner: unit, priority: -60 });
-      }
+      stand(battle, unit);
+    },
+    onElite(battle, unit) {
+      dawnBuff(battle, unit);
+      stand(battle, unit);
     },
     trait: num(tb.atk_scale, 1) > 1 ? { dmgMul: (b, u, t) => (t.blockedBy ? num(tb.atk_scale, 1) : 1) } : null,
     skill: {
@@ -137,10 +148,7 @@ function nearl2(bb, chess, def) {
         // module “骑士家族”: "…及首次被击倒时" — the burst again when the trait keeps her standing
         battle.on('nearl2:knockdown', ({ unit: u }) => { if (u === unit && sc > 0) dawn(unit.mem.nearlDawnTimes ?? 1); }, { owner: unit });
       } },
-      { install(battle, unit) { // 破晓
-        const p = num(t1.def_penetrate);
-        if (p) battle.addBuff(unit, { key: 'nearl2:dawn', mods: { defIgnorePct: p }, persist: true, allowDead: true });
-      } },
+      { install: dawnBuff }, // 破晓
     ],
   };
 }

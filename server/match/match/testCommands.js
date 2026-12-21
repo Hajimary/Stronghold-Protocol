@@ -42,6 +42,7 @@
 //   * bond count sets the ordinary extra-member bonus (0..99), allowing activation without
 //     pieces. computeBonds still decides the tier; a mode-disabled bond is refused.
 
+import { LAST_KNIGHT } from '../../../shared/lastKnight.js';
 import { ERR, PHASE, layerGainRoom } from '../../../shared/constants.js';
 import { BELLONE } from '../../../shared/bellone.js';
 import { UNITED } from '../../../shared/united.js';
@@ -380,7 +381,7 @@ export class MatchTestCommands {
     if (!this.gd.bandAllowed(id)) return fail(ERR.BAD_TARGET);
     if (this.phase === PHASE.BAND_DRAFT) return this.pickBand(ps, id);
     // The hunt, private roster and combat mode are fixed at draft close, even in test rooms.
-    if ([BELLONE, UNITED].includes(id) || [BELLONE, UNITED].includes(ps.bandId)
+    if ([BELLONE, UNITED, LAST_KNIGHT].includes(id) || [BELLONE, UNITED, LAST_KNIGHT].includes(ps.bandId)
       || this.bandTaken(id, ps.playerId)) return fail(ERR.BAD_TARGET);
     ps.bandId = id;
     if (this.gd.band(id)?.skills) ps.recompute();

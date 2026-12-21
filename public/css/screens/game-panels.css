@@ -491,6 +491,8 @@
 .spcard--bounty .spcard__icon img { object-fit: cover; filter: none; }
 /* the official bounty card names its tier in the name (悬赏·频次II) and its pay in the text: no chip, no coin tag */
 .spcard--bounty .spcard__tier, .spcard--bounty .spcard__tag--coin { display: none; }
+/* A knight's six permanent contracts are ordered by their one-time reward, including the 0-fund option. */
+.spov--knight .spcard__tag--coin { display: inline-block; font-size: .18rem; font-variant-numeric: tabular-nums; }
 .spcard__title { display: flex; flex-direction: column; align-items: flex-start; gap: .06rem; min-width: 0; }
 .spcard__name { font-size: .27rem; font-weight: 700; letter-spacing: .04em; line-height: 1.25; color: #f4f6f5; }
 /* the effect text: the official rich text (highlighted numbers, set bonuses, line breaks), clamped by lines — 7 fit a 3×2

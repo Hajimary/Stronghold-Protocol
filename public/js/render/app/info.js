@@ -40,6 +40,9 @@ export function renderInfo(u) {
     form: typeof u.form === 'string' ? u.form : undefined,
     // DESIGN §16 loadout of an ally (UnitInfo.skillIndex / moduleId): the Spine actor plays that skill's clip, and a
     // tap hands them to the detail card (a teammate's unit shows its owner's skill / module)
+    ...(Number.isInteger(u.knightStars) && u.knightStars >= 0 && u.knightStars <= 3 ? {
+      knightStars: u.knightStars, knightKills: u.knightKills, knightHpPct: u.knightHpPct,
+    } : {}),
     skillIndex: Number.isInteger(u.skillIndex) ? u.skillIndex : undefined,
     // an ally whose skill is an ammo magazine (UnitInfo.ammoSkill): its rounds are the cells under the HP bar, so no sustained
     // skill aura is drawn for it (render/fx/rings.js _aura)

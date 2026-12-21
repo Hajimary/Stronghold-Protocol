@@ -58,6 +58,7 @@
 
 import { createStore, loadPref, savePref, store as appStore } from './store.js';
 import { installUnitedFiles } from '../../shared/unitedData.js';
+import { installLastKnightFiles } from '../../shared/lastKnightData.js';
 import { installBelloneFiles } from '../../shared/belloneData.js';
 import { data as dataStore } from './data.js';
 import { net as appNet } from './net.js';
@@ -713,6 +714,7 @@ export async function loadContentSet(cs, { fetch: doFetch = defaultFetch, retryD
   }
   installBelloneFiles(values);
   installUnitedFiles(values);
+  installLastKnightFiles(values);
   return { cs, index, values, bounds, ...(index.version ? { version: index.version } : {}), scripts, nativeVerified, canSim: !listed(index.scripts).length || consent || sandbox };
 }
 
@@ -792,6 +794,7 @@ export async function loadVersionSet(cs, id, { fetch: doFetch = defaultFetch, re
   else delete indexOut.i18n;
   installBelloneFiles(values);
   installUnitedFiles(values);
+  installLastKnightFiles(values);
   return { cs, index: indexOut, values, bounds, version: id, scripts: [], canSim: true, nativeVerified: false };
 }
 

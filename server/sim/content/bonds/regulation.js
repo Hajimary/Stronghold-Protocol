@@ -17,6 +17,7 @@ import { COLS } from '../../constants.js';
 import { tileKeyOf } from '../../targeting.js';
 import { msg } from '../../../../shared/i18n.js';
 import { isBellonePiece } from '../../../../shared/bellone.js';
+import { LAST_KNIGHT } from '../../../../shared/lastKnight.js';
 import { bbCap } from '../../../../shared/plugins/officialBounds.js';
 import { captureLethaniaBirthMode, lethaniaSummon, pursueGroundEnemy } from './lethania.js';
 import { installSiracusaDeployment } from './siracusa.js';
@@ -377,7 +378,11 @@ function installYan2(battle, pid, effectId, members) {
     const element = YAN_ELEMENTS[roll] || 'burn';
     battle.dealElementDamage({ source: u, target: t, amount: scale * num(u.s.atk), element, tags: ['bond:yan'] });
   });
-  if (!reached(battle, pid, 'yanShip', enemy.power_bond_char_cnt)) return;
+  S.onBondPower(battle, pid, 'yanShip', reached(battle, pid, 'yanShip', enemy.power_bond_char_cnt),
+    () => yanPower(battle, pid, enemy));
+}
+
+function yanPower(battle, pid, enemy) {
   const rateOf = () => {
     const L = S.bondLayers(battle, pid, 'yanShip');
     return scaled(enemy, 'ep_break_recover_speed_base', 'ep_break_recover_speed_per_stack', L, 'ep_break_recover_speed_max');
@@ -424,7 +429,10 @@ function installSargon2(battle, pid, effectId, members) {
       });
     }
   });
-  if (!power) return;
+  S.onBondPower(battle, pid, 'sargonShip', power, () => sargonPower(battle, pid, tile, members, set));
+}
+
+function sargonPower(battle, pid, tile, members, set) {
   // One persistent sand tile per member skill cast (ON_SKILL_START → FindNearestTileInRangeToBB, WALK_ONLY,
   // flag ac_bond_eff_sargon_power[sand]). The tile stays for the battle. No client graphic: nothing in this sim
   // draws a bond tile (妮芙 fear tiles are a status on the enemy, not a ground overlay).
@@ -599,7 +607,10 @@ function installSiracusa2(battle, pid, effectId, members) {
   const set = new Set(members);
   const six = reached(battle, pid, 'siracusaShip', bb.power_bond_char_cnt);
   installSiracusaDeployment(battle, pid, bb, set);
-  if (!six) return;
+  S.onBondPower(battle, pid, 'siracusaShip', six, () => siracusaPower(battle, pid, bb, members, set));
+}
+
+function siracusaPower(battle, pid, bb, members, set) {
   const prob = num(bb.prob, 0);
   // siracusa_power EnsureBlackboardDefaultValue create_cd 0.2, overrideIfExists. Not on the bond blackboard.
   // The add runs only after Dice succeeds (no AlwaysNext), so a miss does not start the window.
@@ -650,7 +661,10 @@ function installKazimierz2(battle, pid, effectId, members) {
   const bb = bbOf('kazimierzShip', effectId, K.kazimierz);
   if (typeof legacy.kazimierz === 'function') legacy.kazimierz(battle, pid, bb, members);
   const six = reached(battle, pid, 'kazimierzShip', bb.power_bond_char_cnt);
-  if (!six) return;
+  S.onBondPower(battle, pid, 'kazimierzShip', six, () => kazimierzPower(battle, pid, bb, members));
+}
+
+function kazimierzPower(battle, pid, bb, members) {
   // act3autochess_bond_eff_kazimierz_power: ON_BUFF_START and ON_SKILL_CAST_SUCCEED both CreateBuff
   // [ex_damage] (overrideType EXTEND, maxStackCnt 1, lifeTimeType LIMITED, durationKey ex_damage_duration,
   // lifeTime 20 when the key is missing). EXTEND resets the remaining time to the full duration
@@ -771,7 +785,7 @@ function installUrsus(battle, pid, effectId, members) {
     recipients.add(unit);
     S.passiveBuff(battle, unit, 'bond:ursus', bonuses());
   });
-  const six = reached(battle, pid, 'ursusShip', bb.power_bond_char_cnt);
+  let six = reached(battle, pid, 'ursusShip', bb.power_bond_char_cnt);
   battle.on('death', (c) => {
     if (c.unit?.kind === 'token') recipients.delete(c.unit);
     // act3autochess_bond_eff_ursus ON_TARGET_KILLED has no side, faction or unit-type filter.
@@ -808,7 +822,13 @@ function installUrsus(battle, pid, effectId, members) {
     }, { owner: u, immediate: true });
     u.mem.ursusBleed = timer;
   });
-  if (!six) return;
+  S.onBondPower(battle, pid, 'ursusShip', six, () => {
+    six = true;
+    ursusPower(battle, pid, bb, recipients);
+  });
+}
+
+function ursusPower(battle, pid, bb, recipients) {
   battle.every(1, () => {
     const L = S.bondLayers(battle, pid, 'ursusShip');
     const scale = num(bb.atk_scale_base) + num(bb.atk_scale_per_stack) * L;
@@ -827,7 +847,8 @@ function installUrsus(battle, pid, effectId, members) {
 function installIberia(battle, pid, effectId, members) {
   const bb = bbOf('iberiaShip', effectId, K.iberia);
   const set = new Set(members);
-  const six = reached(battle, pid, 'iberiaShip', bb.power_bond_char_cnt);
+  let six = reached(battle, pid, 'iberiaShip', bb.power_bond_char_cnt);
+  S.onBondPower(battle, pid, 'iberiaShip', six, () => { six = true; });
   const speedKey = 'act3autochess_bond_eff_iberia[enemy][speed]';
   const dotCap = 10; // CreateBuff maxStackCnt on act3autochess_bond_eff_iberia[enemy][dot]
   const cd = new WeakMap();
@@ -903,7 +924,8 @@ function installIberia(battle, pid, effectId, members) {
 
 function installLethania(battle, pid, effectId, members) {
   const bb = bbOf('lethaniaShip', effectId, K.lethania);
-  const power = reached(battle, pid, 'lethaniaShip', bb.power_bond_char_cnt);
+  let power = reached(battle, pid, 'lethaniaShip', bb.power_bond_char_cnt);
+  S.onBondPower(battle, pid, 'lethaniaShip', power, () => { power = true; });
   const apply = () => {
     const mods = S.directMods({ atk: num(bb.atk_base) + num(bb.atk_per_stack) * S.bondLayers(battle, pid, 'lethaniaShip') });
     for (const u of members) S.passiveBuff(battle, u, 'bond:lethania', mods);
@@ -1002,7 +1024,8 @@ function docRecoverTarget(u, pid) {
 
 function installDoc(battle, pid, effectId, members) {
   const bb = bbOf('docShip', effectId, K.doc);
-  const three = reached(battle, pid, 'docShip', bb.power_bond_char_cnt);
+  let three = reached(battle, pid, 'docShip', bb.power_bond_char_cnt);
+  S.onBondPower(battle, pid, 'docShip', three, () => { three = true; });
   const sheltered = new Set(); // this player's operators holding 庇护 from this installer
   // Official template act3autochess_bond_eff_doc writes HP_RECOVERY_PER_SEC from the member's current ATK.
   // That is 生命回复速度, not a heal (PRTS 禁疗: changing 生命回复速度 is not a healing ability), so
@@ -1094,7 +1117,14 @@ export function installExtra(battle) {
   for (const p of battle.players) {
     const pid = p.playerId;
     for (const [bondId, effectId, fn] of EXTRA) {
-      if (!S.bondActive(battle, pid, bondId)) continue;
+      if (!S.bondActive(battle, pid, bondId)) {
+        if (p.bandId === LAST_KNIGHT) battle.on('knightBondChanged', c => {
+          if (c.playerId !== pid || c.bondId !== bondId || c.oldTier || !S.bondActive(battle, pid, bondId)) return;
+          const members = S.bondMembers(battle, pid, bondId);
+          if (members.length) fn(battle, pid, effectId, members);
+        });
+        continue;
+      }
       const cur = S.bondRecord(bondId)?.effectId;
       if (cur && cur !== effectId) continue;
       const members = S.bondMembers(battle, pid, bondId);
@@ -1186,6 +1216,7 @@ export function installArcaneExtra(battle) {
     if (!c || c.status !== 'stealth' || !c.target || c.target.side !== 'enemy') return;
     syncArcaneStealth(battle);
   });
+  return true;
 }
 
 /** Extra arts hit of the act3 奥术 rider. addon calls this only when base_damage_scale is absent. */

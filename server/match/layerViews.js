@@ -61,13 +61,19 @@ export function markLiveLayers(m) {
 
 export function displayLayers(ps) {
   const m = ps.m;
-  const bonds = ps.bondsView();
+  let bonds = ps.bondsView();
   const base = { bonds, tempLayers: ps.tempLayers };
   if (!ps.alive || !fighting(m) || ps.pendingLayerGains) return base;
   const pid = ps.playerId;
   const f = m.fields.find(field => field.players.includes(pid));
   const view = frame(m, f);
   if (!view) return base;
+  if (view.membership?.[pid]) {
+    bonds = { ...bonds };
+    for (const [id, counts] of Object.entries(view.membership[pid])) {
+      bonds[id] = { ...bonds[id], ...counts };
+    }
+  }
   const gains = {};
   const result = view.perPlayer?.[pid];
   if (result) {

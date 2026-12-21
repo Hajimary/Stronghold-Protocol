@@ -2108,3 +2108,7 @@ uses combat ticks. [unitedReinforcements.js](../server/sim/content/bands/unitedR
 season definitions into friendly tokens. Dead tokens leave active Ursus refreshes, retaining credit for
 shots in flight. [unitedSolo.js](../server/sim/content/bands/unitedSolo.js) releases partner-owned effects
 without changing the surviving field's simulation clock.
+
+### 骑士战斗进度
+
+选用最后的骑士时，权威战斗在服务器执行。普通战与首领战在带签约标记的敌人最终死亡时记录合同 ID 和最后一击 UID，联防不写记录。仅本人原生骑士直接击杀时调用 `awardKnightStar`。二星替换原单位的精锐数值和技能配置，保留现存时钟、引用与已安装的监听器。升星使用 `knightRank` 事件更新头顶星级，重连时由 `unitInfo` 恢复，不重播部署。休整区和场上用同一个 UID，退回期间不恢复生命。阵亡以生命比例 0 标识，下一场首次部署时按 1 点生命处理。

@@ -6,6 +6,8 @@
 
 import { ERR, PHASE, layerGainRoom } from '../../../shared/constants.js';
 import { BELLONE, isBellonePiece } from '../../../shared/bellone.js';
+import { EXTERNAL_COST, LAST_KNIGHT } from '../../../shared/lastKnight.js';
+import { allowsKnightOffer, chessOffer, knightOffers, renownSlot } from '../knightShop.js';
 import { ruleOption } from '../../../shared/plugins/rules.js';
 import { freeSlot } from '../board.js';
 import { computeBonds } from '../bondsMeta.js';
@@ -127,7 +129,7 @@ export class PlayerEconomy {
    * advances, because the row is new. 佩佩's `specialRefreshCharges` is a different counter and is not read
    * here (`markSpecialRefresh` runs only from that band's own manual-refresh hook).
    */
-  rollShop({ keepFrozen = false, skipBondRefresh = false, manual = false } = {}) {
+  rollShop({ keepFrozen = false, skipBondRefresh = false, manual = false, external = false } = {}) {
     if (this._consumeTestShop()) return;
     const { chess: nChess, item: nItem } = this.gd.shopSlots(this.shop.level);
     const old = this.shop.slots;
@@ -136,9 +138,10 @@ export class PlayerEconomy {
     const oldItems = old.slice(layout.chess);
     const keep = (s, kind) => (keepFrozen && s && s.kind === kind && !s.sold && s.frozen ? { ...s } : null);
     // frozen slots keep their position; sold / empty / unfrozen positions are rerolled
-    const slots = [];
+    const knights = this.bandId === LAST_KNIGHT;
     const fresh = new Set();
-    for (let i = 0; i < nChess; i++) {
+    const slots = knights ? knightOffers(this, oldChess, nChess, keepFrozen, external, fresh) : [];
+    for (let i = slots.length; i < nChess; i++) {
       const kept = keep(oldChess[i], 'chess');
       if (kept && !reservedChess(this.gd.chess(kept.id), this.bandId)) slots.push(kept);
       else { slots.push(this._rollChessSlot()); fresh.add(i); }
@@ -147,7 +150,7 @@ export class PlayerEconomy {
     this.shop.slots = slots;
     this.shop.layout = { chess: nChess, item: nItem };
     const job = this.shop.bondRefresh?.[0];
-    const special = skipBondRefresh ? false : this._applyBondRefresh(fresh, nChess);
+    const special = skipBondRefresh ? false : this._applyBondRefresh(fresh, nChess, external);
     for (const s of slots) if (s) s.frozen = this.shop.frozen;
     // Every real roll is a new shop row: the client's slots panel plays its refresh animation only when
     // this sequence changes (C# AutoChessStylizedShopSlotsPanel.Render). `specialRefresh` is this roll's
@@ -174,7 +177,7 @@ export class PlayerEconomy {
    * (a 指挥 refresh [ASSUMED]: the shown row is the command's picks). Frozen kept slots are not replaced.
    * @returns {boolean} true when a charge was consumed (this roll is a special refresh)
    */
-  _applyBondRefresh(fresh, nChess) {
+  _applyBondRefresh(fresh, nChess, external = false) {
     const jobs = this.shop.bondRefresh;
     if (!Array.isArray(jobs) || !jobs.length) return false;
     const job = jobs.shift();
@@ -198,13 +201,14 @@ export class PlayerEconomy {
         player: this,
         maxTier: this.shop.level,
         filter: (cid) => {
+          if (this.bandId === LAST_KNIGHT && !allowsKnightOffer(this, cid, i, external)) return false;
           const rec = this.gd.chess(cid);
           return !!(rec && Array.isArray(rec.bonds) && rec.bonds.includes(job.bond));
         },
         extra: this.diyRollEntries(),
       });
       if (!id) continue;
-      this.shop.slots[i] = { kind: 'chess', id, basePrice: this.gd.chessPrice(id), frozen: false, sold: false };
+      this.shop.slots[i] = chessOffer(this, id);
       found++;
     }
     return true;
@@ -227,9 +231,8 @@ export class PlayerEconomy {
       return !!s && s.kind === kind && (kind === 'chess' ? !!this.gd.chess(s.id) : !!this.gd.item(s.id));
     });
     if (!ok) return false;
-    const slots = queued.map((s) => ({
-      kind: s.kind, id: s.id,
-      basePrice: s.kind === 'chess' ? this.gd.chessPrice(s.id) : this.gd.itemPrice(s.id),
+    const slots = queued.map((s) => s.kind === 'chess' ? chessOffer(this, s.id) : ({
+      kind: s.kind, id: s.id, basePrice: this.gd.itemPrice(s.id),
       frozen: false, sold: false,
     }));
     this.shop.slots = slots;
@@ -283,7 +286,8 @@ export class PlayerEconomy {
     if (!slot) return fail(ERR.BAD_TARGET);
     if (slot.sold) return fail(ERR.SOLD_OUT);
     const price = this.priceOf(slot);
-    if (this.funds < price) return fail(ERR.NO_FUNDS);
+    const renown = renownSlot(this, slot);
+    if ((renown ? this.renown || 0 : this.funds) < price) return fail(ERR.NO_FUNDS);
     const handFull = this.equipHand ? this.handSlot(slot.kind) < 0 : freeSlot(this.hand) < 0;
     let piece;
     if (slot.kind === 'chess') {
@@ -294,7 +298,8 @@ export class PlayerEconomy {
       // BV1eLXXBqEgF 2:50–2:57: nine owned + four shop offers => thirteen owned).
       // acquireChess records every copy, including the deficit; future rolls still exclude empty stock.
       if (handFull) return fail(ERR.HAND_FULL);
-      this.spend(price);
+      if (renown) this.renown = (this.renown || 0) - price;
+      else this.spend(price);
       slot.sold = true;
       piece = this.acquireChess(slot.id, { source: 'buy' });
     } else {
@@ -309,27 +314,33 @@ export class PlayerEconomy {
     this.stats.buys++;
     this.round.buys++;
     this.m.dispatch(this, 'onBuy', { piece, slot, price, kind: slot.kind });
-    this._afterSpend(price, 'buy');
+    if (!renown) this._afterSpend(price, 'buy');
     this.recompute();
     return OK;
   }
 
-  refresh() {
+  refresh({ external = false } = {}) {
     const g = this._gate(); if (g) return g;
-    const free = this.shop.freeRefreshes > 0;
+    if (external && this.bandId !== LAST_KNIGHT) return fail(ERR.BAD_TARGET);
+    // This strategy retains frozen cards. The shop has one row-wide lock, so a locked
+    // manual refresh would pay for nothing. Round starts still fill any sold slots.
+    if (this.bandId === LAST_KNIGHT && this.shop.frozen) return fail(ERR.BAD_TARGET);
+    const free = !external && this.shop.freeRefreshes > 0;
     const price = free ? 0 : this.gd.refreshPrice;
-    if (!free && this.funds < price) return fail(ERR.NO_FUNDS);
-    if (free) this.shop.freeRefreshes--;
-    else this.spend(price);
+    if (external) {
+      if ((this.renown || 0) < EXTERNAL_COST) return fail(ERR.NO_FUNDS);
+      this.renown -= EXTERNAL_COST;
+    } else if (free) this.shop.freeRefreshes--;
+    else if (!this.spend(price)) return fail(ERR.NO_FUNDS);
     // A manual refresh cancels the freeze: the new cards are not frozen (official, the owner's play of 2026-10-14;
     // GitHub #584, DESIGN §32.14.7). A refresh that fails (funds, phase) returns above and leaves the freeze on.
     this.shop.frozen = false;
-    const guarantee = this.rollShop({ manual: true });
+    const guarantee = this.rollShop({ manual: true, external });
     this.stats.refreshes++;
     this.round.refreshes++;
-    this.m.dispatch(this, 'onRefresh', { slots: this.shop.slots, free, price });
+    this.m.dispatch(this, 'onRefresh', { slots: this.shop.slots, free, price: external ? 0 : price });
     if (guarantee) ensureBelloneShop(this, guarantee);
-    this._afterSpend(price, 'refresh');
+    if (!external) this._afterSpend(price, 'refresh');
     this.dirty();
     return OK;
   }

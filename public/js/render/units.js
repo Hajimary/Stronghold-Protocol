@@ -1176,6 +1176,49 @@ export class UnitView {
     this._itemPipRows = 0;
     this.itemProgressText = null;
     this.setItemProgress(this.info.itemProgress);
+    this.setKnightRank(this.info.knightStars, this.info.knightHpPct);
+  }
+
+  setEliteChip() {
+    this.golden = true;
+    if (this.chip) this.chip.texture = tierChip(this.tier, true);
+  }
+
+  /** Three slots, including unearned stars. In prep an injured knight also shows its carried HP. */
+  setKnightRank(rank, hp = 1) {
+    if (!Number.isInteger(rank)) {
+      if (this.knightBadge) this.knightBadge.visible = false;
+      return;
+    }
+    if (this.knightBadge && this._rank === rank && this._rankHp === hp) {
+      this.knightBadge.visible = true;
+      return;
+    }
+    this._rank = rank;
+    this._rankHp = hp;
+    if (!this.knightBadge) {
+      this.knightBadge = new this.P.Graphics();
+      this.hud.addChild(this.knightBadge);
+    }
+    const g = this.knightBadge;
+    g.clear();
+    g.visible = true;
+    const star = [0,-7, 2,-2.4, 7,-2, 3.2,1.5, 4.4,6.2, 0,3.6, -4.4,6.2, -3.2,1.5, -7,-2, -2,-2.4];
+    for (let i = 0; i < 3; i++) {
+      const path = star.map((n, j) => j % 2 ? n : n + (i - 1) * 16);
+      g.lineStyle(2.4, 0x0e171a, 0.95);
+      g.beginFill(i < rank ? 0xffcc46 : 0x314046);
+      g.drawPolygon(path);
+      g.endFill();
+      g.lineStyle(0.8, i < rank ? 0xffefae : 0xc4d5da, 1);
+      g.drawPolygon(path);
+    }
+    if (this.prep && hp < 1) {
+      g.lineStyle(0);
+      g.beginFill(0x0d1114); g.drawRect(-24, 8, 48, 5); g.endFill();
+      g.beginFill(hp < 0.3 ? COLORS.hpAllyLow : COLORS.hpAlly);
+      g.drawRect(-23, 9, Math.max(1, 46 * hp), 3); g.endFill();
+    }
   }
 
   /** Equipment's prep-side progress, below the carrier's feet in prep and combat. */
@@ -2417,6 +2460,13 @@ export class UnitView {
       this.chip.visible = this.alive;
       if (prep) this.chip.position.set(x, y - this.chip.height / 2 + 2);
       else this.chip.position.set(x0 - this.chip.width / 2 - 1, cy + (showSp ? spH / 2 : 0));
+    }
+    if (this.knightBadge && this.knightBadge.visible) {
+      const size = clamp(s * 0.16, 9, 17);
+      this.knightBadge.scale.set(size / 14);
+      this.knightBadge.position.set(x, prep ? y - (this.chip?.height || 0) - size * 0.75
+        : cy - bh / 2 - size * 0.5 - 4);
+      cy -= size + 4;
     }
     // status icons row above the bars
     const icons = this._iconKeys();

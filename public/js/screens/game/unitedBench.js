@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from '../../../vendor/hooks.module.js';
 import { t } from '../../../../shared/i18n.js';
 import { UNITED } from '../../../../shared/united.js';
+import { LAST_KNIGHT } from '../../../../shared/lastKnight.js';
 import { html, Icon } from '../../ui/components.js';
 import { SquareOperatorThumb } from '../../ui/gameComponents.js';
 import { actions } from '../../ui/gameActions.js';
@@ -18,7 +19,7 @@ const PAGE = 8;
 
 export function unitedState(bandId, field, snap) {
   const u = snap?.united;
-  if (bandId !== UNITED || !field?.battleId || field.local || field.prep || field.live === false
+  if ((bandId !== UNITED && bandId !== LAST_KNIGHT) || !field?.battleId || field.local || field.prep || field.live === false
       || field.fieldId !== snap?.fieldId || u?.battleId !== field.battleId || !Array.isArray(u.roster)) return null;
   return u;
 }
@@ -84,7 +85,7 @@ export function UnitedBench({ state, current, view, host, ownerId, shown, record
     closePanels();
     if (e) {
       e.preventDefault();
-      pointer.current = { id: e.pointerId, uid: p.uid, x: e.clientX, y: e.clientY, toggle: selected === p.uid };
+      pointer.current = { id: e.pointerId, touch: e.pointerType === 'touch', uid: p.uid, x: e.clientX, y: e.clientY, toggle: selected === p.uid };
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* window listeners still handle release */ }
     }
     select(!e && selected === p.uid ? null : p.uid);
@@ -197,7 +198,8 @@ export function UnitedBench({ state, current, view, host, ownerId, shown, record
   const thumb = id => html`<${SquareOperatorThumb} id=${id} rec=${shown(id)} ownerId=${ownerId} />`;
   return html`
     <section ref=${tray} class=${'united-bench' + (ghost?.recall && ghost.over ? ' is-receiving' : '')}
-        aria-label=${t('整备区')} title=${t('拖上战场部署，拖回整备区撤退')} onContextMenu=${e => { e.preventDefault(); clear(); }}>
+        aria-label=${t('整备区')} title=${t('拖上战场部署，拖回整备区撤退')}
+        onContextMenu=${e => { e.preventDefault(); if (!pointer.current?.touch) clear(); }}>
       <div class="united-bench__count"><span>${t('整备区')}</span><b class="num">${state.count}/${state.cap}</b></div>
       ${!bench.length ? html`<span class="united-bench__empty">${t('将干员拖到这里撤退')}</span>` : null}
       ${last ? html`<button class="united-bench__page" disabled=${!index} aria-label=${t('上一页')} onClick=${() => turn(-1)}><${Icon} name="chevronLeft" /></button>` : null}
@@ -205,13 +207,17 @@ export function UnitedBench({ state, current, view, host, ownerId, shown, record
         const name = shown(p.id)?.name || t('干员');
         const blocked = p.cooldown > 0 ? t('再部署') + ' ' + p.cooldown + 's'
           : state.count >= state.cap ? t('已达到部署上限') : !p.tiles?.length ? t('无法部署在该位置') : '';
-        const label = blocked ? name + ' · ' + blocked : name;
+        const hp = Number.isFinite(p.hpPct) ? Math.max(1, Math.round(p.hpPct * 100)) + '%' : '';
+        const label = [name, hp, blocked].filter(Boolean).join(' · ');
+        // Several touch browsers also fire a detail=0 click after the pointer press.
+        // Only keyboard activation should call pickup without a pointer.
         return html`<button key=${p.uid} type="button" class="united-bench__op" data-uid=${p.uid}
             aria-pressed=${p.uid === selected} title=${label} aria-label=${label} disabled=${!!blocked}
             onPointerDown=${e => { if (e.button === 0 && e.isPrimary !== false) pickup(p, e); }}
-            onClick=${e => { if (!e.detail) pickup(p); }}>
+            onClick=${e => { if (!e.detail && !e.pointerType) pickup(p); }}>
           ${thumb(p.id)}
           ${p.cooldown > 0 ? html`<b class="united-bench__cd num">${p.cooldown}</b>` : null}
+          ${hp ? html`<span class="united-bench__hp" style=${{ width: hp }}></span>` : null}
         </button>`;
       })}
       ${last ? html`<button class="united-bench__page" disabled=${index === last} aria-label=${t('下一页')} onClick=${() => turn(1)}><${Icon} name="chevronRight" /></button>` : null}

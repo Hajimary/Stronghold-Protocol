@@ -10,18 +10,23 @@ export function battleLayerView(battle) {
     if (typeof battle.on === 'function') {
       cached.set(battle, state);
       battle.on('bondLayersChanged', () => { state.dirty = true; });
+      battle.on('knightBondChanged', () => { state.dirty = true; });
     }
   }
   if (state.dirty) {
-    const layers = {};
+    const layers = {}, membership = {};
     for (const ps of battle.players) {
       const start = ps.input?.bonds;
       for (const [id, b] of Object.entries(ps.bonds || {})) {
+        if (ps.knightCards && b.count !== start?.[id]?.count && Number.isInteger(b.count)) {
+          (membership[ps.playerId] ||= {})[id] = { count: b.count, tier: b.tier, active: b.active };
+        }
         if (b.layers > (start?.[id]?.layers || 0)) (layers[ps.playerId] ||= {})[id] = b.layers;
       }
     }
     const tempLayers = battle.tempLayersSnapshot?.() || {};
     state.view = Object.keys(layers).length || Object.keys(tempLayers).length ? { layers, tempLayers } : null;
+    if (Object.keys(membership).length) state.view = { layers, tempLayers, membership };
     state.dirty = false;
   }
   return state.view;

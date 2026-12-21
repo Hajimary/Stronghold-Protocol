@@ -5,6 +5,7 @@
 //     effects' file list, DESIGN §33.1) with every art URL carrying its hash segment, the committed files untouched;
 //   * the ~hash routes of static.js / media.js — the segment stripped, `immutable` only when it names the file's bytes,
 //     the current file with `no-cache` otherwise; content ETags; the plain URLs as before.
+import { LAST_KNIGHT } from '../shared/lastKnight.js';
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -443,6 +444,7 @@ test('optional Vigil Move uses all three installed files, a shared model hash an
 test('United portrait and the KG01 model register independently and share the model hash only across its three files', async t => {
   const stem = '/assets/spine/token/' + MINER + '/' + MINER;
   const portrait = '/assets/band/' + UNITED + '.webp';
+  const knight = '/assets/band/' + LAST_KNIGHT + '.webp';
   const source = JSON.stringify({ tokens: {}, bands: { existing: '/assets/band/existing.png' } });
   const dir = tree({ 'data/assets.json': source, ['public' + stem + '.skel']: '{}', ['public' + stem + '.png']: 'png',
     ['public' + portrait]: 'head', 'data/local-assets.json': '{}', 'unknown.zip': 'not the original' });
@@ -460,9 +462,12 @@ test('United portrait and the KG01 model register independently and share the mo
   const incomplete = await served(false);
   assert.equal(incomplete.tokens[MINER], undefined);
   assert.equal(incomplete.bands[UNITED], portrait);
+  assert.equal(incomplete.bands[LAST_KNIGHT], undefined);
+  fs.writeFileSync(path.join(publicDir, knight), 'helmet');
   assert.equal(incomplete.bands.existing, '/assets/band/existing.png');
   fs.writeFileSync(path.join(publicDir, stem + '.atlas'), 'model');
   const hashed = await served({ cacheFile: null, delayMs: 0 });
+  assert.match(hashed.bands[LAST_KNIGHT], /^\/assets\/~[a-f0-9]{16}\/band\/band_last_knight\.webp$/);
   const model = hashed.tokens[MINER].spine;
   assert.equal(model.skelFormat, 'json');
   assert.match(model.skel, /^\/assets\/~[a-f0-9]{16}\//);

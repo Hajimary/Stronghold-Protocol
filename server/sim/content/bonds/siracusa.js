@@ -50,4 +50,5 @@ export function installSiracusaDeployment(battle, pid, bb, members, stealth = fa
       if (stealth) resize(battle, unit, unit.findBuff(STEALTH), dur);
     }
   }, { priority: -100 });
+  return () => { stealth = true; };
 }

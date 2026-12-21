@@ -10,6 +10,7 @@ import { deriveSeed } from '../../sim/rng.js';
 import { OK, fail } from './common.js';
 import { bossLayerGainsEnabled } from '../finalAssault.js';
 import { onHumanEmote } from '../botEmotes.js';
+import { knightShopAction } from '../knightShop.js';
 import { interactiveIntent } from '../interactive.js';
 
 export class MatchIntents {
@@ -31,6 +32,7 @@ export class MatchIntents {
       case 'g.buy': return ps.buy(msg.slot);
       case 'g.command': return ps.useCommand(msg.effectId, msg.target);
       case 'g.commandChoice': return ps.pickCommand(msg.choiceId, msg.idx);
+      case 'g.knightShop': return knightShopAction(ps, msg.action);
       case 'g.refresh': return ps.refresh();
       case 'g.freeze': return ps.freeze();
       case 'g.levelUp': return ps.levelUp();

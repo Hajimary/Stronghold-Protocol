@@ -161,6 +161,7 @@ export class PlayerState {
     this.alive = true;
     this.lp = 0;
     this.bandId = null;
+    this.renown = 0;
     this.belloneHunted = false;
     this.unitedSaved = false;
     this.command = null;
@@ -250,11 +251,12 @@ export class PlayerState {
     this.effects = [];
     /** active bounties: { id, card, roundsLeft, chooser } */
     this.bounties = [];
+    this.knightSlugs = null;
     /**
-     * The open personal choice of the Art 教鞭 (Match.offerBountyChoice): up to three cards.bounty entries the owner picks one
+     * The open personal choice of 教鞭 (up to three cards) or 最后的骑士 (six options) the owner picks one
      * of with `g.choice { idx, choiceId }` — m.private only; Ready is refused while it is open, the prep's deadline (or the
      * bot) resolves it
-     * @type {null | { id: string, round: number, sourceItemId: string, cards: any[] }}
+     * @type {null | { id: string, round: number, sourceItemId: string|null, knight?: boolean, cards: any[] }}
      */
     this.personalChoice = null;
     /** free-form match-long content counters (ctx.counter / setCounter), including band:cathy:cellTaken (#677) */

@@ -22,6 +22,10 @@ export default {
   // second (PRTS: "防御力加成每秒更新一次"). Trait note: every normal attack hits twice at 50 % (GRAVEL_HIT_DMG_MUL above).
   chess_char_2_12_a: (bb, chess) => {
     const t = talentBb(chess, 0);
+    const support = (battle, unit) => {
+      const d = num(t.def), lim = t['cond.cost'];
+      if (d && lim != null) installAura(battle, unit, { key: 'talent:gravel', value: d, select: (a) => num(a.def?.stats?.cost, Infinity) <= num(lim), mods: { defPct: d } });
+    };
     // 鼠群 stays reachable when 影袭 is the chess default (规程).
     const rats = {
         kind: 'duration', activateOnDeploy: true, duration: num(bb.duration, 10), spCost: 0, spType: 'none', trigger: 'NEVER',
@@ -31,7 +35,7 @@ export default {
           if (!(total > 0) || !(dur > 0)) return;
           let k = 0;
           battle.addBuff(unit, {
-            key: 'gravel:rats', shield: total, duration: dur, interval: 1, visible: true, tags: ['skill'],
+            key: 'gravel:rats', shield: total, data: { total }, duration: dur, interval: 1, visible: true, tags: ['skill'],
             // PRTS: "屏障最大容量每秒更新一次；受到伤害后，剩余容量根据屏障最大容量等比变化" — the capacity steps down
             // once per second and what is left of the barrier scales with it (never a plain cap)
             onTick: ({ unit: u, buff }) => {
@@ -55,12 +59,12 @@ export default {
           onStart({ battle, unit }) {
             const v = num(bb.def), dur = num(bb.duration);
             if (!(v > 0) || !(dur > 0)) return;
-            let k = 0;
             battle.addBuff(unit, {
-              key: 'gravel:shadow', duration: dur, mods: { defPct: v }, interval: 1, visible: true, tags: ['skill'],
+              key: 'gravel:shadow', duration: dur, data: { ticks: 0 }, mods: { defPct: v }, interval: 1, visible: true, tags: ['skill'],
               onTick: ({ unit: u, buff }) => {
-                k++;
-                buff.mods = { defPct: v * Math.max(0, dur - k) / dur };
+                const current = u.skill.bb;
+                const duration = num(current.duration, dur);
+                buff.mods = { defPct: num(current.def, v) * Math.max(0, duration - ++buff.data.ticks) / duration };
                 u.markDirty();
               },
             });
@@ -69,11 +73,20 @@ export default {
           onEnd({ battle, unit }) { battle.removeBuff(unit, 'gravel:shadow'); },
         },
       },
+      onElite(battle, unit) {
+        support(battle, unit);
+        // Preserve spent barrier and the number of decay ticks. No fresh deployment.
+        const rats = unit.findBuff('gravel:rats'), shadow = unit.findBuff('gravel:shadow');
+        if (rats?.data?.total > 0) rats.shield *= unit.s.maxHp * num(bb.hp_ratio) / rats.data.total;
+        if (shadow && bb.duration > 0) {
+          shadow.timeLeft = unit.skill.timeLeft;
+          shadow.mods = { defPct: num(bb.def) * Math.max(0, bb.duration - shadow.data.ticks) / bb.duration };
+        }
+      },
       talents: [{ install(battle, unit) {
         const c = num(t.cost);
         if (c) unit.base.cost = Math.max(0, unit.base.cost + c);
-        const d = num(t.def), lim = t['cond.cost'];
-        if (d && lim != null) installAura(battle, unit, { key: 'talent:gravel', value: d, select: (a) => num(a.def?.stats?.cost, Infinity) <= num(lim), mods: { defPct: d } });
+        support(battle, unit);
       } }],
     };
   },

@@ -51,6 +51,8 @@
 import { keepsFunds } from './bandCommands.js';
 import { PHASE } from '../../shared/constants.js';
 import { UNITED } from '../../shared/united.js';
+import { EXTERNAL_COST } from '../../shared/lastKnight.js';
+import { renownSlot } from './knightShop.js';
 import { collectViolations } from './invariants.js';
 import { mergeTile, pieceDir, canPlace, placeClass } from './board.js';
 import { bossPoolHp, hiddenEligible } from './finalAssault.js';
@@ -213,12 +215,14 @@ export function attachAudit(m, { invariants = true, limit = 200 } = {}) {
     wrap(ps, 'buy', function (orig, slotIdx) {
       const slot = ps.shop.slots[slotIdx];
       const price = slot && !slot.sold ? ps.priceOf(slot) : null;
-      const f0 = ps.funds;
+      const renown = renownSlot(ps, slot);
+      const f0 = renown ? ps.renown : ps.funds;
       const fx = hasSpendEffects(m, ps);
       const res = orig(slotIdx);
       if (res && res.ok) check('buy', () => {
         if (!slot || !slot.sold) fail(`${ps.playerId}: bought slot ${slotIdx} is not marked sold`);
-        if (ps.funds !== f0 - price && !fx && !hasSpendEffects(m, ps)) fail(`${ps.playerId}: buy paid ${f0 - ps.funds}, price ${price}`);
+        const paid = f0 - (renown ? ps.renown : ps.funds);
+        if (paid !== price && !fx && !hasSpendEffects(m, ps)) fail(`${ps.playerId}: buy paid ${paid}, price ${price}`);
       });
       return res;
     });
@@ -234,14 +238,19 @@ export function attachAudit(m, { invariants = true, limit = 200 } = {}) {
       });
       return res;
     });
-    wrap(ps, 'refresh', function (orig) {
+    wrap(ps, 'refresh', function (orig, opts) {
       const free = ps.shop.freeRefreshes > 0;
+      const renown = ps.renown;
       const f0 = ps.funds;
       const fr0 = ps.shop.freeRefreshes;
       const fx = hasSpendEffects(m, ps);
-      const res = orig();
+      const res = orig(opts);
       if (res && res.ok && !fx && !hasSpendEffects(m, ps)) check('refresh', () => {
         const paid = f0 - ps.funds;
+        if (opts?.external) {
+          if (paid !== 0 || renown - ps.renown !== EXTERNAL_COST || ps.shop.freeRefreshes !== fr0) fail(`${ps.playerId}: incorrect external recruitment payment`);
+          return;
+        }
         if (free ? paid !== 0 || ps.shop.freeRefreshes !== fr0 - 1 : paid !== gd.refreshPrice) fail(`${ps.playerId}: refresh (free ${free}) paid ${paid}`);
       });
       return res;
