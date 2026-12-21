@@ -11,6 +11,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { KNIGHT_BOND, LAST_KNIGHT } from '../../shared/lastKnight.js';
+import { richTextPlain } from '../../public/js/ui/richText.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const readJson = (p) => JSON.parse(readFileSync(path.join(ROOT, p), 'utf8'));
@@ -202,6 +204,30 @@ test('a teammate\'s unit on a shared field: the chip and the popup it opens name
   // without the temporary layers the chip would name no stage while the popup shows 阶段 Ⅰ
   assert.match(label(playerBonds({ pub, myId: 'a', ownerId: 'b', live }), 'visiShip'), /，已激活$/);
 }));
+
+for (const [period, damage] of [['v3_1', '65%'], ['v3_1_1', '55%']]) {
+  test(period + ': the six-member Kazimierz tooltip follows the owner, including a teammate without a visible board', t => {
+    const bonds = readJson('data/versions/act3autochess-' + period + '/bonds.json');
+    data.setContent({ id: 'kazimierz-' + period, values: { bonds } });
+    t.after(() => data.setContent(null));
+    const entry = { bondId: KNIGHT_BOND, count: 6, tier: 2, active: true, layers: 10 };
+    const players = [{ playerId: 'a', bandId: LAST_KNIGHT, bonds: [entry] }, { playerId: 'b', bandId: null, bonds: [entry] }];
+    const description = props => richTextPlain([...walk(BondPopup({ ...props, onClose() {} }))]
+      .find(v => hasClass(v, 'bpop__desc')).props.text);
+    const popup = (myId, ownerId) => description(popupView({
+      open: { id: KNIGHT_BOND, ownerId }, pub: { players }, priv: players.find(p => p.playerId === myId), myId,
+    }));
+    const normal = popup('b', 'b');
+    const knight = popup('a', 'a');
+    assert.match(normal, /召唤整备区最右侧/);
+    assert.doesNotMatch(knight, /召唤|最右侧/);
+    assert.ok(knight.includes('+60%') && knight.includes('30秒') && knight.includes(damage + '的真实伤害'));
+    assert.equal(popup('b', 'a'), knight);
+    assert.equal(popup('a', 'b'), normal);
+    assert.equal(description({ bondId: KNIGHT_BOND, entry, priv: { bandId: LAST_KNIGHT } }), knight);
+    assert.equal(description({ bondId: KNIGHT_BOND, entry }), normal);
+  });
+}
 
 test('盟约 (default data, no phase table): no numeral and no 阶段 tag at any tier (§37.342)', () => {
   const entry = { bondId: 'swiftShip', count: 2, tier: 1, active: true, layers: 85, thresholds: [2] };

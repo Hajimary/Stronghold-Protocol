@@ -72,7 +72,7 @@ for (const period of ['v3_1', 'v3_1_1']) {
     assert.equal(knights.length, 20);
     const tiers = new Map();
     for (const c of knights) {
-      const kills = c.isGolden ? 7 : 0;
+      const kills = c.isGolden ? 5 : 0;
       const blocks = panelBlocks({ chess: c, piece: piece(c, kills) });
       assert.equal(blocks.length, 1, c.name);
       const { rows } = blocks[0].props.traits;
@@ -87,7 +87,7 @@ for (const period of ['v3_1', 'v3_1_1']) {
     assert.equal(new Set([...tiers.values()].map(r => r[0])).size, 10);
     assert.equal(new Set([...tiers.values()].map(r => r[2])).size, 10);
     const other = Object.values(chess).find(c => !isKnight(c));
-    assert.equal(knightTraits({ ...other, bonds: ['kazimierzShip'] }, rank(12)), null, 'equipment cannot grant promotion');
+    assert.equal(knightTraits({ ...other, bonds: ['kazimierzShip'] }, rank(7)), null, 'equipment cannot grant promotion');
     const c = knights.find(c => !c.isGolden);
     const pieces = new Map([[7, { piece: piece(c, 2) }]]);
     const own = resolveDetail({ kind: 'piece', uid: 7 }, pieces);
@@ -101,15 +101,15 @@ for (const period of ['v3_1', 'v3_1_1']) {
   });
 }
 
-test('0 → 3 → 7 → 12 personal kills, retained elite, replaced first rank and no 13/12 display', () => {
+test('0 → 3 → 5 → 7 personal kills, retained elite, replaced first rank and no 8/7 display', () => {
   const c = { charId: 'char_237_gravel', bonds: ['kazimierzShip'] };
-  for (const [kills, next, active] of [[0, 3, []], [2, 3, []], [3, 7, [1]], [6, 7, [1]], [7, 12, [1, 2]],
-    [11, 12, [1, 2]], [12, undefined, [2, 3]], [15, undefined, [2, 3]]]) {
+  for (const [kills, next, active] of [[0, 3, []], [2, 3, []], [3, 5, [1]], [4, 5, [1]], [5, 7, [1, 2]],
+    [6, 7, [1, 2]], [7, undefined, [2, 3]], [8, undefined, [2, 3]]]) {
     const traits = knightTraits(c, rank(kills));
     assert.equal(traits.next, next);
-    assert.deepEqual(traits.rows.map(r => r.goal), [3, 7, 12]);
+    assert.deepEqual(traits.rows.map(r => r.goal), [3, 5, 7]);
     assert.deepEqual(traits.rows.filter(r => r.active).map(r => r.stars), active);
-    assert.equal(traits.rows[0].replaced, kills >= 12);
+    assert.equal(traits.rows[0].replaced, kills >= 7);
     const view = [...walk(KnightTraits({ traits }))];
     assert.equal(view.find(v => v.props?.role === 'status').props.children,
       next ? '悬赏经验 ' + kills + ' / ' + next : '悬赏经验 ' + kills + ' · 已满星');

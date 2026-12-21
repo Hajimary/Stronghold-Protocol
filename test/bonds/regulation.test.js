@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadData } from '../../server/data.js';
+import { LAST_KNIGHT } from '../../shared/lastKnight.js';
 import { setGameData } from '../../server/sim/content/support/index.js';
 import { acquireTargets } from '../../server/sim/ai.js';
 import { enemyStealthed } from '../../server/sim/targeting.js';
@@ -1077,6 +1078,32 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     h.step();
     close(before - e.hp, 100 + 0.65 * u.s.atk, 'a periodic hit is still output damage');
     assert.equal(h.b.errorCount, 0, JSON.stringify(h.b.errors));
+  });
+
+  test('最后的骑士 disables only its own six-member substitution on a shared field', t => {
+    const bench = id => ({ handPieces: [{ slot: 3, id, bonds: ['kazimierzShip'], position: 'MELEE' }] });
+    const h = fight(t, {
+      players: [
+        { playerId: 'p1', seat: 0, side: 'L', bandId: LAST_KNIGHT, bonds: { kazimierzShip: bond(6) }, contentInfo: bench('manual') },
+        { playerId: 'p2', seat: 1, side: 'R', bonds: { kazimierzShip: bond(6) }, contentInfo: bench('auto') },
+      ],
+      pieces: [
+        piece('knight', ['kazimierzShip'], { col: 4, uid: 1 }),
+        piece('teammate', ['kazimierzShip'], { col: 5, ownerId: 'p2', uid: 2 }),
+        piece('manual', ['kazimierzShip'], { bench: true }),
+        piece('auto', ['kazimierzShip'], { bench: true, ownerId: 'p2' }),
+      ],
+    });
+    h.step();
+    const target = tank(h, [9, 16]);
+    for (const id of ['knight', 'teammate']) {
+      const u = h.unit(id);
+      close(physLoss(h, u, target), 100 + 0.65 * u.s.atk, 'both players retain the true damage window');
+      h.b.kill(u);
+    }
+    assert.equal(living(h, 'manual').length, 0);
+    assert.equal(living(h, 'auto').length, 1);
+    assert.equal(living(h, 'auto')[0].ownerId, 'p2');
   });
 
   test('卡西米尔_2 window stays on this player', (t) => {

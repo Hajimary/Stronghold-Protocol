@@ -1,7 +1,7 @@
 // Production third-period kits, including their preferred and alternate skills.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LAST_KNIGHT, KNIGHT_BOND } from '../../shared/lastKnight.js';
+import { LAST_KNIGHT, KNIGHT_BOND, KNIGHT_GOALS } from '../../shared/lastKnight.js';
 import { UNITED } from '../../shared/united.js';
 import { isolateUnited } from '../../server/sim/content/bands/unitedSolo.js';
 import { getVersionData } from '../../server/data.js';
@@ -19,7 +19,7 @@ const hits = (h, u) => h.hooksOf('damaged').filter(c => c.source === u && c.dmg.
 
 const bond = (count, tier = 0) => ({ count, tier, active: tier > 0, layers: 0 });
 function advance(h, u, rank) {
-  const threshold = [0, 3, 7, 12][rank];
+  const threshold = KNIGHT_GOALS[rank - 1];
   for (let i = u.knightKills || 0; i < threshold; i++) awardKnightStar(h.b, u);
   assert.equal(u.knightStars, rank);
 }

@@ -69,7 +69,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     const worn = first.items.map(i => i.uid);
     assert.equal(worn.length, ps.gd.equipSlots(first.id));
     const items = [delayed, immediate].map(id => giveItem(m, ps, id, 'temp'));
-    for (const [kills, rank] of [[0, 0], [6, 1], [7, 2]]) {
+    for (const [kills, rank] of [[0, 0], [4, 1], [5, 2], [7, 3]]) {
       for (const [i, knight] of knights.entries()) {
         for (let k = knight.knightKills || 0; k < kills; k++) creditKnightKill(ps, knight.uid);
         for (const item of items) {

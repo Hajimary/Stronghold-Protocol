@@ -2,7 +2,7 @@
 // can grant bond membership, but never changes which operators can rank up.
 export const LAST_KNIGHT = 'band_last_knight';
 export const KNIGHT_BOND = 'kazimierzShip';
-export const KNIGHT_GOALS = Object.freeze([3, 7, 12]);
+export const KNIGHT_GOALS = Object.freeze([3, 5, 7]);
 export const EXTERNAL_COST = 2;
 export const KNIGHT_EXCHANGE = 2;
 const knights = new Set([

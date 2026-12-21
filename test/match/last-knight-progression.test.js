@@ -16,6 +16,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
       const gd = new GameData(data, mode.modeId);
       assert.equal(gd.bandAllowed(LAST_KNIGHT), mode.type !== 'LOCAL' && mode.modeId !== 'mode_training_2');
       assert.equal(gd.band(LAST_KNIGHT).totalHp, gd.defaultStartLp);
+      assert.match(gd.band(LAST_KNIGHT).desc, /亲手击杀3、5、7个悬赏目标/);
     }
     const opts = { data, mode: 'solo', modeId: 'mode_single_1', seed: 11, fake: true };
     const h = makeMatch(opts), control = makeMatch(opts);
@@ -93,7 +94,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     const viviana = give(m, ps, 'chess_char_5_11_a');
     const fire = give(m, ps, 'chess_char_5_24_a');
     give(m, ps, 'chess_char_4_12_a');
-    const kills = [viviana, fire].flatMap(p => Array.from({ length: 12 }, () => ({ uid: p.uid })));
+    const kills = [viviana, fire].flatMap(p => Array.from({ length: 7 }, () => ({ uid: p.uid })));
     m.lastResults = new Map([[ps.playerId, { knightKills: kills }]]);
     for (const preview of [true, false]) {
       const { bonds } = uniteBattleOpts(m, { helpers: [ps], leaked: [] }, 90, { preview }).players[0];
@@ -125,19 +126,19 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     const fire = give(m, ps, 'chess_char_5_24_a', 'board', legalTileFor(m, ps, 'chess_char_5_24_a'));
     assert.equal(knightView(other, fire), null);
     assert.equal(computeBonds(m.gd, ps).arcaneShip.count, 1);
-    const main = { knightKills: Array.from({ length: 12 }, () => ({ uid: viviana.uid })) };
+    const main = { knightKills: Array.from({ length: 7 }, () => ({ uid: viviana.uid })) };
     m.lastResults = new Map([[ps.playerId, main]]);
     const input = uniteBattleOpts(m, { helpers: [ps], leaked: [] }, 90, { preview: true }).players[0];
     assert.equal(input.bonds.arcaneShip.count, 3);
     assert.equal(input.bonds.arcaneShip.tier, 2);
     assert.equal(ps.bonds.arcaneShip.count, 1);
     assert.equal(knightView(ps, viviana).knightStars, 0);
-    for (let k = 1; k <= 12; ++k) {
+    for (let k = 1; k <= 7; ++k) {
       creditKnightKill(ps, viviana.uid);
       const bonds = computeBonds(m.gd, ps);
-      assert.equal(bonds.arcaneShip.count, k < 3 ? 1 : k < 12 ? 2 : 3);
+      assert.equal(bonds.arcaneShip.count, k < 3 ? 1 : k < 7 ? 2 : 3);
       assert.equal(bonds[KNIGHT_BOND].count, k < 3 ? 2 : 3);
-      assert.equal(m.gd.isGolden(viviana.id), k >= 7);
+      assert.equal(m.gd.isGolden(viviana.id), k >= 5);
       assert.equal(knightView(ps, fire).knightStars, 0);
     }
     assert.equal(computeBonds(m.gd, ps).arcaneShip.tier, 2);

@@ -183,26 +183,19 @@ for (const kind of ['fallback', 'engine']) {
     await drag(await tile(10, 5), await center('.united-bench'));
     await wait(3);
     assert.deepEqual((await reqs())[2], ['g.unitedRecall', { battleId: field.battleId, uid: 100 }]);
-    // A knocked-out opening operator reappears in the same private roster. Its exact HP
-    // takes precedence over the visible minimum of the bar, including during cooldown.
-    const fallen = { ...roster[2], uid: 100, hp: 1, hpPct: 1 / 900 };
+    // A defeated knight shows full HP during cooldown, then allows the owner to choose a new tile.
+    const fallen = { ...roster[2], uid: 100, hpPct: 1 };
     const returned = '.united-bench__op[data-uid="100"]';
     await update({ ...snap.united, count: 0, cap: 8, roster: [fallen] });
-    await page.waitForSelector(returned + ':disabled .united-bench__exact', { timeout: 5000 });
-    const info = await page.$eval(returned, el => {
-      const badge = el.querySelector('.united-bench__exact');
-      const cd = el.querySelector('.united-bench__cd');
-      return {
-        title: el.title, label: el.getAttribute('aria-label'), badge: badge.textContent, cooldown: cd.textContent,
-        above: badge.getBoundingClientRect().bottom <= el.getBoundingClientRect().top + .5,
-        width: el.querySelector('.united-bench__hp').getBoundingClientRect().width,
-      };
-    });
+    await page.waitForSelector(returned + ':disabled .united-bench__hp', { timeout: 5000 });
+    const info = await page.$eval(returned, el => ({
+      title: el.title, label: el.getAttribute('aria-label'),
+      cooldown: el.querySelector('.united-bench__cd').textContent,
+      width: el.querySelector('.united-bench__hp').style.width,
+    }));
     assert.equal(info.title, info.label);
-    assert.match(info.title, /1 HP/);
-    assert.doesNotMatch(info.title, /%/);
-    assert.deepEqual([info.badge, info.cooldown, info.above], ['1 HP', '23', true]);
-    assert.ok(info.width >= 1);
+    assert.match(info.title, /100%/);
+    assert.deepEqual([info.cooldown, info.width], ['23', '100%']);
     await update({ ...snap.united, count: 0, cap: 8, roster: [{ ...fallen, cooldown: 0, tiles: roster[1].tiles }] });
     await page.waitForSelector(returned + ':enabled');
     await drag(await center(returned), await tile(11, 5));

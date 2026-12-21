@@ -35,10 +35,11 @@ import { html, BondDisc, bondFrame, Icon, MicroLabel, Tooltip } from './componen
 import { RichText, BondGlyph, GIcon, Sprite, Img, SquareOperatorThumb } from './gameComponents.js';
 import { stripBondList, bondMembers, bondCountCap, bondTier, bondStage, bondPhased, harmonyMembers, HARMONY_BOND, briefingBondTip, diyGetter, diyRecordFor, memberStandIn, standInForText } from './gameLogic.js';
 import { bondIconUrl, uiUrl } from './assetUrls.js';
-import { formatBondEffect } from './richText.js';
+import { formatBondEffect, formatPlaceholder } from './richText.js';
 import { bondEffectRecord } from './bondEffect.js';
 import { data } from '../data.js';
 import { t, tParts, tName } from '../../../shared/i18n.js';
+import { KNIGHT_BOND, LAST_KNIGHT } from '../../../shared/lastKnight.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
 
@@ -250,9 +251,20 @@ export function BondStrip({ bonds, layersDisabled = false, onOpen, openId = null
   return layersDisabled ? html`<${Tooltip} text=${t('层数叠加已禁用')} placement="bottom">${content}<//>` : content;
 }
 
+// The first line is the layer-scaled ATK bonus. Only the six-member clause changes for this owner.
+function popupEffect(bond, layers, bandId) {
+  const text = formatBondEffect(bond, layers);
+  if (bandId !== LAST_KNIGHT || bond.bondId !== KNIGHT_BOND || bond.effectId !== 'bondeffect_kazimierz_2') return text;
+  const bb = bond.bb;
+  const six = t('集齐<@ba.vup>{count}</>名不同的【卡西米尔】干员后，【卡西米尔】干员部署或开启技能后的{seconds}秒内，攻击附带攻击力<@ba.vup>{damage}</>的真实伤害。', {
+    count: bb.power_bond_char_cnt, seconds: bb.ex_damage_duration, damage: formatPlaceholder(bb.ex_atk_scale_base, '0%'),
+  });
+  return text.split(/\r?\n|\\n/, 1)[0] + '\n' + six;
+}
+
 /**
  * Bond detail popup.
- * @param {{ bondId: string, entry?: any, priv?: any, banned?: string[], onClose: Function,
+ * @param {{ bondId: string, entry?: any, priv?: any, bandId?: string|null, banned?: string[], onClose: Function,
  *   onPrevious?: (()=>void)|null, onNext?: (()=>void)|null,
  *   onMember?: (chessId:string, items?:string[]|null, standInFor?:string|null, diy?:any, knight?:any)=>void,
  *   place?: 'left'|'beside'|'besideR'|'right'|'center'|null, over?: boolean, beside?: 'left'|'right'|'center'|null, owner?: string|null, ownerId?: string|null, off?: boolean, morphMode?: string, modal?: boolean, dimUnowned?: boolean }} props
@@ -270,7 +282,7 @@ export function BondStrip({ bonds, layersDisabled = false, onOpen, openId = null
  *   An add-on stays on `off`.
  *   `entry.harmony` (the server's bond views: the +1 调和 added to `count`): 在场 n（含调和 +1） and the 调和 row
  */
-export function BondPopup({ bondId, entry, priv, banned = [], onClose, onMember, place = null, over = false, beside = null, owner = null, ownerId, off = false, coreAbsent = false, morphMode = 'official', modal = false, dimUnowned = true, onPrevious = null, onNext = null }) {
+export function BondPopup({ bondId, entry, priv, bandId = priv?.bandId, banned = [], onClose, onMember, place = null, over = false, beside = null, owner = null, ownerId, off = false, coreAbsent = false, morphMode = 'official', modal = false, dimUnowned = true, onPrevious = null, onNext = null }) {
   const { record: b, count, thresholds: th, tier: reachedTier, stage: reachedStage, phased, layers, tempLayers, total } = bondDisplay(bondId, entry);
   if (!b) return null;
   // A greyed regulation core has its own explanation, distinct from a mode-disabled bond.
@@ -337,7 +349,7 @@ export function BondPopup({ bondId, entry, priv, banned = [], onClose, onMember,
   <div class="bpop__body">
   ${coreAbsent ? html`<p class="bpop__off" role="note">${briefingBondTip(b.name, 'off', 0, true)}</p>` : modeOff ? html`<p class="bpop__off" role="note">${t('本模式下该盟约不会激活（其干员仍可能因所属的其他盟约出现）')}</p>` : null}
     <section class="bpop__sec">
-      <${RichText} as="p" text=${formatBondEffect(b, total)} class="bpop__desc" />
+      <${RichText} as="p" text=${popupEffect(b, total, bandId)} class="bpop__desc" />
     </section>
     <section class="bpop__sec">
       ${harmony ? (harmonyBy.length

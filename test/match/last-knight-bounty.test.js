@@ -177,8 +177,8 @@ test('final and hidden battles keep existing contracts without new offers, teamm
   }
 });
 
-test('repeated 1-fund contracts remain distinct and grant 3/7/12 live ranks only to the direct killer', t => {
-  const { m, ps } = setup(t);
+for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) test(version + ' repeated 1-fund contracts grant 3/5/7 live ranks only to the direct killer', t => {
+  const { m, ps } = setup(t, { version });
   const piece = give(m, ps, 'chess_char_2_06_a', 'board', [10, 5]);
   const second = give(m, ps, 'chess_char_1_04_a', 'hand');
   const sameBounty = ps.personalChoice.cards[1];
@@ -196,8 +196,8 @@ test('repeated 1-fund contracts remain distinct and grant 3/7/12 live ranks only
     for (const enemy of [...b.enemies]) {
       b.kill(enemy, op);
       kills++;
-      assert.equal(op.knightStars, kills < 3 ? 0 : kills < 7 ? 1 : kills < 12 ? 2 : 3);
-      assert.equal(m.gd.isGolden(op.defId), kills >= 7);
+      assert.equal(op.knightStars, kills < 3 ? 0 : kills < 5 ? 1 : kills < 7 ? 2 : 3);
+      assert.equal(m.gd.isGolden(op.defId), kills >= 5);
       const events = JSON.parse(JSON.stringify(b.drainEvents())).filter(keepEarly);
       assert.equal(events.filter(e => e[0] === 'knightRank').length, 1, 'also update between promotions');
       noteKnightUnits(tracked, { events });
@@ -218,7 +218,7 @@ test('repeated 1-fund contracts remain distinct and grant 3/7/12 live ranks only
     m.settle();
     assert.equal(piece.knightKills, kills);
     assert.equal(piece.knightStars || 0, op.knightStars);
-    assert.equal(m.gd.isGolden(piece.id), kills >= 7);
+    assert.equal(m.gd.isGolden(piece.id), kills >= 5);
     assert.equal(second.knightKills || 0, 0);
     assert.equal(ps.pendingFunds, 1);
     assert.equal(ps.renown, kills + round * 3);
@@ -228,7 +228,7 @@ test('repeated 1-fund contracts remain distinct and grant 3/7/12 live ranks only
 test('a rank gained at home carries to 联防 before settlement and replaying that field cannot add a rank or another claim', t => {
   const { m, ps, other } = setup(t);
   const piece = give(m, ps, 'chess_char_2_06_a', 'board', [10, 5]);
-  Object.assign(piece, { knightKills: 6, knightStars: 1 });
+  Object.assign(piece, { knightKills: 4, knightStars: 1 });
   pick(m, ps, 1);
   const { b, op } = field(m, ps);
   b.kill(b.enemies[0], op);
@@ -240,13 +240,14 @@ test('a rank gained at home carries to 联防 before settlement and replaying th
     const opts = m._uniteOpts(plan, 100, restart);
     const card = opts.players[0].units.find(u => u.uid === piece.uid);
     assert.equal(card.knightStars, 2);
-    assert.equal(card.knightKills, 7);
+    assert.equal(card.knightKills, 5);
     assert.ok(m.gd.isGolden(card.chessId));
-    assert.equal(piece.knightKills, 6);
+    assert.equal(piece.knightKills, 4);
     assert.equal(ps.renown, 0);
   }
   m.settle(plan, { perPlayer: { [ps.playerId]: { creditedKills: 1, leaked: [] } } });
-  assert.equal(piece.knightKills, 7);
+  assert.equal(piece.knightKills, 5);
+  assert.equal(piece.knightStars, 2);
   assert.equal(ps.renown, 4);
 });
 

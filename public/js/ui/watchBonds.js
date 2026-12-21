@@ -292,12 +292,13 @@ export function toggleBond(open, id, ownerId, from) {
  *   units?: any[]|null, knights?: Map<number, any>|null, current?: Record<string, Record<string, number>>|null, temporary?: Record<string, Record<string, number>>|null, live?: Record<string, Record<string, number>>|null }} o — units: the owner's operators in the
  *   battle on screen (battle/runner.js ownerOps; null outside client-side combat); live: the runner's bondLayers (null
  *   outside a battle)
- * @returns {{ bondId: string, ownerId: string, self: boolean, name: string|null, entry: any, priv: any }|null}
+ * @returns {{ bondId: string, ownerId: string, bandId: string|null, self: boolean, name: string|null, entry: any, priv: any }|null}
  */
 export function popupView({ open, pub, priv = null, myId, field = null, units = null, knights = null, live = null, temporary = null, current = null }) {
   if (!isObj(open) || typeof open.id !== 'string' || !open.id) return null;
   const ownerId = typeof open.ownerId === 'string' && open.ownerId ? open.ownerId : myId;
   const self = ownerId === myId;
+  const bandId = (self ? priv?.bandId : null) ?? playersOf(pub).find(p => p.playerId === ownerId)?.bandId ?? null;
   const entry = playerBonds({ pub, priv, myId, ownerId, live, temporary, current }).find((b) => isObj(b) && b.bondId === open.id) || null;
   let roster = self ? priv : ownerBoard(field, ownerId, units, knights);
   if (self && priv && knights?.size) {
@@ -308,5 +309,5 @@ export function popupView({ open, pub, priv = null, myId, field = null, units = 
     };
     roster = { ...priv, board: priv.board?.map(ranked), hand: priv.hand?.map(ranked) };
   }
-  return { bondId: open.id, ownerId, self, name: self ? null : nameOf(pub, ownerId), entry, priv: roster };
+  return { bondId: open.id, ownerId, bandId, self, name: self ? null : nameOf(pub, ownerId), entry, priv: roster };
 }

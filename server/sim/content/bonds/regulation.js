@@ -706,6 +706,8 @@ function kazimierzPower(battle, pid, bb, members) {
     if (kazimierzRiderDefers(dmg)) battle.after(0, deal, { owner: u });
     else deal();
   });
+  // 最后的骑士 keeps its full damage window, but the owner chooses who occupies a vacated tile.
+  if (battle.getPlayer(pid)?.bandId === LAST_KNIGHT) return;
   const ops = new Set(members.filter((u) => S.isOp(u) && S.isGroundOp(u)));
   battle.on('death', (c) => {
     const u = c.unit;

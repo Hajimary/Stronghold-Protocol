@@ -96,9 +96,7 @@ export class BattleDeploy {
     const restoreLater = this.kind === 'unite' && this._startDeploying;
     if (!restoreLater && cs && u.kind === 'op' && Number.isFinite(cs.hpPct) && cs.hpPct > 0) u.hp = u.s.maxHp * Math.min(1, cs.hpPct);
     if (knight) {
-      const wounds = first ? cs?.hpPct : u.mem.knightHpPct;
-      if (wounds === 0) u.hp = 1;
-      else if (!first && wounds > 0) u.hp = u.s.maxHp * wounds;
+      if (!first && u.mem.knightHpPct > 0) u.hp = u.s.maxHp * u.mem.knightHpPct;
       delete u.mem.knightHpPct;
     }
     // The marked Leithania pursuers are continuous entities, not deployment-tile occupants. Their exact death-site
@@ -160,9 +158,11 @@ export class BattleDeploy {
   }
 
   _remove(unit, reason, killer = null, permanent = false, dying = false) {
-    // Preserve voluntary wounds before removing buffs. Let immediate revives use their own HP.
+    // Player recalls heal. Other withdrawals preserve the pre-buff-removal ratio, and revives choose their own HP.
     const fallen = reason === 'killed' && !permanent && returnsOnDefeat(unit);
-    if (!fallen && knightOperator(unit)) unit.mem.knightHpPct = Math.max(0, Math.min(1, unit.hpRatio));
+    if (!fallen && knightOperator(unit)) {
+      unit.mem.knightHpPct = reason === 'recall' ? 1 : Math.max(0, Math.min(1, unit.hpRatio));
+    }
     this._cutAttackStand(unit);
     unit.alive = false;
     unit.removeReason = reason;
@@ -243,7 +243,7 @@ export class BattleDeploy {
     // A hand switch temporarily marks the carrier removed. Keep its identity and remaining
     // timer in the owner's tray only when it is still off the field after all revive hooks.
     if (!unit.alive && !permanent && reason === 'killed' && unit.kind === 'op' && Number.isFinite(unit.respawnAt)) {
-      if (fallen) unit.mem.knightHpPct = 0;
+      if (fallen) unit.mem.knightHpPct = 1;
       if (fallen || unit.player?.bandId === UNITED) unit.removed = false;
     }
     if (unit.removed) this._toRelease.push(unit);

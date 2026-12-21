@@ -20,7 +20,7 @@ const active = u => u.alive && u.deployed;
 export const returnsOnDefeat = u => u.kind === 'op' && u.player?.bandId === LAST_KNIGHT
   && u.commandReserveFor == null && u.player.knightCards?.has(u.uid) && unitBonds(u).includes(KNIGHT_BOND);
 export const knightOperator = u => u.kind === 'op' && u.player?.bandId === LAST_KNIGHT
-  && (Number.isInteger(u.knightStars) || u.mem.knightHpPct === 0);
+  && (Number.isInteger(u.knightStars) || u.mem.knightHpPct != null);
 export const manualOperator = u => u.kind === 'op' && (u.player?.bandId === UNITED || knightOperator(u));
 const operator = u => u.kind === 'op' && Number.isSafeInteger(u.uid) && u.uid > 0 && u.commandReserveFor == null
   && manualOperator(u);
@@ -104,7 +104,7 @@ export function unitedSnapshot(battle, playerId) {
       uid: u.uid, id: u.defId, unitId: on ? u.id : null,
       row: on ? u.tileR : null, col: on ? u.tileC : null,
       cooldown: Number.isFinite(remaining) ? Math.ceil(Math.max(0, remaining - 1e-9) / battle.combatSpeed) : null,
-      ...(hpPct === 0 ? { hp: 1, hpPct: 1 / u.s.maxHp } : hpPct != null ? { hpPct } : {}),
+      ...(hpPct != null ? { hpPct } : {}),
       tiles: battle.started && count < cap && unitedReady(battle, u) ? options(wide(u)) : [],
     });
   }

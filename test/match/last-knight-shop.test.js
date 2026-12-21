@@ -121,10 +121,11 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
       assert.equal(ps.equip(it.uid, knight.uid).error, 'BAD_TARGET');
       assert.equal(ps.find(it.uid).piece, it);
     }
-    knight.knightKills = 7;
+    knight.knightKills = 5;
     knight.knightHpPct = 0.32;
     rankUpKnights(ps);
     assert.equal(knight.id, elite);
+    assert.equal(knight.knightStars, 2);
     assert.equal(knight.knightHpPct, 0.32);
     assert.equal(ps.acquireChess(WILDMANE), null);
     assert.equal(inspectInventory(ps).pieces.find(p => p.uid === knight.uid).canDemote, false);

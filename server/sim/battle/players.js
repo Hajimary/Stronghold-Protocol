@@ -209,7 +209,8 @@ export class BattlePlayers {
     if (inp.itemProgress) u.itemProgress = inp.itemProgress.map(p => ({ ...p }));
     if (inp.garrisonTags) u.garrisonTags = structuredClone(inp.garrisonTags);
     u.carry = inp.carryState ?? null;
-    if (u.carry?.withdrawn && u.carry.hpPct === 0 && returnsOnDefeat(u)) u.mem.knightHpPct = 0;
+    // Carry the pending return itself. Full HP also occurs on fresh guests with no manual controls.
+    if (u.carry?.withdrawn && returnsOnDefeat(u)) u.mem.knightHpPct = u.carry.hpPct;
     if (u.carry?.withdrawn && knightOperator(u)) {
       u.deferDeploy = true;
       u.respawnAt = u.carry.cooldown;

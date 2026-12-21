@@ -49,7 +49,7 @@ function field(t, version, { armor = false, guest = false } = {}) {
 }
 
 for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
-  test(version + ' M3茧甲 revives in place at full HP before a six-member switch or manual return', t => {
+  test(version + ' M3茧甲 revives in place at full HP before manual return', t => {
     const { b, gravel, reserve, entry, hit } = field(t, version, { armor: true });
     const { tileR, tileC, deploySeq } = gravel;
     hit();
@@ -59,20 +59,22 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     assert.equal(entry(gravel).unitId, gravel.id);
     assert.equal(entry(reserve).unitId, null);
     hit();
-    assert.equal(b.unitAt(tileR, tileC)?.uid, reserve.uid, 'the single revive is spent');
-    assert.equal(entry(gravel).hp, 1);
+    assert.ok(!b.unitAt(tileR, tileC), 'the single revive is spent and no reserve is taken');
+    assert.equal(entry(reserve).unitId, null);
+    assert.equal(entry(gravel).hpPct, 1);
   });
 
-  test(version + ' a six-member switch leaves the fallen knight available for one manual return at 1 HP', t => {
+  test(version + ' six members keep the reserve in hand and let the owner redeploy at full HP', t => {
     const { b, pid, gravel, nearl, reserve, entry, hit } = field(t, version);
     const { tileR, tileC } = gravel;
     hit();
     b.step(); // Permanent removals lose their hooks at the end of this step.
-    assert.equal(b.unitAt(tileR, tileC)?.uid, reserve.uid);
-    assert.equal(entry(reserve).unitId, b.unitAt(tileR, tileC).id);
+    assert.ok(!b.unitAt(tileR, tileC));
+    assert.equal(entry(reserve).unitId, null);
+    assert.ok(entry(reserve).tiles.length > 0);
     const waiting = entry(gravel);
     assert.equal(waiting.unitId, null);
-    assert.equal(waiting.hp, 1);
+    assert.equal(waiting.hpPct, 1);
     assert.ok(waiting.cooldown > 0);
     assert.deepEqual(waiting.tiles, []);
     assert.ok(nearl.skill.activate('test', { free: true }));
@@ -80,33 +82,26 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     assert.equal(ready.cooldown, 0);
     const [row, col] = ready.tiles[0];
     const deploy = uid => deployUnited(b, pid, { uid, row, col, dir: 'LEFT' });
-    assert.equal(deploy(reserve.uid), false, 'the switch already claimed this card');
+    assert.equal(entry(reserve).unitId, null);
     assert.equal(deploy(gravel.uid), true);
-    assert.equal(gravel.hp, 1);
+    assert.equal(gravel.hp, gravel.s.maxHp);
     assert.equal(b.unitAt(row, col)?.id, gravel.id);
-    assert.equal(b.unitAt(tileR, tileC)?.uid, reserve.uid);
     assert.equal(entry(gravel).unitId, gravel.id);
-    for (const { uid } of [gravel, reserve]) assert.equal(b.allyUnits.filter(u => u.uid === uid).length, 1);
+    assert.equal(b.allyUnits.filter(u => u.uid === gravel.uid).length, 1);
+    assert.equal(b.allyUnits.some(u => u.uid === reserve.uid), false);
   });
 
-  test(version + ' a switched-in 变形同构体 guest can only be dragged into play after a knock-out', t => {
-    const { b, pid, gravel, nearl, reserve, entry, hit } = field(t, version, { guest: true });
+  test(version + ' the six-member bond cannot claim an equipped guest or grant a free first deployment', t => {
+    const { b, pid, gravel, reserve, hit } = field(t, version, { guest: true });
     const { uid } = reserve;
     const roster = () => unitedSnapshot(b, pid).roster;
     assert.ok(!roster().some(p => p.uid === uid));
     const [row, col] = roster().find(p => p.tiles.length).tiles[0];
     assert.equal(deployUnited(b, pid, { uid, row, col, dir: 'LEFT' }), false);
     hit();
-    const guest = b.unitAt(gravel.tileR, gravel.tileC);
-    assert.equal(guest?.uid, uid);
-    assert.equal(guest.knightStars, undefined);
-    b.kill(guest);
-    assert.equal(entry(guest).hp, 1);
-    assert.ok(nearl.skill.activate('test', { free: true }));
-    const [r, c] = entry(guest).tiles[0];
-    assert.ok(deployUnited(b, pid, { uid, row: r, col: c, dir: 'LEFT' }));
-    assert.equal(guest.hp, 1);
-    assert.equal(b.allyUnits.filter(u => u.uid === uid).length, 1);
-    assert.equal(guest.knightStars, undefined);
+    assert.ok(!b.unitAt(gravel.tileR, gravel.tileC));
+    assert.equal(b.allyUnits.some(u => u.uid === uid), false);
+    assert.ok(!roster().some(p => p.uid === uid));
+    assert.equal(deployUnited(b, pid, { uid, row, col, dir: 'LEFT' }), false);
   });
 }

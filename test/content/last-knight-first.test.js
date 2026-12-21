@@ -134,7 +134,7 @@ test('野鬃: a newly blocked tile cuts the charge short and releases the attack
   assert.equal(far.hp, far.s.maxHp);
 });
 
-test('野鬃: manual retreat and redeployment use the new facing, retain HP and apply only one dash', t => {
+test('野鬃: manual retreat and redeployment use the new facing, restore full HP and apply only one dash', t => {
   const { b, h, u } = knight(t, '1_04', 3);
   b.start();
   u.hp = u.s.maxHp / 2;
@@ -142,7 +142,7 @@ test('野鬃: manual retreat and redeployment use the new facing, retain HP and 
   resetKnightCooldowns(b, 'p1');
   const foe = h.spawn('test', { pos: [10, 7] });
   assert.ok(deployUnited(b, 'p1', { uid: 1, row: 10, col: 8, dir: 'LEFT' }));
-  assert.equal(u.hpRatio, 0.5);
+  assert.equal(u.hp, u.s.maxHp);
   assert.equal(u.tileC, 8);
   h.step(20);
   assert.equal(u.tileC, 5);
