@@ -170,6 +170,7 @@ for (const kind of ['fallback', 'engine']) {
     await update({ ...snap.united, cap: 8, roster: [roster[0], { ...roster[1], hpPct: 0.37 }] });
     await page.waitForSelector('.united-bench__hp', { timeout: 5000 });
     assert.equal(await page.$eval('.united-bench__hp', el => el.style.width), '37%');
+    assert.match(await page.$eval(ready, el => el.title), /37%/);
     assert.equal(await page.$eval('.united-bench__count b', n => n.textContent), '1/8');
     assert.equal(await page.$eval('.dpbox b', el => el.textContent), '17');
     // On an empty tile the enemy cannot open a card. On the same tile as an
@@ -182,6 +183,33 @@ for (const kind of ['fallback', 'engine']) {
     await drag(await tile(10, 5), await center('.united-bench'));
     await wait(3);
     assert.deepEqual((await reqs())[2], ['g.unitedRecall', { battleId: field.battleId, uid: 100 }]);
+    // A knocked-out opening operator reappears in the same private roster. Its exact HP
+    // takes precedence over the visible minimum of the bar, including during cooldown.
+    const fallen = { ...roster[2], uid: 100, hp: 1, hpPct: 1 / 900 };
+    const returned = '.united-bench__op[data-uid="100"]';
+    await update({ ...snap.united, count: 0, cap: 8, roster: [fallen] });
+    await page.waitForSelector(returned + ':disabled .united-bench__exact', { timeout: 5000 });
+    const info = await page.$eval(returned, el => {
+      const badge = el.querySelector('.united-bench__exact');
+      const cd = el.querySelector('.united-bench__cd');
+      return {
+        title: el.title, label: el.getAttribute('aria-label'), badge: badge.textContent, cooldown: cd.textContent,
+        above: badge.getBoundingClientRect().bottom <= el.getBoundingClientRect().top + .5,
+        width: el.querySelector('.united-bench__hp').getBoundingClientRect().width,
+      };
+    });
+    assert.equal(info.title, info.label);
+    assert.match(info.title, /1 HP/);
+    assert.doesNotMatch(info.title, /%/);
+    assert.deepEqual([info.badge, info.cooldown, info.above], ['1 HP', '23', true]);
+    assert.ok(info.width >= 1);
+    await update({ ...snap.united, count: 0, cap: 8, roster: [{ ...fallen, cooldown: 0, tiles: roster[1].tiles }] });
+    await page.waitForSelector(returned + ':enabled');
+    await drag(await center(returned), await tile(11, 5));
+    await page.waitForSelector('.fwheel__dia', { timeout: 5000 });
+    await drag(a, { x: a.x + a.s, y: a.y });
+    await wait(4);
+    assert.deepEqual((await reqs())[3], ['g.unitedDeploy', { battleId: field.battleId, uid: 100, row: 11, col: 5, dir: 'RIGHT' }]);
     await page.evaluate(bandId => {
       const { store } = globalThis.__MOCK__;
       store.patch('match', { private: { ...store.get().match.private, bandId } });

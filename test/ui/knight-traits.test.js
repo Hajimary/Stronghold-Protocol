@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isKnight, knightStars } from '../../shared/lastKnight.js';
 import { data } from '../../public/js/data.js';
-import { ChessDetail, GarrisonBlock, resolveDetail } from '../../public/js/ui/detailPanel.js';
+import { BondChips, ChessDetail, GarrisonBlock, resolveDetail } from '../../public/js/ui/detailPanel.js';
+import { BondPopup } from '../../public/js/ui/bondStrip.js';
+import { popupView } from '../../public/js/ui/watchBonds.js';
 import { KnightTraits, knightTraits } from '../../public/js/ui/knightTraits.js';
 
 function* walk(v) {
@@ -21,6 +23,46 @@ function panelBlocks(detail) {
 }
 
 for (const period of ['v3_1', 'v3_1_1']) {
+  test(period + ': Flametail rank grants one Precision member and one chip, distinct from a morph pairing', t => {
+    const read = key => JSON.parse(readFileSync(new URL('../../data/versions/act3autochess-' + period + '/' + key + '.json', import.meta.url)));
+    const chess = read('chess'), bonds = read('bonds'), items = read('items');
+    data.setContent({ id: 'rank-bond-' + period, values: { chess, bonds, items } });
+    t.after(() => data.setContent(null));
+    const c = chess.chess_char_5_24_a;
+    const pair = [Object.values(items).find(i => i.canGiveBond), Object.values(items).find(i => i.giveBondId === 'preciShip')].map(i => ({ id: i.id }));
+    const open = { id: 'preciShip', ownerId: 'p1' };
+    const chips = detail => [...walk(ChessDetail({ ...detail, bonds: [] }))].find(v => v.type === BondChips).props;
+    const members = (priv, onMember) => [...walk(BondPopup({ bondId: open.id, priv, onMember }))].filter(v => v.key === c.baseId);
+    const fresh = piece(c, 0), promoted = piece(c, 3);
+    assert.equal(members({ hand: [fresh] }).length, 0);
+    assert.equal(chips({ chess: c }).bondIds.includes(open.id), false, 'no rank on a shop preview');
+    assert.deepEqual(chips({ chess: c, piece: { ...fresh, items: pair } }).granted, [open.id]);
+    for (const area of ['hand', 'board']) {
+      const p = { ...promoted, items: area === 'board' ? pair : [] };
+      let target;
+      const [row, duplicate] = members({ [area]: [p] }, (id, items, si, diy, knight) => { target = { kind: 'chess', id, items, knight }; });
+      assert.ok(row && !duplicate);
+      assert.match(row.props.class, area === 'hand' ? /is-owned/ : /is-on/);
+      assert.doesNotMatch(row.props.class, /is-granted/);
+      row.props.onClick();
+      const detail = resolveDetail(target, new Map([[p.uid, { piece: p }]]), { priv: { playerId: 'p1' } });
+      const spectator = resolveDetail({ ...target, owner: 'p1' }, new Map());
+      for (const d of [detail, spectator, { chess: c, piece: p }, { chess: c, piece: fresh, knight: p }]) {
+        assert.deepEqual(chips(d).bondIds, [...c.bonds, open.id]);
+        assert.deepEqual(chips(d).granted, []);
+      }
+    }
+    const priv = { playerId: 'p1', hand: [fresh], board: [] };
+    const unit = { kind: 'op', uid: fresh.uid, ownerId: 'p1', defId: c.chessId, ...rank(3) };
+    const knights = new Map([[unit.uid, unit]]);
+    assert.equal(members(popupView({ open, priv, myId: 'p1', knights }).priv).length, 1, 'live promotion');
+    assert.equal(members(priv).length, 0, 'inventory unchanged until settlement');
+    assert.equal(members(popupView({ open, myId: 'p2', field: { units: [{ ...unit, area: 'hand' }] } }).priv).length, 1, 'prep scout');
+    assert.equal(members(popupView({ open, myId: 'p2', field: { units: [] }, knights }).priv).length, 1, 'observed spawn');
+    assert.equal(members(popupView({ open: { ...open, ownerId: 'p3' }, myId: 'p2', field: { units: [] }, knights }).priv).length, 0);
+    assert.ok(!bonds.preciShip.visibleMembers.includes(c.baseId));
+  });
+
   test(period + ': only owned Last Knight units get one star table inside the original trait', t => {
     const read = key => JSON.parse(readFileSync(new URL('../../data/versions/act3autochess-' + period + '/' + key + '.json', import.meta.url)));
     const chess = read('chess');

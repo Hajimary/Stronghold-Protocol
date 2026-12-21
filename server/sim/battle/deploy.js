@@ -10,7 +10,7 @@ import { isYoung } from '../../../shared/bellone.js';
 import { isHuntTarget } from '../../../shared/belloneHunt.js';
 import { awardKnightStar } from '../content/bands/knightRank.js';
 import { UNITED } from '../../../shared/united.js';
-import { deployLimit, knightOperator, manualOperator, unitedCount } from '../unitedDeploy.js';
+import { deployLimit, knightOperator, manualOperator, returnsOnDefeat, unitedCount } from '../unitedDeploy.js';
 
 export class BattleDeploy {
   /**
@@ -31,7 +31,6 @@ export class BattleDeploy {
     if ((u.alive && u.deployed) || u._removing || u.unitedExit || u.player?.unitedExit) return false;
     const manual = manualOperator(u);
     const knight = knightOperator(u);
-    if (knight && (u.carry?.down || u.mem.knightHpPct === 0)) return false;
     if (u.kind === 'op' && u.player?.unitedReserves && unitedCount(u.player) >= deployLimit(u.player)) return false;
     const R0 = tile ? tile[0] : u.homeR, C0 = tile ? tile[1] : u.homeC;
     const mobile = u.kind === 'token' && u.mem?.lethaniaPursuit === true;
@@ -96,8 +95,12 @@ export class BattleDeploy {
     // 联防 reconstructs deployment/battle-start effects first, then restores HP/SP once in Battle.start.
     const restoreLater = this.kind === 'unite' && this._startDeploying;
     if (!restoreLater && cs && u.kind === 'op' && Number.isFinite(cs.hpPct) && cs.hpPct > 0) u.hp = u.s.maxHp * Math.min(1, cs.hpPct);
-    if (knight && first && cs?.hpPct === 0) u.hp = 1;
-    if (knight && !first && u.mem.knightHpPct > 0) u.hp = u.s.maxHp * u.mem.knightHpPct;
+    if (knight) {
+      const wounds = first ? cs?.hpPct : u.mem.knightHpPct;
+      if (wounds === 0) u.hp = 1;
+      else if (!first && wounds > 0) u.hp = u.s.maxHp * wounds;
+      delete u.mem.knightHpPct;
+    }
     // The marked Leithania pursuers are continuous entities, not deployment-tile occupants. Their exact death-site
     // position may overlap a friend, a downed body, another pursuer, or a non-deployable road tile.
     if (!mobile) this._occ[k] = u;
@@ -157,8 +160,9 @@ export class BattleDeploy {
   }
 
   _remove(unit, reason, killer = null, permanent = false, dying = false) {
-    // Capture before removal clears HP modifiers. Withdrawals keep wounds, knock-outs lock this card.
-    if (knightOperator(unit)) unit.mem.knightHpPct = Math.max(0, Math.min(1, unit.hpRatio));
+    // Preserve voluntary wounds before removing buffs. Let immediate revives use their own HP.
+    const fallen = reason === 'killed' && !permanent && returnsOnDefeat(unit);
+    if (!fallen && knightOperator(unit)) unit.mem.knightHpPct = Math.max(0, Math.min(1, unit.hpRatio));
     this._cutAttackStand(unit);
     unit.alive = false;
     unit.removeReason = reason;
@@ -196,7 +200,7 @@ export class BattleDeploy {
         }
         const mul = unit.persist.redeployMul * unit.s.redeployMul;
         unit.respawnAt = this.time + Math.max(0, unit.base.respawnTime * mul);
-        if (this.isDown(unit)) this._layBody(unit); // before `die` / `death`: the body's tile is final for them
+        if (!fallen && this.isDown(unit)) this._layBody(unit); // before `die` / `death`: the body's tile is final for them
       } else {
         unit.removed = true;
       }
@@ -236,12 +240,12 @@ export class BattleDeploy {
     if (reason !== 'leak') this._ev(['die', unit.id, reason]);
     if (unit.unitedExit) return; // isolateUnited releases all departing owners together
     if (this._hooks.death) this.emit('death', { unit, reason, killer, dying: !!dying });
-    // Give switch-on-death talents their chance to field a substitute before locking a fallen knight.
-    if (knightOperator(unit) && unit.mem.knightHpPct === 0) unit.removed = true;
-    // A hand-switch effect temporarily removes the fallen carrier so another operator may
-    // replace it. 团结一心 keeps that carrier in the temporary hand on its normal timer.
-    if (unit.kind === 'op' && unit.player?.bandId === UNITED && reason === 'killed' && !permanent
-        && Number.isFinite(unit.respawnAt)) unit.removed = false;
+    // A hand switch temporarily marks the carrier removed. Keep its identity and remaining
+    // timer in the owner's tray only when it is still off the field after all revive hooks.
+    if (!unit.alive && !permanent && reason === 'killed' && unit.kind === 'op' && Number.isFinite(unit.respawnAt)) {
+      if (fallen) unit.mem.knightHpPct = 0;
+      if (fallen || unit.player?.bandId === UNITED) unit.removed = false;
+    }
     if (unit.removed) this._toRelease.push(unit);
   }
 

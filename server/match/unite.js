@@ -181,7 +181,7 @@ export function uniteBattleOpts(m, plan, timeLimit, { preview = false } = {}) {
       if (summonUids.has(u.uid)) { if (u.alive) carry.set(u.uid, { sp }); continue; }
       // knocked out at the end of its own combat: 强制退场 right after the deployment (see header)
       if (!u.alive) {
-        carry.set(u.uid, u.knightHpPct > 0 ? { hpPct: u.knightHpPct, withdrawn: true, cooldown: u.knightCooldown ?? 0 } : { down: true });
+        carry.set(u.uid, Number.isFinite(u.knightHpPct) ? { hpPct: u.knightHpPct, withdrawn: true, cooldown: u.knightCooldown ?? 0 } : { down: true });
         continue;
       }
       // HP ratio and SP only: a skill still running at the end is not carried (unitsEnd `skillActive` stays unused —

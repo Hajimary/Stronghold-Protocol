@@ -8,6 +8,8 @@
 // Membership = the chess's own `bonds` + bonds granted by 变形同构体 (an item with `canGiveBond`) worn together with
 // an item that has a `giveBondId` (research 02 §2.1).
 // Special rules:
+//   最后的骑士: current Kazimierz members in the regular hand contribute all their bonds, including rank bonuses.
+//                    This does not deploy them for 调和 or 绝技.
 //   调和 (maniShip): while active, every CORE bond that already has ≥ 1 real member on the board gets count +1
 //                    (one +1 total, research 02 §2.1 [ASSUMED]). Such a state carries `harmony: 1` — the views send it
 //                    (bondList: m.private bonds, m.public players[].bonds), so the client's bond popup can say where the
@@ -24,7 +26,7 @@
 // Layers (`ps.layers[bondId]`) persist between rounds. Effects require activation.
 // 规程 excludes noStack layer balances; covenant retains hidden counts (research 02 §2.2).
 
-import { LAST_KNIGHT } from '../../shared/lastKnight.js';
+import { KNIGHT_BOND, LAST_KNIGHT, knightRankBond } from '../../shared/lastKnight.js';
 import { layerGainRoom } from '../../shared/constants.js';
 import { UNITED } from '../../shared/united.js';
 import { grantedBondsByMorph, ruleOption } from '../../shared/plugins/rules.js';
@@ -35,14 +37,15 @@ export const DEPUTY_BOND = 'deputShip';
 /**
  * Bonds of a chess piece: own bonds ∪ bonds granted by 变形同构体 pairings.
  * @param {import('./gamedata.js').GameData} gd
- * @param {{ id: string, items?: Array<{ id: string }> }} piece
+ * @param {{ id: string, items?: Array<{ id: string }>, knightStars?: number }} piece
  * @param {Record<string, string>|null} [rules] the room's rule switches; omitted keeps the official pairing
  * @returns {string[]}
  */
 export function pieceBonds(gd, piece, rules = null) {
   const c = gd.chess(piece.id);
   const out = c && Array.isArray(c.bonds) ? c.bonds.slice() : [];
-  if (piece.knightStars > 0 && c?.charId === 'char_420_flamtl' && !out.includes('preciShip')) out.push('preciShip');
+  const rankBond = knightRankBond(c, piece.knightStars);
+  if (rankBond && !out.includes(rankBond)) out.push(rankBond);
   const items = Array.isArray(piece.items) ? piece.items : [];
   if (items.length === 0) return out; // perf: nothing to pair (grantedBondsByMorph of an empty list yields nothing)
   const mode = ruleOption(rules, 'morphPairing');
@@ -74,56 +77,56 @@ function pieceInfo(gd, p, rules) {
   return { base: gd.baseIdOf(p.id), golden: gd.isGolden(p.id), bonds: pieceBonds(gd, p, rules) };
 }
 
-/**
- * Who carries which bond (computeBonds' and offBondCounts' shared first step): bondId → Set(baseId) on the board / in
- * the hand (the 5 temporary slots never count), bondId → Set(baseId|golden) on the board, and the elite chess on the board.
- */
+/** Count distinct operators across eligible slots. The temporary row never participates. */
 function membership(gd, ps) {
-  const boardChess = [];
-  for (const p of ps.board.values()) if (p && p.kind === 'chess') boardChess.push(p);
-  const handChess = ps.hand.filter((p) => p && p.kind === 'chess');
-  const onBoard = new Map();
-  const onBoardVariant = new Map();
-  const inHand = new Map();
-  const add = (m, bond, key) => { let s = m.get(bond); if (!s) m.set(bond, (s = new Set())); s.add(key); };
-  // All mining squads together count as one distinct member, including for Harmony. They take no board slots.
-  if (ps.bandId === UNITED && ps.alive !== false) add(onBoard, 'ursusShip', UNITED);
+  const members = new Map();
+  const onBoard = new Set();
+  const deputyVariants = new Set();
+  const knightBench = ps.bandId === LAST_KNIGHT ? new Set() : null;
   let goldenOnBoard = 0;
-  for (const p of boardChess) {
+  const add = (bond, key, variant) => {
+    let set = members.get(bond);
+    if (!set) members.set(bond, (set = new Set()));
+    set.add(key);
+    if (bond === DEPUTY_BOND) deputyVariants.add(variant);
+  };
+  // All mining squads together count as one distinct member, including for Harmony. They take no board slots.
+  if (ps.bandId === UNITED && ps.alive !== false) {
+    add('ursusShip', UNITED);
+    onBoard.add('ursusShip');
+  }
+  const countPiece = (p, deployed) => {
+    if (p?.kind !== 'chess') return;
     const { base, golden, bonds } = pieceInfo(gd, p, ps.m?.rules);
-    if (golden) goldenOnBoard++;
-    const viviana = ps.bandId === LAST_KNIGHT && p.knightStars > 0 && gd.chess(p.id)?.charId === 'char_4098_vvana';
+    if (deployed && golden) goldenOnBoard++;
+    // Count current membership independently of the native promotion list.
+    const knight = knightBench && bonds.includes(KNIGHT_BOND);
+    const viviana = knight && p.knightStars > 0 && gd.chess(p.id)?.charId === 'char_4098_vvana';
     for (const b of bonds) {
-      add(onBoard, b, base);
-      add(onBoardVariant, b, `${base}|${golden ? 1 : 0}`);
+      if (deployed) onBoard.add(b);
+      else if (gd.bond(b)?.countMode !== 'BOARD_AND_DECK') {
+        if (!knight) continue;
+        knightBench.add(b);
+      }
+      add(b, base, `${base}|${golden ? 1 : 0}`);
       if (!viviana) continue;
       const bonus = b === 'arcaneShip' && p.knightStars >= 3 ? 2 : 1;
       for (let i = 0; i < bonus; i++) {
         const member = `${base}|knight${i}`;
-        add(onBoard, b, member);
-        add(onBoardVariant, b, member);
+        add(b, member, member);
       }
     }
-  }
-  for (const p of handChess) {
-    const { base, bonds } = pieceInfo(gd, p, ps.m?.rules);
-    for (const b of bonds) add(inHand, b, base);
-  }
-  return { onBoard, onBoardVariant, inHand, goldenOnBoard };
+  };
+  for (const p of ps.board.values()) countPiece(p, true);
+  for (const p of ps.hand) countPiece(p, false);
+  return { members, onBoard, deputyVariants, knightBench, goldenOnBoard };
 }
 
 /** A bond's member count by its counting mode (before 调和's +1), with the effects' per-bond count bonus. */
 function rawCount(gd, id, mem, ps) {
   const bond = gd.bond(id);
-  let count;
-  if (bond.countMode === 'BOARD_ALL_CHESS' || bond.thresholdTemplate === 'count_threshold_upward_golden') {
-    count = mem.goldenOnBoard;
-  } else if (bond.countMode === 'BOARD_AND_DECK') {
-    const s = new Set([...(mem.onBoard.get(id) || []), ...(mem.inHand.get(id) || [])]);
-    count = s.size;
-  } else {
-    count = (mem.onBoard.get(id) || new Set()).size;
-  }
+  const elites = bond.countMode === 'BOARD_ALL_CHESS' || bond.thresholdTemplate === 'count_threshold_upward_golden';
+  const count = elites ? mem.goldenOnBoard : (mem.members.get(id)?.size ?? 0);
   const bonus = ps.bondCountBonus || {};
   return Math.max(0, count + (Number.isInteger(bonus[id]) ? bonus[id] : 0));
 }
@@ -138,13 +141,12 @@ const layersIn = (ps, id, gd) => {
  * Compute every bond's state for a player. `harmony` (only present when it applies) = the +1 that 调和 added to `count`.
  * @param {import('./gamedata.js').GameData} gd
  * @param {{ board: Map<string, any>, hand: Array<any>, layers: Record<string, number>, bondCountBonus?: Record<string, number>, bandId?: string, alive?: boolean }} ps
- * @returns {Record<string, { count: number, active: boolean, tier: number, layers: number, harmony?: number }>}
+ * @returns {Record<string, { count: number, active: boolean, tier: number, layers: number, harmony?: number, knightBench?: boolean }>}
  */
 export function computeBonds(gd, ps) {
   const mem = membership(gd, ps);
-  const { onBoard, onBoardVariant } = mem;
 
-  /** @type {Record<string, { count: number, active: boolean, tier: number, layers: number, harmony?: number }>} */
+  /** @type {Record<string, { count: number, active: boolean, tier: number, layers: number, harmony?: number, knightBench?: boolean }>} */
   const out = {};
   const layersOf = (id) => layersIn(ps, id, gd);
   const bonus = ps.bondCountBonus || {};
@@ -161,12 +163,12 @@ export function computeBonds(gd, ps) {
   const harmonyActive = harmony && raw[HARMONY_BOND] != null && tierFor(harmony, raw[HARMONY_BOND]) >= 1;
   for (const id of Object.keys(raw)) {
     const bond = gd.bond(id);
-    const harmonyBonus = harmonyActive && bond.isCore && (onBoard.get(id)?.size ?? 0) >= 1 ? 1 : 0;
+    const harmonyBonus = harmonyActive && bond.isCore && mem.onBoard.has(id) ? 1 : 0;
     const count = raw[id] + harmonyBonus;
     let tier = tierFor(bond, count);
     if (id === DEPUTY_BOND && tier >= 1) {
       // upper tiers: operators differing in name OR elite state
-      const variants = (onBoardVariant.get(id)?.size ?? 0) + bonusOf(id);
+      const variants = mem.deputyVariants.size + bonusOf(id);
       const th = thresholdsOf(bond);
       let t = 1;
       for (let i = 1; i < th.length; i++) if (variants >= th[i]) t = i + 1;
@@ -174,6 +176,7 @@ export function computeBonds(gd, ps) {
     }
     out[id] = { count, active: tier >= 1, tier, layers: layersOf(id) };
     if (harmonyBonus) out[id].harmony = harmonyBonus;
+    if (mem.knightBench?.has(id)) out[id].knightBench = true;
   }
   return out;
 }
@@ -266,7 +269,7 @@ export function bondList(gd, bonds, { full = false, off = null, tempLayers = {},
     if (!full) return e;
     const bond = gd.bond(e.bondId);
     e.thresholds = bond ? thresholdsOf(bond) : [];
-    e.countsHand = !!(bond && bond.countMode === 'BOARD_AND_DECK');
+    e.countsHand = e.countsHand || bond?.countMode === 'BOARD_AND_DECK';
     return e;
   };
   for (const [bondId, b] of Object.entries(bonds || {})) {
@@ -275,6 +278,8 @@ export function bondList(gd, bonds, { full = false, off = null, tempLayers = {},
     if (!(b.count > 0 || b.active || (!noStack && (layers > 0 || tempLayers[bondId] > 0)))) continue;
     const e = { bondId, count: b.count, active: b.active, tier: b.tier, layers };
     if (b.harmony > 0) e.harmony = b.harmony;
+    // Unlike BOARD_AND_DECK, a knight's contribution cannot be inferred from static data when watching.
+    if (b.knightBench) e.countsHand = true;
     list.push(extras(e));
     listed.add(bondId);
   }

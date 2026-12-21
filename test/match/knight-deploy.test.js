@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LAST_KNIGHT } from '../../shared/lastKnight.js';
+import { KNIGHT_BOND, LAST_KNIGHT } from '../../shared/lastKnight.js';
 import { PHASE } from '../../shared/constants.js';
 import { getVersionData } from '../../server/data.js';
 import { uniteBattleOpts } from '../../server/match/unite.js';
 import { setGameData } from '../../server/sim/content/support/index.js';
-import { give, makeMatch } from './harness.js';
+import { resetKnightCooldowns, unitedSnapshot } from '../../server/sim/unitedDeploy.js';
+import { give, makeMatch, legalTileFor } from './harness.js';
 
 const gravel = 'chess_char_2_06_a';
 function setup(t, version) {
@@ -22,6 +23,76 @@ function setup(t, version) {
 }
 
 for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
+  test(version + ' three benched knights activate Kazimierz before deployment and keep it through recall', t => {
+    const h = setup(t, version);
+    const { m } = h;
+    const ps = m.order[0];
+    const p = give(m, ps, gravel);
+    give(m, ps, 'chess_char_1_04_a');
+    assert.equal(ps.bonds[KNIGHT_BOND].active, false);
+    give(m, ps, 'chess_char_4_12_a');
+    const check = ({ count, active, tier }) => assert.deepEqual([count, active, tier], [3, true, 1]);
+    check(ps.bonds[KNIGHT_BOND]);
+    assert.equal(ps.deployCount, 0);
+    check(ps.battleInput().bonds[KNIGHT_BOND]);
+    check(ps.privateView().bonds.find(b => b.bondId === KNIGHT_BOND));
+    check(m.publicView().players.find(player => player.playerId === ps.playerId).bonds.find(b => b.bondId === KNIGHT_BOND));
+    assert.ok(h.drive(() => m.phase === PHASE.COMBAT));
+    h.sched.advance(150);
+    const { battleId } = h.lastTo(ps.playerId, 'm.field');
+    const { battle } = m.fields[0];
+    const live = () => battle.getPlayer(ps.playerId).bonds[KNIGHT_BOND];
+    check(live());
+    const roster = h.lastTo(ps.playerId, 'b.snap').united.roster;
+    const [row, col] = roster.find(card => card.uid === p.uid).tiles[0];
+    assert.ok(m.handle(ps.playerId, { t: 'g.unitedDeploy', battleId, uid: p.uid, row, col, dir: 'LEFT' }).ok);
+    check(live());
+    assert.ok(battle.allyUnits.find(u => u.uid === p.uid).findBuff('bond:kazimierz'));
+    assert.ok(m.handle(ps.playerId, { t: 'g.unitedRecall', battleId, uid: p.uid }).ok);
+    check(live());
+    assert.deepEqual(h.logs.error, []);
+    assert.deepEqual(h.badFrames, []);
+  });
+
+  test(version + ' a Kazimierz item pairing gives its owner a private 1 HP return after defeat', t => {
+    const h = setup(t, version);
+    const { m } = h;
+    const ps = m.order[0];
+    const owner = ps.playerId;
+    const guest = give(m, ps, 'chess_char_1_02_a');
+    for (const id of ['chess_item_4_04_e_a', 'chess_item_6_03_e_a']) {
+      assert.ok(ps.equip(ps.acquireItem(id, { silent: true }).uid, guest.uid).ok);
+    }
+    const [row, col] = legalTileFor(m, ps, guest.id);
+    assert.ok(ps.move(guest.uid, { area: 'board', row, col }).ok);
+    assert.ok(h.drive(() => m.phase === PHASE.COMBAT));
+    h.sched.advance(150);
+    const { battleId } = h.lastTo(owner, 'm.field');
+    const { battle } = m.fields[0];
+    const u = battle.allyUnits.find(x => x.uid === guest.uid);
+    assert.equal(u.knightStars, undefined);
+    const recall = { t: 'g.unitedRecall', battleId, uid: guest.uid };
+    assert.ok(m.handle(owner, recall).error);
+    battle.kill(u);
+    h.sched.advance(150);
+    const card = h.lastTo(owner, 'b.snap').united.roster.find(e => e.uid === guest.uid);
+    assert.equal(card.hp, 1);
+    assert.ok(card.cooldown > 0);
+    assert.equal(h.lastTo('viewer', 'b.snap').united, undefined);
+    assert.equal(battle.isReservedTile(row, col), false);
+    const order = { t: 'g.unitedDeploy', battleId, uid: guest.uid, row, col, dir: 'RIGHT' };
+    assert.ok(m.handle(owner, order).error);
+    resetKnightCooldowns(battle, owner);
+    assert.ok(m.handle(owner, order).ok);
+    assert.equal(u.hp, 1);
+    assert.equal(u.items.length, 2);
+    assert.ok(m.handle(owner, recall).error);
+    assert.ok(!unitedSnapshot(battle, owner)?.roster.some(x => x.uid === guest.uid));
+    assert.equal(u.knightStars, undefined);
+    assert.deepEqual(h.logs.error, []);
+    assert.deepEqual(h.badFrames, []);
+  });
+
   test(version + ' server accepts a private hand deployment and persists only its final wounds', t => {
     const h = setup(t, version);
     const { m } = h;
@@ -77,6 +148,10 @@ test('联防 carries instantaneous ranks and wounds by uid without changing the 
     assert.equal(input.bench.find(c => c.uid === guest.uid).knightStars, undefined);
     assert.deepEqual([p.id, p.knightStars, p.knightKills, p.knightHpPct], [gravel, 1, 6, 0.6]);
   }
+  const fallen = { ...own.unitsEnd[0], knightHpPct: 0 };
+  m.lastResults.set(ps.playerId, { unitsEnd: [fallen] });
+  const input = uniteBattleOpts(m, plan, 90).players[0];
+  assert.deepEqual(input.bench.find(c => c.uid === p.uid).carryState, { hpPct: 0, withdrawn: true, cooldown: 7 });
   ps.commitKnightHp(own);
   assert.equal(p.knightHpPct, 0.3);
   ps.commitKnightHp({ unitsEnd: [{ uid: p.uid, knightHpPct: 0 }, { uid: guest.uid, knightHpPct: 0 }] });

@@ -207,8 +207,9 @@ export function UnitedBench({ state, current, view, host, ownerId, shown, record
         const name = shown(p.id)?.name || t('干员');
         const blocked = p.cooldown > 0 ? t('再部署') + ' ' + p.cooldown + 's'
           : state.count >= state.cap ? t('已达到部署上限') : !p.tiles?.length ? t('无法部署在该位置') : '';
-        const hp = Number.isFinite(p.hpPct) ? Math.max(1, Math.round(p.hpPct * 100)) + '%' : '';
-        const label = [name, hp, blocked].filter(Boolean).join(' · ');
+        const hpWidth = Number.isFinite(p.hpPct) ? Math.max(1, Math.round(p.hpPct * 100)) + '%' : '';
+        const exactHp = p.hp === 1 ? '1 HP' : '';
+        const label = [name, exactHp || hpWidth, blocked].filter(Boolean).join(' · ');
         // Several touch browsers also fire a detail=0 click after the pointer press.
         // Only keyboard activation should call pickup without a pointer.
         return html`<button key=${p.uid} type="button" class="united-bench__op" data-uid=${p.uid}
@@ -217,7 +218,8 @@ export function UnitedBench({ state, current, view, host, ownerId, shown, record
             onClick=${e => { if (!e.detail && !e.pointerType) pickup(p); }}>
           ${thumb(p.id)}
           ${p.cooldown > 0 ? html`<b class="united-bench__cd num">${p.cooldown}</b>` : null}
-          ${hp ? html`<span class="united-bench__hp" style=${{ width: hp }}></span>` : null}
+          ${hpWidth ? html`<span class="united-bench__hp" style=${{ width: hpWidth }}></span>` : null}
+          ${exactHp && !armed ? html`<span class="united-bench__exact" aria-hidden="true">${exactHp}</span>` : null}
         </button>`;
       })}
       ${last ? html`<button class="united-bench__page" disabled=${index === last} aria-label=${t('下一页')} onClick=${() => turn(1)}><${Icon} name="chevronRight" /></button>` : null}

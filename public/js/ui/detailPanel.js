@@ -48,6 +48,7 @@ import { KnightTraits, knightTraits } from './knightTraits.js';
 import { data } from '../data.js';
 import { equipmentCapacity } from '../../../shared/itemRules.js';
 import { isBellonePiece } from '../../../shared/bellone.js';
+import { knightRankBond } from '../../../shared/lastKnight.js';
 import { attackRangeGrid } from '../../../shared/loadoutRecord.js';
 import { SKILL_SUMMON_START_DEPLOY } from '../../../shared/constants.js';
 import { moduleBadge, fullTraitText, skillDescription } from './loadoutModel.js';
@@ -466,9 +467,11 @@ export function ChessDetail({ chess, piece, unit, knight = null, snapHp, editabl
   // teammate's unit's UnitInfo items, a bond popup 同构 row's wearer's)
   const carried = piece ? items : (Array.isArray(unitItems) ? unitItems : []);
   const getItem = (id) => data.lookup('items', id);
+  const rankBond = !diy && !c.isDiy && knightRankBond(c, (knight ?? piece)?.knightStars);
   const bondIds = pieceBondIds(c, carried, getItem, morphMode);
+  if (rankBond && !bondIds.includes(rankBond)) bondIds.push(rankBond);
   const slotPolicy = morphSlotPolicy(morphMode === 'plus' ? 'plus' : 'official', (it) => !!getItem(typeof it === 'string' ? it : it?.id)?.canGiveBond);
-  const grantedIds = bondIds.filter((b) => !(Array.isArray(c.bonds) && c.bonds.includes(b)));
+  const grantedIds = bondIds.filter((b) => b !== rankBond && !(Array.isArray(c.bonds) && c.bonds.includes(b)));
   const sell = Number.isFinite(piece?.sellPrice) ? piece.sellPrice : (c.sellPrice ?? 1);
   const blocks = {};
   blocks.head = html`
@@ -845,7 +848,8 @@ export function resolveDetail(target, pieces, { priv = null, backups = data.get(
     const cv = foreign ? (target.cultivation !== undefined ? { cultivation: target.cultivation } : { ops: null }) : null;
     if (d) return { type: 'chess', ...appearance, chess: d.chess, hint: target.hint || null, standIn: null, diy: d.diy, ...(items.length ? { unitItems: items } : {}), ...(cv ? { cultOpts: cv } : {}), ...tap };
     const si = !c ? null : foreign ? (typeof target.standInFor === 'string' && target.standInFor ? standInOf(c, backups) : null) : ownSi(c);
-    return c ? { type: 'chess', ...appearance, chess: c, hint: target.hint || null, standIn: si, ...(items.length ? { unitItems: items } : {}), ...(cv ? { cultOpts: cv } : {}), ...tap } : null;
+    const knight = target.knight && (foreign || !priv ? target.knight : pieces?.get(target.knight.uid)?.piece);
+    return c ? { type: 'chess', ...appearance, chess: c, hint: target.hint || null, standIn: si, ...(items.length ? { unitItems: items } : {}), ...(cv ? { cultOpts: cv } : {}), ...(knight ? { knight } : {}), ...tap } : null;
   }
   if (target.kind === 'item') { const it = data.lookup('items', target.id); return it ? { type: 'item', item: it } : null; }
   if (target.kind === 'enemy') { const en = data.lookup('enemies', target.id); return en ? { type: 'enemy', enemy: en, count: target.count } : null; }

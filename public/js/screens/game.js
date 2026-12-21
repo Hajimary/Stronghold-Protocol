@@ -1809,9 +1809,9 @@ function MatchScreen() {
   }, [detail, field]);
   // Server-run fields refresh the HUD with snapshots. Only a changed UnitInfo for this
   // card needs to invalidate the detail, including a prep card kept open into combat.
-  const knightUid = detailTarget?.kind === 'unit' ? detailTarget.unit?.uid : detailTarget?.kind === 'piece' ? detailTarget.uid : null;
-  const knight = knightUid != null && !showPrep && field && !field.prep && field === enteredFieldRef.current
-    ? knightUnitsRef.current.get(knightUid) : null;
+  const fieldKnights = !showPrep && field && !field.prep && field === enteredFieldRef.current ? knightUnitsRef.current : null;
+  const knightUid = detailTarget?.kind === 'unit' ? detailTarget.unit?.uid : detailTarget?.kind === 'piece' ? detailTarget.uid : detailTarget?.knight?.uid;
+  const knight = fieldKnights?.get(knightUid);
   const resolved = useMemo(() => {
     const d = resolveDetail(detailTarget, placeCtx.pieces, { priv, backups: gd.backups });
     if (!knight || d?.type !== 'chess' || d.ownerId !== knight.ownerId) return d;
@@ -2063,7 +2063,7 @@ function MatchScreen() {
   // and as members your pieces or their operators on the field on screen — under client-side combat the battle's own
   // (the runner's field meta is taken before they deploy); a battle sends no bench (a prep scout does: ownerBoard)
   const popOps = cc && battleRunner && field?.local && bondOpen && bondOpen.ownerId !== myId ? battleRunner.ownerOps(bondOpen.ownerId, field.fieldId) : null;
-  const bondPop = popupView({ open: bondOpen, pub, priv, myId, field, units: popOps, live: liveLayers, temporary: tempLayersSnapshot, current: localLayers });
+  const bondPop = popupView({ open: bondOpen, pub, priv, myId, field, units: popOps, knights: fieldKnights, live: liveLayers, temporary: tempLayersSnapshot, current: localLayers });
   const openBond = (id, ownerId, from) => { setBondOpen((b) => toggleBond(b, id, ownerId, from)); audio.sfx('click', { volume: 0.4 }); };
   // ‹ › walk the list the popup was opened from: the strip's bonds, or (「同盟盟约速查」, `from: 'fly'`) that seat's flyout
   // row — a teammate's bond never steps into the strip's list (PR #922 review; teamPanel.js bondPopupNav)
@@ -2306,9 +2306,9 @@ function MatchScreen() {
         off=${offBonds.has(bondPop.bondId)} coreAbsent=${regulationCoreAbsent(bondInfo, bondPop.bondId)} morphMode=${morphMode}
         onPrevious=${bondNavigation ? () => switchBond(-1) : null} onNext=${bondNavigation ? () => switchBond(1) : null}
         place=${bpPlace} over=${!!resolved && bpPlace === dSide}
-        onClose=${() => setBondOpen(null)} onMember=${(id, items, standInFor, diy) => {
+        onClose=${() => setBondOpen(null)} onMember=${(id, items, standInFor, diy, knight) => {
           if (bondOpen?.from === 'info') { setBondOpen(null); setDrawer(null); }
-          setDetail({ kind: 'chess', id, owner: bondPop.ownerId, items: items || null, standInFor: standInFor || null, diy: diy || null });
+          setDetail({ kind: 'chess', id, owner: bondPop.ownerId, items: items || null, standInFor: standInFor || null, diy: diy || null, knight });
         }} />` : null}
 
       ${resolved ? html`<${DetailPanel} detail=${resolved} snapHp=${snapHp} onClose=${() => { setDetail(null); setSel(null); }}

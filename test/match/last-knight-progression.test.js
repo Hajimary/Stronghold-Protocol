@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { settlementSnapshot } from '../../server/match/results.js';
 import { uniteBattleOpts } from '../../server/match/unite.js';
 import { test } from 'node:test';
 import { getVersionData } from '../../server/data.js';
@@ -31,6 +32,84 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     assert.ok(control.m.gd.modeInactiveBonds.has(KNIGHT_BOND));
     assert.ok(new GameData(data, opts.modeId).modeInactiveBonds.has(KNIGHT_BOND));
     h.invariants();
+  });
+
+  test(version + ' Last Knight counts all current bonds, including a benched outsider only while paired', t => {
+    const data = getVersionData(version);
+    const h = makeMatch({ data, mode: 'coop', modeId: 'mode_multi_hard', humans: 2,
+      seed: 1, fake: true, rules: { unequip: 'allow' } });
+    const { m } = h;
+    t.after(() => m.dispose());
+    h.start().toPrep(1, { band: LAST_KNIGHT });
+    const ps = m.order.find(p => p.bandId === LAST_KNIGHT);
+    const other = m.order.find(p => p !== ps);
+    assert.ok(m.pickPersonalChoice(ps, 0, ps.personalChoice.id).ok);
+    const fang = give(m, ps, m.gd.visibleChess.find(id => m.gd.chess(id).charId === 'char_1036_fang2'));
+    const gravel = give(m, ps, 'chess_char_2_06_a');
+    const guest = give(m, ps, 'chess_char_1_02_a');
+    give(m, other, gravel.id);
+    assert.equal(other.bonds[KNIGHT_BOND].count, 0);
+    assert.equal(ps.bonds.visiShip.count, 1, 'Fang counts only once for a normal hand bond');
+    assert.equal(ps.bonds.indomShip.count, 1);
+    const equip = (p, id) => {
+      const item = ps.acquireItem(id, { silent: true });
+      assert.ok(ps.equip(item.uid, p.uid).ok);
+      return item;
+    };
+    equip(guest, 'chess_item_4_04_e_a'); // Kazimierz banner alone does not grant membership.
+    const counts = () => [ps.bonds[KNIGHT_BOND].count, ps.bonds.sargonShip.count, ps.bonds.soloShip.active];
+    assert.deepEqual(counts(), [2, 0, false]);
+    const morph = equip(guest, 'chess_item_6_03_e_a');
+    assert.deepEqual(counts(), [3, 1, true]);
+    assert.equal(knightView(ps, guest), null);
+    assert.equal(ps.battleInput().bench.find(p => p.uid === guest.uid).knightStars, undefined);
+    assert.equal(ps.battleInput().bonds[KNIGHT_BOND].active, true);
+    for (const list of [ps.privateView().bonds, ps.displayBondList(), settlementSnapshot(ps.gd, ps).bonds]) {
+      const row = list.find(b => b.bondId === KNIGHT_BOND);
+      assert.deepEqual([row.count, row.active, row.countsHand], [3, true, true]);
+    }
+    assert.ok(ps.unequip(morph.uid).ok);
+    assert.deepEqual(counts(), [2, 0, false]);
+    assert.ok(ps.equip(morph.uid, fang.uid).ok);
+    equip(fang, 'chess_item_1_01_e_a');
+    assert.equal(ps.bonds.victoriaShip.count, 1, 'a native knight contributes an equipment-granted bond');
+    const [row, col] = legalTileFor(m, ps, fang.id);
+    assert.ok(ps.move(fang.uid, { area: 'board', row, col }).ok);
+    assert.deepEqual(counts(), [2, 0, false]);
+    assert.equal(ps.bonds.victoriaShip.count, 1);
+    assert.ok(ps.sell(fang.uid).ok);
+    assert.equal(ps.bonds.victoriaShip.count, 0);
+    assert.equal(ps.bonds[KNIGHT_BOND].count, 1);
+    h.invariants();
+  });
+
+  test(version + ' Last Knight includes benched ranks in relief without deploying elites or counting overflow', t => {
+    const data = getVersionData(version);
+    const h = makeMatch({ data, mode: 'solo', modeId: 'mode_single_12', seed: 11, fake: true });
+    const { m } = h;
+    t.after(() => m.dispose());
+    h.start().toPrep(1, { band: LAST_KNIGHT });
+    const ps = m.order[0];
+    const viviana = give(m, ps, 'chess_char_5_11_a');
+    const fire = give(m, ps, 'chess_char_5_24_a');
+    give(m, ps, 'chess_char_4_12_a');
+    const kills = [viviana, fire].flatMap(p => Array.from({ length: 12 }, () => ({ uid: p.uid })));
+    m.lastResults = new Map([[ps.playerId, { knightKills: kills }]]);
+    for (const preview of [true, false]) {
+      const { bonds } = uniteBattleOpts(m, { helpers: [ps], leaked: [] }, 90, { preview }).players[0];
+      assert.equal(bonds.arcaneShip.count, 3);
+      assert.equal(bonds.preciShip.active, true);
+      assert.equal(bonds[KNIGHT_BOND].count, 4);
+      assert.equal(bonds.suntShip.count, 0);
+    }
+    assert.equal(ps.bonds.arcaneShip.count, 1);
+    for (const kill of kills) creditKnightKill(ps, kill.uid);
+    assert.equal(ps.bonds.arcaneShip.tier, 2);
+    assert.equal(ps.bonds.preciShip.count, 2);
+    assert.equal(ps.bonds.suntShip.count, 0);
+    const overflow = { kind: 'chess', id: 'chess_char_2_06_a' };
+    const state = { bandId: ps.bandId, board: ps.board, hand: ps.hand, layers: {}, temp: [overflow] };
+    assert.equal(computeBonds(ps.gd, state)[KNIGHT_BOND].count, 4);
   });
 
   test(version + ' Last Knight ranks belong to one copy and leave the cold bond cache alone', t => {

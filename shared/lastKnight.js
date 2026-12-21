@@ -21,3 +21,8 @@ export function isKnightPiece(ps, piece) {
 export function knightStars(kills) {
   return kills >= KNIGHT_GOALS[2] ? 3 : kills >= KNIGHT_GOALS[1] ? 2 : kills >= KNIGHT_GOALS[0] ? 1 : 0;
 }
+
+// Rank grants belong to this copy, never the catalogue entry or its equipment.
+export function knightRankBond(rec, stars) {
+  return stars > 0 && rec?.charId === 'char_420_flamtl' ? 'preciShip' : null;
+}

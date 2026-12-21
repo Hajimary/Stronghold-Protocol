@@ -91,7 +91,7 @@
 
 import { botBondUnavailable } from './botBondGroups.js';
 import { fundsNeeded, knightShopAction, renownSlot } from './knightShop.js';
-import { EXTERNAL_COST, LAST_KNIGHT } from '../../shared/lastKnight.js';
+import { EXTERNAL_COST, KNIGHT_BOND, LAST_KNIGHT } from '../../shared/lastKnight.js';
 import { advisorPlan, planOf, planMain, planSells, planItemWanted, planEquips, planContains, planUnitWeight, planPlacementWeight,
   planBuyTarget } from './aiPlan.js';
 import { planProtected } from './aiEconomy.js';
@@ -4774,7 +4774,9 @@ function faKeeps(m, ps, p) {
   if ((p.items || []).length) return true;
   const gd = ps.gd || m.gd;
   const c = chessRec(m, p.id, ps);
-  return !c || (c.bonds || []).some((b) => gd.bond(b)?.countMode === 'BOARD_AND_DECK') || traitsOf(m, c).recurring > 0;
+  // Equipment wearers (including morphs) are protected above. A knight can keep bonds active without items.
+  return !c || (ps.bandId === LAST_KNIGHT && c.bonds?.includes(KNIGHT_BOND))
+    || (c.bonds || []).some((b) => gd.bond(b)?.countMode === 'BOARD_AND_DECK') || traitsOf(m, c).recurring > 0;
 }
 
 /**

@@ -177,15 +177,22 @@ function withTemporaryLayers(bonds, temporary, ownerId, live) {
  * unit info carries (UnitInfo `items`), so a 变形同构体 wearer is listed as a member of the bond it grants (gameLogic
  * grantedBonds), and a 补位 unit its `standInFor` (the popup draws the stand-in). null without a field or battle.
  * @param {any} field @param {string} ownerId @param {any[]|null} [extra] UnitInfo-like { kind, ownerId, defId, area?, items?, standInFor? }
+ * @param {Map<number, any>|null} [knights] updated UnitInfo from this field's spawn / rank events
  */
-export function ownerBoard(field, ownerId, extra = null) {
+export function ownerBoard(field, ownerId, extra = null, knights = null) {
   const fromField = isObj(field) && Array.isArray(field.units) ? field.units : null;
   const fromBattle = Array.isArray(extra) ? extra : null;
   if (!fromField && !fromBattle) return null;
   const out = { board: /** @type {any[]} */ ([]), hand: /** @type {any[]} */ ([]), temp: /** @type {any[]} */ ([]) };
-  for (const u of [...(fromField || []), ...(fromBattle || [])]) {
+  let units = [...(fromField || []), ...(fromBattle || [])];
+  if (knights?.size) {
+    units = units.filter(u => knights.get(u?.uid)?.ownerId !== ownerId);
+    units.push(...knights.values());
+  }
+  for (const u of units) {
     if (!isObj(u) || u.ownerId !== ownerId || u.kind !== 'op' || typeof u.defId !== 'string') continue;
     const p = Array.isArray(u.items) && u.items.length ? { kind: 'chess', id: u.defId, items: u.items.filter((x) => typeof x === 'string') } : { kind: 'chess', id: u.defId };
+    if (Number.isInteger(u.knightStars)) Object.assign(p, { uid: u.uid, knightStars: u.knightStars, knightKills: u.knightKills });
     // 0.2.0 自选编队: a DIY slot's unit names its operator (UnitInfo diy) — the popup counts it for that operator's bonds
     if (isObj(u.diy) && typeof u.diy.charId === 'string') p.diy = u.diy;
     // 0.2.0 补位: a unit fighting as its stand-in says so (UnitInfo standInFor) — the popup draws that member as the stand-in
@@ -282,15 +289,24 @@ export function toggleBond(open, id, ownerId, from) {
  * opens THAT player's bond): their entry with the live layers (as the strip and the chips show it), the member list's
  * board (your pieces, or their operators on the field on screen — ownerBoard) and their name (null for your own).
  * @param {{ open: { id: string, ownerId?: string }|null, pub: any, priv?: any, myId: string, field?: any,
- *   units?: any[]|null, current?: Record<string, Record<string, number>>|null, temporary?: Record<string, Record<string, number>>|null, live?: Record<string, Record<string, number>>|null }} o — units: the owner's operators in the
+ *   units?: any[]|null, knights?: Map<number, any>|null, current?: Record<string, Record<string, number>>|null, temporary?: Record<string, Record<string, number>>|null, live?: Record<string, Record<string, number>>|null }} o — units: the owner's operators in the
  *   battle on screen (battle/runner.js ownerOps; null outside client-side combat); live: the runner's bondLayers (null
  *   outside a battle)
  * @returns {{ bondId: string, ownerId: string, self: boolean, name: string|null, entry: any, priv: any }|null}
  */
-export function popupView({ open, pub, priv = null, myId, field = null, units = null, live = null, temporary = null, current = null }) {
+export function popupView({ open, pub, priv = null, myId, field = null, units = null, knights = null, live = null, temporary = null, current = null }) {
   if (!isObj(open) || typeof open.id !== 'string' || !open.id) return null;
   const ownerId = typeof open.ownerId === 'string' && open.ownerId ? open.ownerId : myId;
   const self = ownerId === myId;
   const entry = playerBonds({ pub, priv, myId, ownerId, live, temporary, current }).find((b) => isObj(b) && b.bondId === open.id) || null;
-  return { bondId: open.id, ownerId, self, name: self ? null : nameOf(pub, ownerId), entry, priv: self ? priv : ownerBoard(field, ownerId, units) };
+  let roster = self ? priv : ownerBoard(field, ownerId, units, knights);
+  if (self && priv && knights?.size) {
+    // The owned inventory still has its prep stars until settlement. Only overlay the matching UID.
+    const ranked = p => {
+      const u = knights.get(p?.uid);
+      return u?.ownerId === ownerId ? { ...p, id: u.defId, knightStars: u.knightStars, knightKills: u.knightKills } : p;
+    };
+    roster = { ...priv, board: priv.board?.map(ranked), hand: priv.hand?.map(ranked) };
+  }
+  return { bondId: open.id, ownerId, self, name: self ? null : nameOf(pub, ownerId), entry, priv: roster };
 }

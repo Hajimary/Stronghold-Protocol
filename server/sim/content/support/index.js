@@ -19,7 +19,7 @@
 
 import { getData } from '../../../data.js';
 import { isGuerrilla } from '../../../../shared/united.js';
-import { LAST_KNIGHT } from '../../../../shared/lastKnight.js';
+import { knightRankBond, LAST_KNIGHT } from '../../../../shared/lastKnight.js';
 import { grantedBondsByMorph } from '../../../../shared/plugins/rules.js';
 import { RECORD_MAPS } from '../../../../shared/plugins/dataUtils.js';
 import { COLS, DIRECT_BONUS_STACKING } from '../../constants.js';
@@ -286,11 +286,11 @@ export function unitBonds(u) {
   const items = itemsOf(u);
   const plus = u.player?.morphPairing === 'plus';
   // The official key stays items.join('|'), so a cached official result is unchanged.
-  const precision = u.knightStars >= 1 && u.def?.charId === 'char_420_flamtl';
-  const key = (plus ? 'plus|' : '') + (precision ? 'knight|' : '') + items.join('|');
+  const rankBond = knightRankBond(u.def, u.knightStars);
+  const key = (plus ? 'plus|' : '') + (rankBond ? rankBond + '|' : '') + items.join('|');
   if (cached && cached.key === key) return cached.bonds;
   const out = [...(Array.isArray(u.def?.bonds) ? u.def.bonds : Array.isArray(u.def?.raw?.bonds) ? u.def.raw.bonds : [])];
-  if (precision && !out.includes('preciShip')) out.push('preciShip');
+  if (rankBond && !out.includes(rankBond)) out.push(rankBond);
   for (const b of grantedBondsByMorph(items, (id) => itemRecord(id), { mode: plus ? 'plus' : 'official', bondOk: (id) => !!bondRecord(id) })) {
     if (!out.includes(b)) out.push(b);
   }

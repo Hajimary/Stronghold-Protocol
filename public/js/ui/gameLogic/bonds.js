@@ -1,6 +1,6 @@
 // ui/gameLogic/bonds.js — bond counts, members, harmony, 本局禁用. Re-exported from ../gameLogic.js.
 
-import { LAST_KNIGHT, KNIGHT_BOND } from '../../../../shared/lastKnight.js';
+import { LAST_KNIGHT, KNIGHT_BOND, knightRankBond } from '../../../../shared/lastKnight.js';
 import { int, isObj } from './shared.js';
 import { diyPicks } from './diy.js';
 import { t, N_ } from '../../../../shared/i18n.js';
@@ -260,13 +260,28 @@ export function bondMembers(bond, priv, banned = [], getChess = () => null, getI
   // catalogue members are hidden). members still names those hidden ids for grants. Missing
   // visibleMembers (older payloads) falls back to members.
   const members = Array.isArray(bond?.visibleMembers) ? bond.visibleMembers : (Array.isArray(bond?.members) ? bond.members : []);
-  const baseOf = (id) => getChess(id)?.baseId || (typeof id === 'string' ? id.replace(/_b$/, '_a') : id);
   const onBoard = new Set();
   const owned = new Set();
   const inHand = new Set();
   const memberSet = new Set(members);
   /** base id → { on: on the board?, hand: in the hand?, items: the wearer's item ids } — operators of the player that join this bond through 变形同构体 */
   const granted = new Map();
+  // A ranked knight belongs to its extra bond even without a morph pairing. Keep the
+  // copy for the member's detail card, but never add it to the static catalogue.
+  const ranked = new Map();
+  const noteMember = p => {
+    const c = getChess(p.id);
+    const base = c?.baseId || (typeof p.id === 'string' ? p.id.replace(/_b$/, '_a') : p.id);
+    const rankBond = knightRankBond(c, p.knightStars);
+    if (rankBond && !p.diy && !c.isDiy) {
+      ranked.set(base, p);
+      if (rankBond === bond?.bondId) {
+        memberSet.add(base);
+        granted.delete(base);
+      }
+    }
+    return base;
+  };
   const grants = (p) => typeof bond?.bondId === 'string' && grantedBonds(p.items, getItem, mode).includes(bond.bondId);
   const recOf = (p) => (pieceRecord ? pieceRecord(p) : getChess(p.id));
   /** a composed 自选 record whose operator carries this bond */
@@ -303,7 +318,7 @@ export function bondMembers(bond, priv, banned = [], getChess = () => null, getI
   const itemIds = (p) => p.items.map((it) => (typeof it === 'string' ? it : it?.id)).filter((x) => typeof x === 'string');
   for (const p of Array.isArray(priv?.board) ? priv.board : []) {
     if (p?.kind !== 'chess') continue;
-    const base = baseOf(p.id);
+    const base = noteMember(p);
     onBoard.add(base); owned.add(base);
     if (diyOf(p, true, false)) continue;
     if (!memberSet.has(base) && !granted.has(base) && grants(p)) granted.set(base, grantOf(p, true, false));
@@ -311,7 +326,7 @@ export function bondMembers(bond, priv, banned = [], getChess = () => null, getI
   for (const [list, hand] of [[priv?.hand, true], [priv?.temp, false]]) {
     for (const p of Array.isArray(list) ? list : []) {
       if (p?.kind !== 'chess') continue;
-      const base = baseOf(p.id);
+      const base = noteMember(p);
       owned.add(base);
       if (hand) inHand.add(base);
       if (diyOf(p, false, hand)) continue;
@@ -329,14 +344,15 @@ export function bondMembers(bond, priv, banned = [], getChess = () => null, getI
     if (diyOfBond(rec) && rec.diyFor === slotId) diy.set(slotId, { on: false, hand: false, owned: false, rec, pick: null });
   }
   const diyBanned = new Set(Array.isArray(priv?.diyBanned) ? priv.diyBanned : []);
-  const rows = members.map((id) => {
+  const rows = Array.from(memberSet, (id) => {
     const c = getChess(id);
-    return { id, tier: c?.tier ?? 0, name: c?.name ?? id, onBoard: onBoard.has(id), owned: owned.has(id), inHand: inHand.has(id), banned: bannedSet.has(id) };
+    return { id, tier: c?.tier ?? 0, name: c?.name ?? id, onBoard: onBoard.has(id), owned: owned.has(id), inHand: inHand.has(id), banned: bannedSet.has(id),
+      ...(ranked.has(id) ? { knight: ranked.get(id) } : {}) };
   });
   for (const [id, g] of granted) {
     const c = g.rec || getChess(id);
     rows.push({ id, tier: c?.tier ?? 0, name: c?.name ?? id, onBoard: g.on, owned: true, inHand: g.hand, banned: false, granted: true, items: g.items,
-      ...(g.rec ? { rec: g.rec } : {}), ...(g.pick ? { pick: g.pick } : {}) });
+      ...(g.rec ? { rec: g.rec } : {}), ...(g.pick ? { pick: g.pick } : {}), ...(ranked.has(id) ? { knight: ranked.get(id) } : {}) });
   }
   for (const [id, g] of diy) {
     rows.push({ id, tier: g.rec.tier ?? 0, name: g.rec.name ?? id, onBoard: g.on, owned: g.owned, inHand: g.hand, banned: bannedSet.has(id) || diyBanned.has(id), diy: true, rec: g.rec, ...(g.pick ? { pick: g.pick } : {}) });

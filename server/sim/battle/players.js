@@ -8,7 +8,7 @@ import { LAST_KNIGHT, isKnight } from '../../../shared/lastKnight.js';
 import { COLS, BOSS_ROW_OFFSET } from '../constants.js';
 import { GEO } from '../../../shared/constants.js';
 import { UNITED } from '../../../shared/united.js';
-import { deployLimit, knightOperator, unitedCount, unitedReady } from '../unitedDeploy.js';
+import { deployLimit, knightOperator, returnsOnDefeat, unitedCount, unitedReady } from '../unitedDeploy.js';
 import { Unit } from '../units.js';
 import { normDir, mirrorDir } from '../dir.js';
 import { SkillRuntime } from '../skills.js';
@@ -82,7 +82,9 @@ export class BattlePlayers {
         if (card?.kind !== 'chess' || !Number.isSafeInteger(card.uid) || card.uid <= 0
             || ps.unitedReserves.has(card.uid) || ps.units.some(u => u.uid === card.uid)) continue;
         const u = this._createAllyFromInput(ps, { ...card, row: -1, col: -1, abs: true }, true);
-        if (!u || (ps.bandId === LAST_KNIGHT && !knightOperator(u))) continue;
+        // An equipped guest may be picked by a hand switch. Preserve the real card and its
+        // gear even though the owner cannot drag it into battle before its first defeat.
+        if (!u || (ps.bandId === LAST_KNIGHT && !returnsOnDefeat(u))) continue;
         // A helper's withdrawn hand cards start their full cooldown after battle-start modifiers.
         u.respawnAt = this.kind === 'unite' && u.carry?.down ? Infinity : u.carry?.withdrawn ? u.carry.cooldown : 0;
         ps.unitedReserves.set(u.uid, u);
@@ -207,6 +209,11 @@ export class BattlePlayers {
     if (inp.itemProgress) u.itemProgress = inp.itemProgress.map(p => ({ ...p }));
     if (inp.garrisonTags) u.garrisonTags = structuredClone(inp.garrisonTags);
     u.carry = inp.carryState ?? null;
+    if (u.carry?.withdrawn && u.carry.hpPct === 0 && returnsOnDefeat(u)) u.mem.knightHpPct = 0;
+    if (u.carry?.withdrawn && knightOperator(u)) {
+      u.deferDeploy = true;
+      u.respawnAt = u.carry.cooldown;
+    }
     // 练度 (自持有, 0.2.2): the owned operator's ×ATK / ×DEF / ×max HP (units.js Πmul) — never a 补位 stand-in's nor a
     // prototype 自选 pick's (another character than the one the player owns)
     if (isCultivate(inp.cultivate) && !def.standInFor && !def.raw?.diyProto) {
@@ -259,11 +266,6 @@ export class BattlePlayers {
         u.knightStars = Number.isInteger(card.knightStars) ? Math.max(0, Math.min(3, card.knightStars)) : 0;
         u.knightKills = card.knightKills || 0;
         u.carry = card.carryState ?? null;
-        if (u.carry?.down) u.removed = true;
-        if (u.carry?.withdrawn) {
-          u.deferDeploy = true;
-          u.respawnAt = u.carry.cooldown;
-        }
       }
     }
     if (extra.reserveOnly) return u;

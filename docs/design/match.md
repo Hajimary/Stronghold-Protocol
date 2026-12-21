@@ -154,7 +154,8 @@ Implementation and protocol details: [META.md](../META.md#regulation-equipment-r
 ### 6.3 Bonds & layers (bondsMeta.js)
 
 - `count` = number of **distinct base chess** on the board carrying the bond (`BOARD`); `BOARD_AND_DECK` bonds also count the hand; 绝技 counts elites on board; 调和 adds +1 to each core bond count that has a real member on the board (the views mark such an entry `harmony: 1`, §21.26), etc. (research 02).
-- 变形同构体: an operator wearing it together with an item that has a `giveBondId` is a member of that bond — counted like any member (BOARD: on the board only; once per operator), in the battle, and in the client's member list (tagged 同构) and bond chips (§21.11).
+- 变形同构体: an operator wearing it together with an item that has a `giveBondId` is a member of that bond — counted like any member (once per operator, with the same bench eligibility), in the battle, and in the client's member list (tagged 同构) and bond chips (§21.11).
+- For 最后的骑士 (§37.487), a regular hand operator with the current 卡西米尔 bond contributes to all its bonds. This includes membership granted by equipment.
 - `tier` from thresholds; `active = tier ≥ 1`.
 - `layers[bondId]` persist all match; gains come from garrisons/bands/items/choices/bond effects; IN_BATTLE gains are collected from `BattleResult.layerGains` at SETTLE, and on a boss or hidden field in `_finishFinal`, with the same 999 cap and `onLayers` reason `battle`. 联防 stays disabled. Boss and hidden fields follow `config.finalAssault.layerGainsEnabled` (false for 盟约, true for 规程). The hidden-core layer sum stays the snapshot taken at the end of the boss round's prep.
 - Content plugins may attach operator-owned declarative traits (0.3.1, [§34.26](../history/0.3.1.md#3426-custom-operator-traits-671)). [ASSUMED] Gain is once per acquired copy, not merge output; deploy is hand/temp-to-board. Other prep hooks run once per owned character for its owner, elite preferred; self-sale uses the sold copy/form once, including the final copy. Forced SERVER_GAIN remains separate from acquisition and supports official retrigger/copy interactions. [ASSUMED] Fields with participating battle-layer traits and enabled gains use server simulation for authoritative settlement even with verification off; caps do not prove earned layers. Traits add unless the record explicitly overrides the operator's official mode trait; removing the plugin restores vanilla. See [PLUGIN-DSL §10](../PLUGIN-DSL.md#10-干员特质031671) for events, limits and examples.
@@ -647,10 +648,12 @@ same server deadline, including reconnects. An admin replay resets the entire en
 ### 最后的骑士 (§37.487)
 
 - 第三期上下半正常策略池，入门协议除外，同房限一人。沿用默认生命和开局资金，另给 6 声望。选定后在首次发牌前解除本房卡西米尔限制。其他房间不受影响。
+- 策略持有者整备区内当前拥有【卡西米尔】的干员，按自身全部盟约计入激活人数。装备转入的外援也适用，失去【卡西米尔】后恢复常规判定。计入升星和装备带来的盟约及人数加成。暂存不计，同名去重和禁用规则不变。仅贡献盟约人数，不占部署位，不触发部署效果。转入的外援不获得骑士晋升。
 - 骑士商店按等级和共享库存抽取原生卡西米尔干员，按原价两倍收声望。本人不得持有同名骑士，空位补装备。卖出后再招募重置进度。外部招募每次消耗 2 声望，刷新一批其他干员，按常规资金购买。普通刷新收资金，下次普通或自动刷新恢复骑士池，保留锁定格。
 - 点击余额角标切换显示。每次可用 1 资金换 1 声望，或用 2 声望换 1 资金。本人主战无漏怪获得 3 声望，协防亲自击杀每满 30 个获得 1 声望，余数跨轮保留。
 - 普通回合强制从 0 到 5 资金各一项中选择，超时选 0。选择从当轮起永久生效，首领和隐藏战只继承。0 档每次额外加入一只普通源石虫，照常计算漏怪和防守，不是悬赏。其余按每次选择独立追踪，己方首次击杀得赏金，以后不再得资金，每次击杀得 1 声望。队友代杀和联防不结算。
-- 十名原生骑士独立记录本人亲手击杀，达到 3、7、12 个目标当场升星。仅二星晋升可精锐。同一张骑士牌保留生命比例，包括联防、撤退与休整。阵亡本战禁止再上，下次休整只剩 1 点生命。整备区可免费部署，仍受地形、部署上限和再部署冷却约束。外援遵守原规则。
+- 十名原生骑士独立记录本人亲手击杀，达到 3、7、12 个目标当场升星。仅二星晋升可精锐。同一张骑士牌保留生命比例，包括联防、撤退与休整。原生骑士可从整备区免费部署和主动撤退。
+- 【卡西米尔】干员被击倒时，照常结算复活和六人替补。仍然离场的干员回到待部署栏，按撤退冷却，耀骑士临光可以重置。冷却结束后可手动免费部署，入场时为 1 点生命，仍受地形和人数上限约束。联防继承待部署状态与剩余冷却。装备转入的外援仅在被击倒后开放这次手动再部署。
 - 仅已持有骑士的详情在原特质下列出三档晋升效果和个人悬赏经验。每亲手击杀一个有效悬赏目标获得 1 点，显示累计值、下个门槛和所差点数。三星替代一星强化，二星精锐化保留。商店预览不显示。
 - 1 至 5 档骑士悬赏每轮打乱次序，分段随机出场，按回合倒计时间隔至少 2 秒，剩余 12 秒内不再出场。首领战沿用此规则，普通源石虫、其他悬赏和原生波次保留原排期。
 - 策略持有者在自己的战场中点选和拖动时跳过敌人。休整期查看敌方情报、观战和其他玩家的操作保持原样。

@@ -376,7 +376,7 @@ export function MatchInfoDialog({ open, onClose, model, enemies = null, status =
 /** The existing bond card above match information, with nested Escape/focus handling (#915).
  * Preparation callers omit onMember: the member grid stays informational until the battle detail panel is available.
  * @param {{ bondId: string|null, onClose: Function, entry?: any, priv?: any, banned?: string[], off?: boolean,
- *   owner?: string|null, ownerId?: string|null, morphMode?: string, onMember?: (id:string, items?:string[]|null, standInFor?:string|null, diy?:any)=>void }} props
+ *   owner?: string|null, ownerId?: string|null, morphMode?: string, onMember?: (id:string, items?:string[]|null, standInFor?:string|null, diy?:any, knight?:any)=>void }} props
  */
 export function MatchBondDialog({ bondId, onClose, ...props }) {
   const box = useRef(null);

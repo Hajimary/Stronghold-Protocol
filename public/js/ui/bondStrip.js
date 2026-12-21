@@ -254,7 +254,7 @@ export function BondStrip({ bonds, layersDisabled = false, onOpen, openId = null
  * Bond detail popup.
  * @param {{ bondId: string, entry?: any, priv?: any, banned?: string[], onClose: Function,
  *   onPrevious?: (()=>void)|null, onNext?: (()=>void)|null,
- *   onMember?: (chessId:string, items?:string[]|null, standInFor?:string|null, diy?:any)=>void,
+ *   onMember?: (chessId:string, items?:string[]|null, standInFor?:string|null, diy?:any, knight?:any)=>void,
  *   place?: 'left'|'beside'|'besideR'|'right'|'center'|null, over?: boolean, beside?: 'left'|'right'|'center'|null, owner?: string|null, ownerId?: string|null, off?: boolean, morphMode?: string, modal?: boolean, dimUnowned?: boolean }} props
  *   `dimUnowned`: grey the members this player does not own (default; false before the match: briefing, draft) —
  *   `place`: where it opens (gameLogic bondPopupPlace; `beside: 'left'` = the older spelling of 'beside'); `over`: above the
@@ -354,7 +354,12 @@ export function BondPopup({ bondId, entry, priv, banned = [], onClose, onMember,
           const name = si ? si.name : mb.name;
           const items = mb.granted && Array.isArray(mb.items) ? mb.items : null;
           return html`<${onMember ? 'button' : 'div'} key=${mb.id} type=${onMember ? 'button' : undefined} class=${cx('bpop__member', mb.onBoard && 'is-on', mb.owned && !mb.onBoard && 'is-owned', mb.banned && 'is-banned', mb.granted && 'is-granted', si && 'is-standin')}
-              onClick=${onMember ? () => (si ? onMember(mb.id, items, si.standInFor) : mb.pick ? onMember(mb.id, items, null, mb.pick) : onMember(mb.id, items)) : undefined}
+              onClick=${onMember ? () => {
+                if (mb.knight) return onMember(mb.knight.id, mb.knight.items?.map(it => it.id ?? it), si?.standInFor, null, mb.knight);
+                if (si) return onMember(mb.id, items, si.standInFor);
+                if (mb.pick) return onMember(mb.id, items, null, mb.pick);
+                onMember(mb.id, items);
+              } : undefined}
               data-granted=${mb.granted ? '1' : null} data-standin=${si ? si.charId : null} data-diy=${mb.diy ? mb.rec?.charId || '1' : null}
               title=${`${name}${si ? t('（{note}）', { note: standInForText(mb.name) }) : ''}${mb.granted ? t('（变形同构体：视为本盟约成员）') : ''}${mb.banned ? t('（本局禁用）') : mb.onBoard ? t('（在场）') : mb.owned ? t('（整备区）') : ''}`}>
             <${SquareOperatorThumb} id=${mb.id} ownerId=${ownerId ?? priv?.playerId} dim=${mb.banned || (dimUnowned && !mb.owned)} rec=${si || mb.rec || getChess(mb.id)} title=${name} />

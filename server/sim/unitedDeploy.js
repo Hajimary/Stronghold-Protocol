@@ -3,7 +3,8 @@
 // wire are absolute, including the shifted 联防 board and the right side of a boss field.
 import { GEO } from '../../shared/constants.js';
 import { UNITED, UNITED_CAP } from '../../shared/united.js';
-import { LAST_KNIGHT } from '../../shared/lastKnight.js';
+import { KNIGHT_BOND, LAST_KNIGHT } from '../../shared/lastKnight.js';
+import { unitBonds } from './content/support/index.js';
 import { meleeOnHighGround } from '../../shared/highGround.js';
 import { COLS } from './constants.js';
 import { isDir } from './dir.js';
@@ -14,7 +15,12 @@ function owner(battle, playerId) {
 }
 
 const active = u => u.alive && u.deployed;
-export const knightOperator = u => u.kind === 'op' && u.player?.bandId === LAST_KNIGHT && Number.isInteger(u.knightStars);
+// Only actual inventory cards can be dragged back. An equipment grant does not confer a rank
+// or give the owner manual control while the guest is standing.
+export const returnsOnDefeat = u => u.kind === 'op' && u.player?.bandId === LAST_KNIGHT
+  && u.commandReserveFor == null && u.player.knightCards?.has(u.uid) && unitBonds(u).includes(KNIGHT_BOND);
+export const knightOperator = u => u.kind === 'op' && u.player?.bandId === LAST_KNIGHT
+  && (Number.isInteger(u.knightStars) || u.mem.knightHpPct === 0);
 export const manualOperator = u => u.kind === 'op' && (u.player?.bandId === UNITED || knightOperator(u));
 const operator = u => u.kind === 'op' && Number.isSafeInteger(u.uid) && u.uid > 0 && u.commandReserveFor == null
   && manualOperator(u);
@@ -30,7 +36,8 @@ export function unitedCount(p) {
 
 function find(p, uid) {
   if (!Number.isSafeInteger(uid) || uid <= 0) return null;
-  return p.unitedReserves.get(uid) || p.units.find(u => operator(u) && u.uid === uid);
+  const u = p.unitedReserves.get(uid) || p.units.find(card => card.uid === uid);
+  return u && operator(u) ? u : null;
 }
 
 export function resetKnightCooldowns(battle, playerId) {
@@ -92,11 +99,12 @@ export function unitedSnapshot(battle, playerId) {
     if (!operator(u) || u.removed) continue;
     const on = active(u);
     const remaining = on ? 0 : Math.max(0, u.respawnAt - battle.time);
+    const hpPct = !on && knightOperator(u) ? u.mem.knightHpPct ?? u.carry?.hpPct ?? 1 : null;
     roster.push({
       uid: u.uid, id: u.defId, unitId: on ? u.id : null,
       row: on ? u.tileR : null, col: on ? u.tileC : null,
       cooldown: Number.isFinite(remaining) ? Math.ceil(Math.max(0, remaining - 1e-9) / battle.combatSpeed) : null,
-      ...(!on && knightOperator(u) ? { hpPct: u.mem.knightHpPct ?? (u.carry?.hpPct === 0 ? 1 / u.s.maxHp : u.carry?.hpPct ?? 1) } : {}),
+      ...(hpPct === 0 ? { hp: 1, hpPct: 1 / u.s.maxHp } : hpPct != null ? { hpPct } : {}),
       tiles: battle.started && count < cap && unitedReady(battle, u) ? options(wide(u)) : [],
     });
   }

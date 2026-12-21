@@ -6,7 +6,7 @@ import { chessRec, makeBattle } from '../helpers/battleHarness.js';
 
 const chess = {
   gravel: chessRec({ id: 'gravel', charId: 'char_237_gravel', bonds: [KNIGHT_BOND], stats: { respawnTime: 45 } }),
-  guest: chessRec({ id: 'guest', bonds: [KNIGHT_BOND] }),
+  guest: chessRec({ id: 'guest', bonds: ['sargonShip'] }),
 };
 const knight = { uid: 1, chessId: 'gravel', row: 10, col: 4 };
 const guest = { uid: 2, chessId: 'guest', row: 10, col: 6 };
@@ -104,25 +104,61 @@ test('the prep hand can deploy native knights within the original cap, never out
   h.invariants();
 });
 
-test('a killed knight cannot re-enter this round or 联防, and starts the next wave at one HP', () => {
-  const h = fixture();
-  h.b.kill(h.unit(1));
-  resetKnightCooldowns(h.b, 'p1');
-  h.run(46);
-  assert.equal(entry(h.b), undefined);
-  assert.equal(deploy(h.b, 4), false);
+for (const speed of [1, 2]) test(`a fallen knight waits off-board and redeploys at 1 HP repeatedly at ${speed}x`, () => {
+  const h = fixture({}, { combatSpeed: speed });
+  const { b } = h;
+  const u = h.unit(1);
+  b.kill(u);
+  assert.equal(b.isDown(u), false);
+  assert.equal(b.isReservedTile(10, 4), false);
+  assert.equal(entry(b).hp, 1);
+  assert.equal(entry(b).hpPct, 1 / u.s.maxHp);
+  assert.equal(entry(b).cooldown, Math.ceil(45 / speed));
+  assert.deepEqual(entry(b).tiles, []);
+  assert.equal(deploy(b, 4), false);
   assert.equal(h.result().perPlayer.p1.unitsEnd[0].knightHpPct, 0);
-  const helper = fixture({ units: [{ ...knight, carryState: { down: true } }] }, { kind: 'unite' });
+  b.getPlayer('p1').dp = 20;
+  h.run(46);
+  assert.equal(u.alive, false);
+  assert.equal(deploy(b, 6), false);
+  assert.equal(entry(b).hp, 1);
+  assert.equal(deployUnited(b, 'p2', { uid: 1, row: 10, col: 5, dir: 'LEFT' }), false);
+  assert.equal(deploy(b, 5), true);
+  assert.equal(u.hp, 1);
+  assert.equal(b.unitAt(10, 5), u);
+  assert.equal(b.getPlayer('p1').dp, 20);
+  assert.equal(deploy(b, 4), false);
+  b.kill(u);
+  assert.equal(entry(b).hp, 1);
+  assert.equal(h.result().perPlayer.p1.deaths, 2);
+  resetKnightCooldowns(b, 'p1');
+  assert.equal(entry(b).cooldown, 0);
+  assert.equal(deploy(b, 4), true);
+  assert.equal(u.hp, 1);
+  assert.equal(b.getPlayer('p1').units.filter(x => x.uid === 1).length, 1);
+  u.hp = u.s.maxHp / 2;
+  assert.equal(recallUnited(b, 'p1', { uid: 1 }), true);
+  assert.equal(entry(b).hpPct, 0.5);
+  assert.equal(entry(b).hp, undefined);
+  h.invariants();
+});
+
+test('a fallen knight carries remaining cooldown to 联防 and starts the next wave at one HP', () => {
+  const helper = fixture({ units: [{ ...knight, carryState: { withdrawn: true, hpPct: 0, cooldown: 8 } }] }, { kind: 'unite' });
   assert.equal(helper.unit(1).alive, false);
   assert.equal(helper.b.isReservedTile(10, 4), false);
+  assert.equal(entry(helper.b).hp, 1);
+  assert.equal(entry(helper.b).cooldown, 8);
   assert.equal(deploy(helper.b, 5), false);
+  helper.run(9);
+  assert.equal(deploy(helper.b, 5), true);
+  assert.equal(helper.unit(1).hp, 1);
   const next = fixture({ units: [{ ...knight, carryState: { hpPct: 0 } }] });
   assert.equal(next.unit(1).hp, 1);
   assert.equal(recallUnited(next.b, 'p1', { uid: 1 }), true);
   resetKnightCooldowns(next.b, 'p1');
   assert.equal(deploy(next.b, 5), true);
   assert.equal(next.unit(1).hp, 1);
-  h.invariants();
   helper.invariants();
   next.invariants();
 });
