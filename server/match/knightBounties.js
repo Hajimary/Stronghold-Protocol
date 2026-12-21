@@ -4,9 +4,8 @@ import { createRng, deriveSeed } from '../sim/rng.js';
 import { creditedKillsOf } from '../sim/spec.js';
 import { creditKnightKill } from './knightPromotion.js';
 
-// Each contract gets its own slice of the HUD countdown. Reserve the gaps first, then
-// jitter within the remaining slices. Whole countdown seconds leave at least 13 on
-// the clock at the last spawn. The match uses game seconds in the actual spawn specs.
+// Draw each arrival independently in whole HUD seconds. A tie keeps the shuffled order.
+// Convert to game seconds only when writing the spawn time.
 export function scheduleKnightBounties(gd, round, ps) {
   const contracts = ps.bounties.filter(b => b.knight);
   if (!contracts.length) return ps.bounties;
@@ -14,18 +13,14 @@ export function scheduleKnightBounties(gd, round, ps) {
     ? (gd.bossLevelTime(round) || gd.bossOvertimeAfterReal) * gd.combatTimeScale
     : gd.combatTimeLimit(round);
   const speed = ps.m.gameSpeed;
-  const n = contracts.length;
   const rng = createRng(deriveSeed(ps.m.seed, `knight-spawns:${round}:${ps.seat}`));
   rng.shuffle(contracts);
-  const last = Math.floor(limit / speed) - 13;
-  const slack = last - 2 * (n - 1);
+  // Strictly before the countdown reaches 25. Very short custom rounds spawn at the start.
+  const last = Math.ceil(limit / speed - 25) - 1;
   const result = ps.bounties.filter(b => !b.knight);
-  for (let i = 0; i < n; i++) {
-    // Only accelerated test hosts / custom data can make the gap impossible.
-    // Keep every contract inside the playable window even on those hosts.
-    const at = slack <= 0 ? Math.max(0, last) * i / Math.max(1, n - 1)
-      : 1 + i * 2 + Math.floor((i + rng()) * slack / n);
-    result.push({ ...contracts[i], knightTime: at * speed });
+  for (const contract of contracts) {
+    const at = last > 0 ? 1 + rng.int(last) : 0;
+    result.push({ ...contract, knightTime: at * speed });
   }
   return result;
 }
