@@ -8,6 +8,7 @@ import { PHASE, ERR } from '../../../shared/constants.js';
 import { BELLONE } from '../../../shared/bellone.js';
 import { isWolfBounty } from '../../../shared/belloneHunt.js';
 import { signKnightBounty } from '../knightBounties.js';
+import { applyBountyPlan } from '../adminBounty.js';
 import { generateDraft, applyCard, bountyBattles, isMultiRoundBounty, bountyCard } from '../choices.js';
 import { onPickCard } from '../botEmotes.js';
 import { weightedPick } from '../waves.js';
@@ -28,6 +29,7 @@ export class MatchSpDraft {
       stageId: this.stageId, bondAvailable: (bondId) => this.bondLive(bondId),
       itemAvailable: id => this.itemPool.canGain(id), bountyAvailable: card => this.bountyAvailable(card),
     });
+    applyBountyPlan(this, draft);
     const alive = this.alivePlayers();
     if (!draft || !alive.length) { this.beforePrepOffers(); return; }
     this.phase = PHASE.SP_DRAFT;
@@ -99,13 +101,15 @@ export class MatchSpDraft {
     });
   }
 
-  pickCard(ps, idx) {
+  pickCard(ps, idx, cardId = undefined) {
     if (this.phase !== PHASE.SP_DRAFT || !this.sp) return fail(ERR.WRONG_PHASE);
     if (!ps.alive) return fail(ERR.ELIMINATED);
     if (this.sp.picks[ps.playerId] != null) return fail(ERR.ALREADY);
     if (this.spTurn() !== ps.playerId) return fail(ERR.NOT_YOUR_TURN);
     if (!Number.isInteger(idx) || idx < 0 || idx >= this.sp.cards.length) return fail(ERR.BAD_TARGET);
     if (!this.spCardAvailable(this.sp.cards[idx])) return fail(ERR.SOLD_OUT);
+    const card = this.sp.cards[idx];
+    if ((card.replaced || cardId !== undefined) && cardId !== card.id) return fail(ERR.BAD_TARGET);
     this._applyCard(ps, idx);
     return OK;
   }

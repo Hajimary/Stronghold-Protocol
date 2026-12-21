@@ -552,6 +552,17 @@ without flight routes, an edited flying spawn can use a straight flight between 
 An added leader carries `mods.independentLeader` and no encounter tag. It cannot take over the shared
 boss HP bar, clear the wave on death or claim an existing bounty or hunt.
 
+**Shared bounty decisions (§37.488).** An administrator can edit the current match's public bounty cards
+from room management or the in-game shield. The selected human identifies the room. All players pick from
+the same list. A replacement must be an eligible card from the round's configured bounty pool. Its target,
+reward, quantity and duration come from that card. No enemy can occur twice in the offer.
+
+The administrator may specify individual slots before the round. The match still draws the usual event and
+cards. Only a bounty event uses those slots. A duplicate drawn elsewhere trades places with the displaced
+card. The setup expires that round. The public draft also accepts immediate edits to unclaimed slots.
+Existing picks, turn order and the deadline stay in place. A change disarms any pending confirmation for that
+card. Personal choices from the Pointing Stick or Last Knight strategy are independent.
+
 ### Live bond layers (§37.478, §37.479)
 
 Battle triggers update the battle's bond counts when they fire. Both 叙拉古 effects adjust the attack

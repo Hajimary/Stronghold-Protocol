@@ -345,6 +345,20 @@ exclusions. Large hit areas, boss parts and summon-only units stay unavailable. 
 gets the replacement rows. Native encounters, bounties and hunts keep their tags, while additional
 leaders use `mods.independentLeader`. See [the match rules](design/match.md) §37.486.
 
+### 1.4b Administrator bounty edits
+
+`POST /api/account/admin/match` with `section: 'bounty'` returns the current open public bounty draft and
+the match's remaining eligible rounds. Write with the displayed phase, round and revision, and
+`op: { kind: 'bounty', round, slots }`. Each slot holds a bounty effect ID from the target round's pool.
+A future slot may be null for a normal draw. Clearing all future slots removes that round's plan.
+`server/match/adminBounty.js` keeps plans per match and rechecks eligibility at draw time, including
+Bellone's reservation of the Wolf Lord. Inspection and substitution never advance an RNG.
+
+A live edit must preserve taken slots. Changes broadcast immediately with the usual public view. The public
+`g.choice` carries the displayed bounty `cardId`. A replaced slot rejects a stale or missing ID. The selected
+card enters the ordinary bounty ledger, spawn preview and payout rules. The private offer path still uses
+`choiceId`. See [the match rules](design/match.md) §37.488.
+
 ### 1.5 AI player (bot.js)
 
 The synchronous prep orchestrator lives in `server/match/botPrep.js`. `bot.js` binds its existing actions through

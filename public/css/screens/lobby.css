@@ -128,6 +128,28 @@
   .admin-match .btn { padding-inline: .75em; }
 }
 
+/* Shared bounty selection. Keep round and save controls visible even on a short landscape screen. */
+.admin-bounty.admin-match.modal__box { width: min(920px, 96vw); height: min(640px, 94vh); max-height: 94vh; }
+.admin-bounty .modal__body { padding: .8em 1.2em; gap: .7em; }
+.admin-bounty .admin-list { flex: 1; min-height: 6em; overflow: auto; }
+.admin-bounty .ab-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.admin-bounty .ab-options { grid-template-columns: repeat(auto-fill, minmax(min(100%, 12em), 1fr)); }
+.admin-bounty .am-option { color: var(--text-lo); }
+.ab-slots .am-option { display: flex; flex-direction: column; align-items: stretch; }
+.ab-slots .am-option .admin-row { font-size: .9em; padding-bottom: .35em; }
+.ab-slots .am-option[data-changed=true] { border-color: var(--mint-400); background: rgba(78,216,175,.085); color: var(--mint-400); }
+.admin-bounty .ab-search { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+.ab-search .field__box { height: max(36px, .4rem); }
+.ab-search .field__input { padding: 0; line-height: normal; }
+.admin-bounty .ab-search select { min-width: 5.5em; }
+@media (max-height: 520px), (max-width: 650px) {
+  .admin-bounty .modal__body { gap: .45em; padding: .65em; }
+  .admin-bounty .am-option { padding: .45em .65em; line-height: 1.25; }
+}
+@media (max-width: 610px) {
+  .admin-bounty .ab-slots, .admin-bounty .ab-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* Next-round editor. Keep the two independent scroll areas inside the existing admin dialog. */
 .admin-wave.admin-match.modal__box { width: min(1160px, 96vw); height: min(760px, 94vh); max-height: 94vh; }
 .admin-wave .modal__body { gap: .8em; padding: 1em 1.4em; }

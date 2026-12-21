@@ -142,7 +142,8 @@ export function ChoiceOverlay(props) {
   const [collapsed, setCollapsed] = useState(false);
   const draftKey = sp ? `${sp.family}|${sp.round ?? ''}|${sp.cards?.length ?? 0}` : '';
   useEffect(() => { setCollapsed(false); }, [draftKey]);
-  const armed = armedCard(sel, sp, { myId, solo, busyIdx });
+  // Never carry a first tap over to a different bounty when the administrator edits this slot.
+  const armed = armedCard(sel && sp?.cards?.[sel.idx]?.id === sel.id ? sel.idx : null, sp, { myId, solo, busyIdx });
   // a selection whose card cannot be picked any more (taken, the turn moved on, a pick in flight) is dropped
   useEffect(() => { if (sel != null && armed == null) setSel(null); }, [sel, armed]);
   useEffect(() => {
@@ -159,7 +160,7 @@ export function ChoiceOverlay(props) {
   const tap = (idx) => {
     const card = sp.cards.find((c) => c && c.idx === idx);
     const r = spTap(armed, idx, cardPickable(sp, card, { myId, solo, busyIdx }));
-    setSel(r.armed);
+    setSel(r.armed == null ? null : { idx: r.armed, id: sp.cards[r.armed]?.id });
     if (r.pick != null) onPick(r.pick);
   };
   if (collapsed) return html`<${ChoicePill} sp=${sp} myId=${myId} solo=${solo} onExpand=${() => setCollapsed(false)} />`;

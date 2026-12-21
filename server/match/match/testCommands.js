@@ -413,6 +413,7 @@ export class MatchTestCommands {
   _testChoice(ps, idx, choiceId) {
     if (choiceId !== undefined) return this.pickPersonalChoice(ps, idx, choiceId);
     if (this.phase !== PHASE.SP_DRAFT) return fail(ERR.WRONG_PHASE);
-    return this.pickCard(ps, idx);
+    // The test console deliberately selects the current slot by index.
+    return this.pickCard(ps, idx, this.sp?.cards[idx]?.id);
   }
 }

@@ -92,7 +92,9 @@ export function aiDigest(m, ps, kind, pub, own, pack = null) {
     if (pub.draft.skipsLeft[ps.playerId] > 0) add({ t: 'g.bandSkip' }, 'skip band turn');
   }
   if (kind === 'card' && pub.sp?.turn === ps.playerId) {
-    for (const c of pub.sp.cards) if (!c.soldOut && pub.sp.taken[c.idx] == null) add({ t: 'g.choice', idx: c.idx }, `card ${c.idx}: ${c.name}`);
+    for (const c of pub.sp.cards) if (!c.soldOut && pub.sp.taken[c.idx] == null) {
+      add({ t: 'g.choice', idx: c.idx, ...(c.kind === 'bounty' ? { cardId: c.id } : {}) }, `card ${c.idx}: ${c.name}`);
+    }
   }
   if (kind === 'offer' || kind === 'prep') for (const w of pub.offers || []) {
     const seat = w.seats.find(s => s.playerId === ps.playerId && !s.picked);

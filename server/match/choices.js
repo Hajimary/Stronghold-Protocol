@@ -122,6 +122,10 @@ function formatCount(gd) {
   return gd.isSolo ? solo : multi;
 }
 
+function draftSize(gd, sch) {
+  return Number.isInteger(sch.cards) && sch.cards > 0 ? Math.min(sch.cards, 6) : formatCount(gd);
+}
+
 function eligibleItems(gd, lo, hi) {
   const out = [];
   for (let t = lo; t <= hi; t++) for (const id of gd.shopItemsByTier[t] || []) out.push(id);
@@ -141,7 +145,7 @@ export function generateDraft(gd, rng, round, { stageId = null, bondAvailable = 
   const sch = scheduleFor(gd, round);
   const fams = Array.isArray(sch.families) && sch.families.length ? sch.families.map((f) => [f.family, f.weight]) : [['supply', 1]];
   let family = weightedPick(rng, fams) || 'supply';
-  const n = Number.isInteger(sch.cards) && sch.cards > 0 ? Math.min(sch.cards, 6) : formatCount(gd);
+  const n = draftSize(gd, sch);
   const opts = { stageId, bondAvailable, round, itemAvailable, bountyAvailable };
   let cards = buildCards(gd, rng, family, n, sch, opts);
   if (!cards.length && family !== 'supply') { family = 'supply'; cards = buildCards(gd, rng, family, n, sch, opts); }
@@ -306,15 +310,22 @@ function structuredBounty(rng, kind, spec, byId) {
   return drawWeighted(rng, list, weights, count);
 }
 
+// Inspection and the actual draw use the same pool, including mode overrides and room exclusions.
+export function bountyDraftPool(gd, round, bountyAvailable, sch = scheduleFor(gd, round)) {
+  const kind = typeof sch.bountyDraft === 'string' ? sch.bountyDraft : bountyDraftKind(round);
+  const all = Array.isArray(gd.choices.cards && gd.choices.cards.bounty) ? gd.choices.cards.bounty : [];
+  const eligible = all.filter((c) => c && draftBounty(c, kind) && gd.enemy(c.enemyKey) && (!bountyAvailable || bountyAvailable(c)));
+  return { kind, eligible, size: draftSize(gd, sch), possible: Array.isArray(sch.families)
+    && sch.families.some(f => f.family === 'bounty' && f.weight > 0) };
+}
+
 /**
  * Build `n` 悬赏决策 cards for `round` (module header): the official structure of the round's kind, topped up with other
  * eligible cards of that kind when it falls short (test fixtures with a restricted card list), shuffled into place —
  * the official card positions vary — and cut to `n` (solo 3 [ASSUMED]).
  */
 function bountyDraftCards(gd, rng, n, sch, round, bountyAvailable) {
-  const kind = typeof sch.bountyDraft === 'string' ? sch.bountyDraft : bountyDraftKind(round);
-  const all = Array.isArray(gd.choices.cards && gd.choices.cards.bounty) ? gd.choices.cards.bounty : [];
-  const eligible = all.filter((c) => c && draftBounty(c, kind) && gd.enemy(c.enemyKey) && (!bountyAvailable || bountyAvailable(c)));
+  const { kind, eligible } = bountyDraftPool(gd, round, bountyAvailable, sch);
   const byId = new Map(eligible.map((c) => [c.effectId, c]));
   const spec = gd.choices.bountyDrafts && gd.choices.bountyDrafts[kind];
   const out = spec ? structuredBounty(rng, kind, spec, byId) : [];

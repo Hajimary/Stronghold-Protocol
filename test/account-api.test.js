@@ -150,7 +150,7 @@ test('browser seat caches are namespaced by account', async () => {
   assert.equal(await make('a').init(), 'seat-token');
 });
 
-test('live editor checks role, origin, instance, human seat and session on the room queue', async (t) => {
+async function liveEditorFixture(t) {
   const { request, socket, owner, lobby } = await fixture(t);
   const admin = (await request('login', { identifier: owner.email, password })).cookie;
   const { user, cookie } = await request('register', profile);
@@ -165,6 +165,7 @@ test('live editor checks role, origin, instance, human seat and session on the r
     hosted: true,
     async adminMatch(pid, req) {
       calls.push([pid, req]);
+      if (req.section === 'bounty' && req.op) return { ok: true, phase: 'PREP', round: 4, revision: 9 };
       return req.op ? { error: 'STALE_PIECE' } : { ok: true, phase: 'PREP', round: 4, revision: 8 };
     },
     dispose() {},
@@ -173,6 +174,29 @@ test('live editor checks role, origin, instance, human seat and session on the r
   assert.equal(matchNo, 2);
   const body = { code, roomId, playerId, matchNo };
   const edit = (extra = {}) => request('admin/match', { ...body, ...extra }, admin);
+  return { request, owner, lobby, admin, cookie, playerId, room, calls, body, edit };
+}
+
+test('bounty drafts route only authenticated admin requests to the current match', async (t) => {
+  const { request, owner, cookie, playerId, room, calls, body, edit } = await liveEditorFixture(t);
+  const read = { section: 'bounty' };
+  const change = { ...read, phase: 'PREP', round: 4, revision: 8,
+    op: { kind: 'bounty', round: 9, slots: [null, 'enemyeffect_4_1', null, null, null, null] } };
+  for (const action of [read, change]) {
+    assert.equal((await request('admin/match', { ...body, ...action }, cookie)).status, 403);
+  }
+  assert.equal((await edit({ section: 'unknown' })).status, 400);
+  assert.equal((await edit({ ...change, roomId: 'old' })).status, 409);
+  assert.equal((await edit({ ...change, matchNo: 1 })).status, 409);
+  assert.equal(calls.length, 0);
+  assert.equal((await edit(read)).revision, 8);
+  assert.equal((await edit(change)).revision, 9);
+  assert.deepEqual(calls, [[playerId, { actor: owner.name, ...read }], [playerId, { actor: owner.name, ...change }]]);
+  room.match = null;
+});
+
+test('live editor checks role, origin, instance, human seat and session on the room queue', async (t) => {
+  const { request, owner, lobby, admin, cookie, playerId, room, calls, body, edit } = await liveEditorFixture(t);
   assert.equal((await request('admin/match', body)).status, 401);
   assert.equal((await request('admin/match', body, cookie)).status, 403);
   assert.equal((await request('admin/match', body, admin, { origin: 'https://elsewhere.example' })).status, 403);

@@ -32,7 +32,7 @@ export async function manageMatch(lobby, body, authorize) {
   const { code, roomId, matchNo, playerId, phase, round, revision, op, section } = body;
   if (typeof code !== 'string' || typeof roomId !== 'string' || typeof playerId !== 'string'
       || !Number.isSafeInteger(matchNo) || matchNo < 1
-      || (section !== undefined && section !== 'wave')
+      || (section !== undefined && section !== 'wave' && section !== 'bounty')
       || (op !== undefined && (!op || typeof op !== 'object' || Array.isArray(op)
         || typeof phase !== 'string' || !Number.isSafeInteger(round) || !Number.isSafeInteger(revision)))
       || Object.keys(body).some(k => !['code', 'roomId', 'matchNo', 'playerId', 'phase', 'round', 'revision', 'op', 'section'].includes(k))) {
@@ -46,7 +46,7 @@ export async function manageMatch(lobby, body, authorize) {
     if (roomIds.get(room) !== roomId || !match || room.matchCount !== matchNo) return { error: 'STALE_MATCH' };
     if (!room.activeHumans().some((s) => s.playerId === playerId)) return { error: 'NOT_FOUND' };
     const request = op !== undefined ? { actor, phase, round, revision, op } : { actor };
-    if (section === 'wave') request.section = section;
+    if (section !== undefined) request.section = section;
     const answer = await lobby.callMatch(room, 'adminMatch', playerId, request);
     if (room.disposed || room.match !== match || room.matchCount !== matchNo) return { error: 'STALE_MATCH' };
     return answer ?? { error: 'EDIT_FAILED' };

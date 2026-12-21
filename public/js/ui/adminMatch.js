@@ -8,6 +8,7 @@ import { accountError, accountRequest } from '../account.js';
 import { html, Button, Modal, Tabs, TextField, confirmDialog } from './components.js';
 import { toast } from './toasts.js';
 import { AdminWave } from './adminWave.js';
+import { AdminBounty } from './adminBounty.js';
 
 const AREAS = { board: N_('在场'), hand: N_('整备区'), temp: N_('临时整备区'), equipped: N_('已装备') };
 const ACTIONS = {
@@ -144,7 +145,7 @@ function Inventory({ view, busy, execute }) {
 // The lobby already has a room descriptor; the in-game shield resolves the same
 // descriptor once. Never transfer an open editor to another match on refresh.
 export function AdminMatch({ room: initialRoom, code, playerId, phase, round, onClose }) {
-  const [waveOpen, setWaveOpen] = useState(false);
+  const [editor, setEditor] = useState(null);
   const [room, setRoom] = useState(initialRoom);
   const [selected, setSelected] = useState(playerId);
   const [view, setView] = useState(null);
@@ -196,12 +197,12 @@ export function AdminMatch({ room: initialRoom, code, playerId, phase, round, on
   // (or is cancelled), fetch that phase without losing the selected player.
   useEffect(() => {
     const key = phase + '/' + round;
-    if (waveOpen || busy || gate.current || lastPhase.current === key) return;
+    if (editor || busy || gate.current || lastPhase.current === key) return;
     lastPhase.current = key;
     execute();
-  }, [phase, round, busy, waveOpen]);
-  if (waveOpen && room && player) return html`<${AdminWave} room=${room} player=${player} round=${round}
-    onClose=${() => { lastPhase.current = null; setWaveOpen(false); }} />`;
+  }, [phase, round, busy, editor]);
+  if (editor && room && player) return html`<${editor === 'bounty' ? AdminBounty : AdminWave} room=${room} player=${player} round=${round}
+    onClose=${() => { lastPhase.current = null; setEditor(null); }} />`;
   return html`<${Modal} open closeX class="admin-panel admin-match" title=${t('对局管理') + ' · ' + (room?.code || code)} onClose=${onClose}>
     <div class="admin-row">
       ${initialRoom ? html`<${Button} size="sm" icon="chevronLeft" onClick=${onClose}>${t('房间管理')}<//>` : null}
@@ -211,7 +212,9 @@ export function AdminMatch({ room: initialRoom, code, playerId, phase, round, on
       </select>` : null}
       ${view ? html`<span class="num">${t('第 {r} 回合', { r: view.round })} · ${t(PHASE_NAMES[view.phase])}</span>` : null}
       ${player ? html`<${Button} size="sm" icon="edit" variant="primary" disabled=${busy}
-        onClick=${() => setWaveOpen(true)}>${t('编辑下一波')}<//>` : null}
+        onClick=${() => setEditor('wave')}>${t('编辑下一波')}<//>` : null}
+      ${player ? html`<${Button} size="sm" icon="edit" disabled=${busy}
+        onClick=${() => setEditor('bounty')}>${t('编辑悬赏')}<//>` : null}
       <${Button} size="sm" icon="refresh" loading=${busy} onClick=${() => execute()}>${t('刷新')}<//>
     </div>
     ${error ? html`<div class="t-red" role="alert">${error}</div>` : null}

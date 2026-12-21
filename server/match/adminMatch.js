@@ -5,6 +5,7 @@ import { msg } from '../../shared/i18n.js';
 import { editInventory, inspectInventory } from './adminInventory.js';
 import { canRestart, restartCombat } from './adminRestart.js';
 import { editWave, inspectWave } from './adminWave.js';
+import { editBounties, inspectBounties } from './adminBounty.js';
 
 // A restart changes the fight for the whole room without changing its round or phase.
 // Invalidate old editors for all seats together. A new Match always starts at revision zero.
@@ -19,12 +20,18 @@ function editMode(m, ps) {
 function apply(m, ps, op, mode, revision) {
   try {
     // A wave is a single, validated plan for the following round. It never restarts or flushes this field.
-    const result = mode === 'wave' ? editWave(m, ps, op) : editInventory(ps, op, true);
+    const result = mode === 'wave' ? editWave(m, ps, op)
+      : mode === 'bounty' ? editBounties(m, op) : editInventory(ps, op, true);
     if (!result.ok) return result;
     revisions.set(m, revision + 1);
     // The test input journal does not contain privileged HTTP commands.
     if (m.test) m.testReplayable = false;
     if (mode === 'wave') return result;
+    if (mode === 'bounty') {
+      // A pending player click may arrive before the next throttled public frame.
+      if (op.round === m.round && m.phase === PHASE.SP_DRAFT) m.flush(true);
+      return result;
+    }
     if (mode === 'restart') restartCombat(m, ps);
     m.toast(ps, 'info', msg('管理员已调整你的本局配置'));
     return result;
@@ -34,7 +41,7 @@ function apply(m, ps, op, mode, revision) {
     m.reportError('admin edit', e);
     return { error: 'EDIT_FAILED' };
   } finally {
-    if (mode !== 'wave') {
+    if (mode !== 'wave' && mode !== 'bounty') {
       try { m.flush(); } catch (e) { m.reportError('admin flush', e); }
     }
   }
@@ -45,18 +52,20 @@ export function handleAdminMatch(m, playerId, request) {
   const ps = m.players.get(playerId);
   if (!ps || ps.isBot || ps.left) return { error: 'NOT_FOUND' };
   if (!request || typeof request.actor !== 'string' || !request.actor.trim() || request.actor.length > NAME_MAX_LEN
-      || (request.section !== undefined && request.section !== 'wave')
+      || (request.section !== undefined && request.section !== 'wave' && request.section !== 'bounty')
       || Object.keys(request).some(k => !['actor', 'op', 'phase', 'round', 'revision', 'section'].includes(k))) return { error: 'INVALID_EDIT' };
   const { actor, op } = request;
   const wave = request.section === 'wave';
+  const bounty = request.section === 'bounty';
   if (op !== undefined) {
-    if ((op?.kind === 'wave') !== wave) return { error: 'INVALID_EDIT' };
+    if ((op?.kind === 'wave') !== wave || (op?.kind === 'bounty') !== bounty) return { error: 'INVALID_EDIT' };
     // Moving from prep to combat keeps the same target wave. Crossing the round boundary never does.
-    if ((!wave && request.phase !== m.phase) || request.round !== m.round) return { error: 'STALE_MATCH' };
+    if ((!wave && !bounty && request.phase !== m.phase) || request.round !== m.round) return { error: 'STALE_MATCH' };
+    if (bounty && op.round === m.round && request.phase !== m.phase) return { error: 'STALE_PIECE' };
     const revision = revisions.get(m) ?? 0;
     if (request.revision !== revision) return { error: 'STALE_PIECE' };
     if (wave && (m.emergencyFrozen || !ps.alive)) return { error: 'WRONG_PHASE' };
-    const mode = wave ? 'wave' : editMode(m, ps);
+    const mode = request.section ?? editMode(m, ps);
     if (mode === 'read') return { error: 'WRONG_PHASE' };
     const result = apply(m, ps, op, mode, revision);
     // A whole batch can be larger than the match host's log frame limit.
@@ -68,6 +77,9 @@ export function handleAdminMatch(m, playerId, request) {
     })}`);
     if (!result.ok) return result;
   }
+  if (bounty) return {
+    ok: true, phase: m.phase, round: m.round, revision: revisions.get(m) ?? 0, bounties: inspectBounties(m),
+  };
   if (wave) return {
     ok: true, phase: m.phase, round: m.round, revision: revisions.get(m) ?? 0,
     wave: ps.alive && !m.emergencyFrozen ? inspectWave(m, ps) : null,
