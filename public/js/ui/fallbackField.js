@@ -352,7 +352,7 @@ export function createFallbackView(host, opts = {}) {
       const y = (PEN.r1 - mdl.row + 0.5 + o[1]) * tile - size / 2;
       const src = unitArt(m(), { side: 'enemy', defId: mdl.enemyKey, avatar: mdl.enemyKey });
       const name = lookup('enemies', mdl.enemyKey)?.name || mdl.enemyKey;
-      const tap = (e) => { if (e.button == null || e.button === 0) emit('pieceClick', { enemyKey: mdl.enemyKey, preview: true, unit: { side: 'enemy', defId: mdl.enemyKey, name }, button: 0, clientX: e.clientX, clientY: e.clientY }); };
+      const tap = (e) => { if (e.button == null || e.button === 0) emit('pieceClick', { enemyKey: mdl.enemyKey, preview: true, unit: { side: 'enemy', defId: mdl.enemyKey, name, faction: mdl.faction }, button: 0, clientX: e.clientX, clientY: e.clientY }); };
       return html`<button key=${mdl.k} type="button" class=${cx('ff-unit', 'is-enemy', 'ff-pen__enemy', (mdl.elite || mdl.boss) && 'is-boss', mdl.fly && 'is-fly')}
           data-enemy=${mdl.enemyKey} title=${name} aria-label=${name}
           style=${`transform:translate(${x}px,${y}px);width:${size}px;height:${size}px;z-index:${10 + mdl.slot}`} onClick=${tap}>

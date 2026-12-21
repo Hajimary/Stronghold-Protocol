@@ -230,6 +230,8 @@ rule governs the shared pool, 自选 stock, shop, rewards and grants. INFO_CHECK
 provisional pool and 自选 stock before the draft, without drawing RNG. Reroll resets the groups/pick and stocks;
 public snapshots, reconnects and input replay retain the choice. Covenant draws and exclusion are unchanged.
 
+**特训来源（§37.492）**。开局抽出的类型生成本局的回合表，余下位置仍由通用「特异」填充。每个成功替换的普通、精英和特殊占位符都记录本轮实际抽到的类型。固定出场、首领、悬赏、额外加入的敌人和策略换出的敌人没有该标记。敌人可以同时属于多个候选池，图鉴上的类型不能用于推断一次出场的来源。这个标记只用于显示，不参与敌人能力或属性计算。
+
 ### 6.6 AI players (bot.js)
 
 Match selects a trusted server-side implementation through `botStrategies.js`: `opts.botStrategy` (registered ID

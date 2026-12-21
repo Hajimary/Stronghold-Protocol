@@ -431,6 +431,7 @@ export function compactResult(res) {
       leaked: leakEntries(p).map((l) => {
         const o = { enemyKey: l.enemyKey, mods: compactMods(l.mods), lpr: leakLpr(l), sourcePlayerId: keyOr(l.sourcePlayerId), tag: typeof l.tag === 'string' && l.tag.length <= 16 ? l.tag : null, counted: l.counted !== false };
         if (l.uniteRuntime) o.uniteRuntime = true; // born on a 联防 field: the server must not bill it (unite.js uniteSurvivors)
+        if (l.faction) o.faction = keyOr(l.faction);
         if (l.boss) o.boss = true;
         if (l.spawned) o.spawned = true;
         return o;

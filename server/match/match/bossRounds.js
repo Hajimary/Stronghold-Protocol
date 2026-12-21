@@ -11,7 +11,7 @@ import { PHASE, GEO } from '../../../shared/constants.js';
 import { TICK } from '../../sim/constants.js';
 import { createRng, deriveSeed } from '../../sim/rng.js';
 import { creditedKillsOf } from '../../sim/spec.js';
-import { buildBossWave, bountySpawns, personalAdditions } from '../waves.js';
+import { buildBossWave, bossFieldSpawns } from '../waves.js';
 import { settleKnightBounties } from '../knightBounties.js';
 import { bossHpFor, bossWaveFor } from '../adminWave.js';
 import { pairPlayers, bossPairSalt, SharedBossPool, CreditPool, hiddenEligible, BOSS_HIT_STEPS, bossLayerGainsEnabled } from '../finalAssault.js';
@@ -109,13 +109,7 @@ export class MatchBoss {
         : bossWaveFor(this, g, buildBossWave(this.gd, this.rngWaves, this.factions, this.round, { bossId, solo }));
       if (!restart) this._bossOpening.waves.push(wave);
       // one spawn list per field, shared by the field's players' onBattleStart handlers (edit it in place)
-      let spawns = wave.spawns.map((s) => ({ ...s, mods: s.mods ? { ...s.mods } : undefined }));
-      // bounties with battles left (a multi-round card lasts MULTI_ROUND_BOUNTY_BATTLES) follow their player into the
-      // boss field, on the player's half
-      g.forEach((ps, j) => {
-        const additions = personalAdditions(this.gd, this.round, ps);
-        for (const b of bountySpawns(this.gd, this.round, wave, additions, ps.playerId, { solo: this.isSolo, side: j === 0 ? 'L' : 'R' })) spawns.push(b);
-      });
+      let spawns = bossFieldSpawns(this.gd, this.round, wave, g);
       const inputs = g.map((ps, j) => {
         const input = ps.battleInput({ side: j === 0 ? 'L' : 'R', colOffset: j === 0 ? 0 : 8 });
         input.lpForBoss = this.teamLp;

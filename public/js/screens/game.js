@@ -722,6 +722,11 @@ function MatchScreen() {
   // unit; everything else answers by the stage's own device entries (gameLogic.deviceTipAt / deviceInfo, #228)
   live.current.deviceBattle = !!shownField && !shownField.prep;
   const staleFieldRef = useRef(null);
+  // A scout or live fight has its own roster. During a switch, don't show our private wave under a teammate's name.
+  const battleView = combat || mode === 'settle';
+  const currentField = shownField && shownField !== staleFieldRef.current && (!watchingOther || shownField.fieldId === watching)
+    && (battleView ? !shownField.prep : shownField.prep);
+  const enemiesOnScreen = (currentField ? shownField.nextEnemies : null) ?? (watchingOther || spectator ? [] : priv?.nextEnemies);
   const enteredFieldRef = useRef(null);
   const enteredViewRef = useRef(null);
   const pressSel = useRef(null);                         // the selected piece when the current field press began
@@ -1572,7 +1577,7 @@ function MatchScreen() {
         if (live.current.belloneMove?.tap(e)) return;
         // an enemy of the preview pen (research 09 §2.2 "Intel": tap it for its detail card)
         const penKey = previewEnemyKey(e);
-        if (penKey) { setDetail({ kind: 'enemy', id: penKey }); return; }
+        if (penKey) { setDetail({ kind: 'enemy', id: penKey, acTypes: e.unit?.faction ? [e.unit.faction] : [] }); return; }
         if (e.unitId != null || e.unit) { setDetail({ kind: 'unit', unit: e.unit || null, unitId: e.unitId, uid: e.uid, prepMapChar: e.prepMapChar === true }); return; }
         if (!Number.isInteger(e.uid)) return;
         setDetail({ kind: 'piece', uid: e.uid });
@@ -2297,10 +2302,10 @@ function MatchScreen() {
         <${FullscreenButton} class="gm__gear gm__fs" />
       </div>
 
-      ${drawer ? html`<${EnemyDrawer} tab=${drawer} onTab=${setDrawer} pub=${pub} priv=${priv} onClose=${() => setDrawer(null)}
+      ${drawer ? html`<${EnemyDrawer} tab=${drawer} onTab=${setDrawer} pub=${pub} priv=${priv} nextEnemies=${enemiesOnScreen} onClose=${() => setDrawer(null)}
         bandId=${scoutBandId} bandOwner=${scoutBandOwner} effects=${viewedEffects}
         onBond=${id => openBond(id, strip.ownerId, 'info')}
-        onEnemy=${(k, n) => setDetail({ kind: 'enemy', id: k, count: n })} onChess=${(id) => setDetail({ kind: 'chess', id, foreign: true })} />` : null}
+        onEnemy=${(id, count, acTypes) => setDetail({ kind: 'enemy', id, count, acTypes })} onChess=${(id) => setDetail({ kind: 'chess', id, foreign: true })} />` : null}
 
       ${bondPop ? html`<${bondOpen?.from === 'info' ? MatchBondDialog : BondPopup} bondId=${bondPop.bondId} entry=${bondPop.entry} priv=${bondPop.priv} banned=${pub?.bannedChess || []} owner=${bondPop.name} ownerId=${bondPop.ownerId}
         bandId=${bondPop.bandId} off=${offBonds.has(bondPop.bondId)} coreAbsent=${regulationCoreAbsent(bondInfo, bondPop.bondId)} morphMode=${morphMode}

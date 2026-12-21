@@ -42,6 +42,7 @@ import { PLUGIN_ACTION_UNITS } from '../../shared/plugins/limits.js';
 import { gateOf } from '../../shared/constants.js';
 import { HUNT_TAG, WOLF_LORD, huntDue } from '../../shared/belloneHunt.js';
 import { scheduleKnightBounties } from './knightBounties.js';
+export { previewOf } from '../../shared/enemyPreview.js';
 
 const ACLOON = 'enemy_9012_acloon';
 const DEFAULT_PLACEHOLDERS = Object.freeze({
@@ -311,6 +312,7 @@ function templateSpawns(gd, tpl, round, pick) {
     const routeIndex = Number.isInteger(s.routeIndex) ? s.routeIndex : 0;
     const window = n * interval;
     let key = key0;
+    let faction = null;
     let count = n;
     let step = interval;
     const p = !isBoss && !isPart ? ph[key0] : null;
@@ -325,6 +327,7 @@ function templateSpawns(gd, tpl, round, pick) {
         count = replacedCount(gd, key0, n, newKey);
         step = Math.max(window / count, MIN_ACTION_INTERVAL_RATIO * window);
         key = newKey;
+        faction = pick.type;
       }
     }
     if (!gd.enemy(key)) continue;
@@ -341,7 +344,7 @@ function templateSpawns(gd, tpl, round, pick) {
       // the 器物 hit-count units, which 补给线 / 补给线II leave out (archetypes.js `times`; also a 频次 enemy's death spawn)
       mods: { ...roundMods(scale, isBoss), slot },
       actionIndex: i,
-      preview: previewInfo(gd, key, routes[routeIndex], isBoss, leader),
+      preview: { ...previewInfo(gd, key, routes[routeIndex], isBoss, leader), faction },
     };
     if (tag) spec.tag = tag;
     if (s.unharmful || isPart) spec.countInTotal = false;
@@ -484,6 +487,18 @@ export function personalAdditions(gd, round, ps) {
   return [...bounties, { hunt: true, card: { enemyKey: WOLF_LORD, count: 1 } }];
 }
 
+// A leader field is shared. Both players preview the same pair of lanes and the same surviving bounty cards.
+// Opening hooks can change this list without changing the plan kept for restarts.
+export function bossFieldSpawns(gd, round, wave, players) {
+  const spawns = wave.spawns.map(s => ({ ...s, mods: s.mods ? { ...s.mods } : undefined }));
+  players.forEach((ps, i) => {
+    if (!ps) return;
+    const additions = personalAdditions(gd, round, ps);
+    for (const b of bountySpawns(gd, round, wave, additions, ps.playerId, { solo: gd.isSolo, side: i === 0 ? 'L' : 'R' })) spawns.push(b);
+  });
+  return spawns;
+}
+
 /** Runs of consecutive equal markers: [{ v, start, len }]. */
 function runsOf(list) {
   const out = [];
@@ -587,40 +602,6 @@ export function withBounties(gd, round, wave, bounties, playerId, { side = null 
 }
 
 /**
- * nextEnemies preview (m.private.nextEnemies): one entry per spawn action (research 08 §4.2 input), in spawn order:
- * `{ enemyKey, count, gate: 'upper'|'lower', t, fly, elite, boss, source: 'wave'|'bounty', tag, start? }` — `tag` 'boss' /
- * 'bounty' / null kept for the drawer's grouping; Σ count = the enemies of the round (HUD). Boss parts are omitted.
- * The client places the models in the gate's pen zone (≤ 50 shown, elites and bosses always) — except a leader: its
- * entry carries its spawn tile `start` ([row, col] on the boss field) and the Final Assault / Hidden Core prep shows it
- * standing there (render/app.js, community report #12; display only).
- */
-export function previewOf(spawns) {
-  const out = [];
-  let seq = 0;
-  for (const s of spawns || []) {
-    if (!s || typeof s.enemyKey !== 'string' || s.tag === 'part') continue;
-    const tag = s.tag === 'boss' || s.tag === 'bounty' || s.tag === HUNT_TAG ? s.tag : null;
-    const pv = s.preview && typeof s.preview === 'object' ? s.preview : {};
-    out.push({
-      enemyKey: s.enemyKey,
-      count: Math.max(1, Math.trunc(Number(s.count) || 1)),
-      gate: pv.gate === 'upper' ? 'upper' : 'lower',
-      t: Math.max(0, Number(s.time) || 0),
-      fly: !!pv.fly,
-      elite: !!pv.elite || tag === 'boss',
-      boss: tag === 'boss',
-      source: tag === 'bounty' ? 'bounty' : 'wave',
-      tag,
-      ...(tag === 'boss' && Array.isArray(pv.start) && pv.start.length >= 2 && pv.start.every(Number.isFinite) ? { start: [pv.start[0], pv.start[1]] } : {}),
-      _seq: seq++,
-    });
-  }
-  out.sort((a, b) => a.t - b.t || a._seq - b._seq);
-  for (const e of out) delete e._seq;
-  return out;
-}
-
-/**
  * 联防 spawns from the union of leaked enemies (research 08 §5; client `GenerateHelpBattleEnemyData` /
  * `_GetSpEnemyActionData` / `_CalculateActionPredelayConsiderUid`, decoded): every leak becomes a 1-unit action on the
  * route of the escaped template's host action — walkers the first `lrsldr` action, flyers `yokai`, tokens (enemies
@@ -677,7 +658,7 @@ export function buildUniteWave(gd, leaked, helperCount, timeLimit) { // eslint-d
         const spec = {
           time: start + i * step, enemyKey: l.enemyKey, routeIndex, count: 1, interval: 0,
           mods: l.mods ? { ...l.mods } : { slot: classOf(gd, l.enemyKey) }, sourcePlayerId: l.sourcePlayerId,
-          preview: previewInfo(gd, l.enemyKey, routes[routeIndex]),
+          preview: { ...previewInfo(gd, l.enemyKey, routes[routeIndex]), faction: l.faction ?? null },
         };
         if (idx >= 0) spec.actionIndex = idx;
         if (l.bounty && l.bounty.coins > 0) spec.bounty = { coins: l.bounty.coins, ownerPlayerId: l.bounty.ownerPlayerId ?? l.sourcePlayerId };

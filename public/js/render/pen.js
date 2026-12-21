@@ -118,7 +118,7 @@ export function penEntries(list) {
     if (!isObj(e) || typeof e.enemyKey !== 'string' || !e.enemyKey) return;
     const count = Math.max(1, Math.min(200, Math.trunc(Number(e.count) || 1)));
     out.push({
-      enemyKey: e.enemyKey, count, gate: e.gate === 'upper' ? 'upper' : 'lower', t: Number.isFinite(Number(e.t)) ? Number(e.t) : 0,
+      enemyKey: e.enemyKey, faction: e.faction, count, gate: e.gate === 'upper' ? 'upper' : 'lower', t: Number.isFinite(Number(e.t)) ? Number(e.t) : 0,
       fly: !!e.fly, boss: !!e.boss || e.tag === 'boss', elite: !!e.elite || !!e.boss || e.tag === 'boss', i,
     });
   });
@@ -128,7 +128,7 @@ export function penEntries(list) {
 
 /** Signature of a preview list (unchanged signature ⇒ the pen is left as it is). */
 export function penSignature(list) {
-  return penEntries(list).map((e) => `${e.enemyKey}:${e.count}:${e.gate[0]}:${e.t}:${e.fly ? 1 : 0}${e.elite ? 1 : 0}${e.boss ? 1 : 0}`).join('|');
+  return penEntries(list).map((e) => `${e.enemyKey}:${e.count}:${e.gate[0]}:${e.t}:${e.fly ? 1 : 0}${e.elite ? 1 : 0}${e.boss ? 1 : 0}${e.faction ? ':' + e.faction : ''}`).join('|');
 }
 
 /**
@@ -221,7 +221,7 @@ export function layoutPen(list, opts = {}) {
     const jx = (rand() - 0.5) * 0.08, jy = (rand() - 0.5) * 0.08;
     const e = p.entry;
     return {
-      key: `${idx}:${e.enemyKey}`, enemyKey: e.enemyKey, row: p.tile[0], col: p.tile[1],
+      key: `${idx}:${e.enemyKey}`, enemyKey: e.enemyKey, faction: e.faction, row: p.tile[0], col: p.tile[1],
       x: p.tile[1] + off[0] + jx, y: p.tile[0] + off[1] + jy,
       fly: e.fly, elite: e.elite, boss: e.boss, t: e.t, zone: p.zone,
     };

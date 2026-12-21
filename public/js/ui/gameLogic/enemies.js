@@ -10,8 +10,8 @@ const TAG_ORDER = { boss: 0, bounty: 1, escort: 2 };
 const RANK_ORDER = { BOSS: 0, ELITE: 1, NORMAL: 2 };
 
 /**
- * Next-round enemy preview rows: merged by (enemyKey, tag), sorted boss → bounty → elite → normal → count.
- * @param {Array<{enemyKey:string, count?:number, tag?:string}>} list
+ * Preview rows: merge only identical (enemyKey, tag, faction) groups, then sort boss → bounty → elite → normal → count.
+ * @param {Array<{enemyKey:string, count?:number, tag?:string|null, faction?:string|null}>} list
  * @param {(key:string)=>any} [getEnemy]
  */
 export function groupEnemies(list, getEnemy = () => null) {
@@ -19,17 +19,22 @@ export function groupEnemies(list, getEnemy = () => null) {
   for (const e of Array.isArray(list) ? list : []) {
     if (!isObj(e) || typeof e.enemyKey !== 'string') continue;
     const tag = typeof e.tag === 'string' ? e.tag : null;
-    const k = `${e.enemyKey}|${tag}`;
-    const cur = map.get(k) || { enemyKey: e.enemyKey, tag, count: 0 };
+    const { enemyKey, faction } = e;
+    // JSON omits an absent faction, keeping legacy previews distinct from explicit null (fixed or extra spawns).
+    const key = JSON.stringify({ enemyKey, tag, faction });
+    const cur = map.get(key) || { key, enemyKey, tag, faction, count: 0 };
     cur.count += Number.isFinite(e.count) && e.count > 0 ? e.count : 1;
-    map.set(k, cur);
+    map.set(key, cur);
   }
   return [...map.values()].map((row) => {
     const en = getEnemy(row.enemyKey);
-    return { ...row, name: en?.name || row.enemyKey, rank: en?.rank || 'NORMAL', acTypes: Array.isArray(en?.acTypes) ? en.acTypes : (en?.acType ? [en.acType] : []), fly: en?.stats?.motion === 'FLY' || !!en?.isFlyEnemy };
+    const acTypes = row.faction === undefined
+      ? (Array.isArray(en?.acTypes) ? en.acTypes : (en?.acType ? [en.acType] : []))
+      : factionTypes([row.faction]);
+    return { ...row, name: en?.name || row.enemyKey, rank: en?.rank || 'NORMAL', acTypes, fly: en?.stats?.motion === 'FLY' || !!en?.isFlyEnemy };
   }).sort((a, b) => (TAG_ORDER[a.tag] ?? 9) - (TAG_ORDER[b.tag] ?? 9)
     || (RANK_ORDER[a.rank] ?? 9) - (RANK_ORDER[b.rank] ?? 9)
-    || b.count - a.count || (a.enemyKey < b.enemyKey ? -1 : 1));
+    || b.count - a.count || (a.enemyKey === b.enemyKey ? 0 : a.enemyKey < b.enemyKey ? -1 : 1));
 }
 
 // ---- enemy preview pen (research 09 §2, research 08 §4.2) ---------------------------------------------------
@@ -56,7 +61,7 @@ export function penZoneTiles(gate) {
  * sharing a tile.
  * @param {Array<{ enemyKey: string, count?: number, gate?: string, t?: number, fly?: boolean, elite?: boolean, boss?: boolean }>} entries m.private.nextEnemies
  * @param {{ cap?: number, stage?: any }} [opts] cap = MAX_PREVIEW_CNT (50); stage = the stage (its pen rect / tiles)
- * @returns {Array<{ enemyKey: string, gate: 'upper'|'lower', row: number, col: number, slot: number, fly: boolean, elite: boolean, boss: boolean, k: number }>}
+ * @returns {Array<{ enemyKey: string, faction?: string|null, gate: 'upper'|'lower', row: number, col: number, slot: number, fly: boolean, elite: boolean, boss: boolean, k: number }>}
  */
 export function penPlacement(entries, opts = {}) {
   const max = Number.isInteger(opts.cap) && opts.cap > 0 ? opts.cap : PEN.cap;
@@ -66,7 +71,7 @@ export function penPlacement(entries, opts = {}) {
     const key = `${f.row},${f.col}`;
     const slot = perTile.get(key) || 0;
     perTile.set(key, slot + 1);
-    return { enemyKey: f.enemyKey, gate: f.zone === 'upper' ? 'upper' : 'lower', row: f.row, col: f.col, slot, fly: !!f.fly, elite: !!f.elite, boss: !!f.boss, k };
+    return { enemyKey: f.enemyKey, faction: f.faction, gate: f.zone === 'upper' ? 'upper' : 'lower', row: f.row, col: f.col, slot, fly: !!f.fly, elite: !!f.elite, boss: !!f.boss, k };
   });
 }
 

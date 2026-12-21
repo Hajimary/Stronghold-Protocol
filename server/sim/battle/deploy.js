@@ -361,6 +361,7 @@ export class BattleDeploy {
       // born while a 联防 field ran (spawns.js): the leaker never sent it in, so it costs nobody LP and raises no ×N —
       // unite.js uniteSurvivors / spec.js uniteLeft filter it; every other reading keeps counting it as usual
       if (e.uniteRuntime) entry.uniteRuntime = true;
+      if (e.trainingFaction) entry.faction = e.trainingFaction;
       pp.leaked.push(entry);
       if (e.counted || e.isBoss) pp.perfect = false;
     }

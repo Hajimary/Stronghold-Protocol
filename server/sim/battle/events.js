@@ -2,6 +2,7 @@
 // meta, fx and the sim log.
 // Installed on Battle.prototype by server/sim/Battle.js (a method container: never instantiated; `this` is the battle).
 
+import { previewOf } from '../../../shared/enemyPreview.js';
 import { bondTimerView } from '../content/bonds/timers.js';
 import { EVENT_BUFFER_CAP } from '../constants.js';
 import { elementView } from '../attack.js';
@@ -173,6 +174,8 @@ export class BattleEvents {
   fieldMeta() {
     return {
       fieldId: this.fieldId, kind: this.kind, rect: { ...this.rect }, stageId: this.stageId,
+      // Both runners and late spectators see this field's opening roster, including swaps and joint defence.
+      nextEnemies: previewOf(this.opts.spawns),
       units: this.units.filter((u) => (u.alive && u.deployed && !u.hidden) || this.isDown(u)).map(unitInfo),
     };
   }

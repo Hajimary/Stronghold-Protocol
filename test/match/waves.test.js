@@ -99,6 +99,7 @@ test('normal waves: one pick per round, per-action counts 1–5, the other movem
           assert.ok(a && !a.action, `R${r}: action ${s.actionIndex}`);
           assert.equal(s.time, a.time);
           assert.equal(s.routeIndex, a.routeIndex);
+          assert.equal(s.preview.faction, PLACEHOLDERS.has(a.key) ? pick.type : null);
           if (PLACEHOLDERS.has(a.key)) {
             assert.ok(allowed.has(s.enemyKey), `${modeId} R${r}: ${s.enemyKey} not from the pick`);
             assert.equal(fly(s.enemyKey), pick.fly, 'one movement class per round');
@@ -158,7 +159,7 @@ test('boss templates: leaders never scaled, pairs use the multi template, single
         assert.equal(w.pick, pick);
         const boss = w.spawns.filter((s) => s.tag === 'boss');
         assert.ok(boss.length >= 1);
-        for (const s of boss) { assert.equal(s.mods.hpMul, undefined); assert.equal(s.preview.boss, true); }
+        for (const s of boss) { assert.equal(s.mods.hpMul, undefined); assert.equal(s.preview.boss, true); assert.equal(s.preview.faction, null); }
         assert.equal(w.timeLimit, Infinity);
         const tpl = DATA.waves[w.templateId];
         for (const s of w.spawns) {
@@ -304,10 +305,10 @@ test('preview: one entry per action with gate / time / class flags, bounty and b
     { enemyKey: 'd', count: 1, tag: 'part' },
   ]);
   assert.deepEqual(p, [
-    { enemyKey: 'c', count: 1, gate: 'lower', t: 0, fly: false, elite: true, boss: true, source: 'wave', tag: 'boss' },
-    { enemyKey: 'a', count: 1, gate: 'lower', t: 3, fly: false, elite: false, boss: false, source: 'wave', tag: null },
-    { enemyKey: 'b', count: 1, gate: 'lower', t: 4, fly: true, elite: true, boss: false, source: 'bounty', tag: 'bounty' },
-    { enemyKey: 'a', count: 2, gate: 'upper', t: 5, fly: false, elite: false, boss: false, source: 'wave', tag: null },
+    { enemyKey: 'c', count: 1, gate: 'lower', t: 0, fly: false, elite: true, boss: true, source: 'wave', faction: null, tag: 'boss' },
+    { enemyKey: 'a', count: 1, gate: 'lower', t: 3, fly: false, elite: false, boss: false, source: 'wave', faction: null, tag: null },
+    { enemyKey: 'b', count: 1, gate: 'lower', t: 4, fly: true, elite: true, boss: false, source: 'bounty', faction: null, tag: 'bounty' },
+    { enemyKey: 'a', count: 2, gate: 'upper', t: 5, fly: false, elite: false, boss: false, source: 'wave', faction: null, tag: null },
   ]);
   // a real round: the preview Σ equals the spawned enemies, gates follow the action routes
   const gd = new GameData(DATA, 'mode_multi_normal');

@@ -463,7 +463,7 @@ const DUCK_KINDS = new Set(['normal', 'boss', 'hidden']);
 /** Boss-field column between the left ('L') and the right ('R') player's half (the goals are at cols 2–3 / 17). */
 const BOSS_MID_COL = (GEO.BOSS_RECT.c0 + GEO.BOSS_RECT.c1) / 2;
 
-function duckParams(bandId = DUCK_BAND, commandEffectId = null) {
+export function duckParams(bandId = DUCK_BAND, commandEffectId = null) {
   const record = commandEffectId ? gameData().effects?.[commandEffectId] : bandRecord(bandId);
   for (const b of buffsOf(record)) if (b.key === 'round_start_all_player_change_enemy_2') return b.p;
   return null;
@@ -576,20 +576,23 @@ export function duckReplace(ctx, spawns, p, ownerPlayerId, { routes = null, side
   return applyDuckPicks(spawns, picks, ownerPlayerId);
 }
 
+// Prep can run this same seeded draw on a copy of the wave without running any other opening hooks.
+export function applyDuckOpening(ctx, ev, p) {
+  if (!p || ctx.round < int(p.round, 1)) return;
+  // one draw per round for every player (GitHub #839): its own stream from the match seed — no player's meta stream,
+  // the same in the stats preview and the bot rehearsals — on the wave before the player's bounties (ev.waveSpawns);
+  // the kind from the player's own stream
+  const seeded = typeof ctx.seedFor === 'function';
+  const rng = seeded ? createRng(ctx.seedFor(`duck:${ctx.round}`)) : ctx.rng;
+  const typeRng = seeded ? createRng(ctx.seedFor(`duck:${ctx.round}:${ctx.playerId}`)) : rng;
+  duckReplace(ctx, ev.spawns, p, ctx.playerId, { routes: ev.routes, side: ev.side, leader: ev.kind !== 'normal', base: ev.waveSpawns, rng, typeRng });
+}
+
 const duckGlobal = {
   onBattleStart(ctx, ev) {
     if (!ev || !DUCK_KINDS.has(ev.kind) || !Array.isArray(ev.spawns)) return;
     const holder = [ctx, ...ctx.teammates()].find(t => duckParams(t.bandId(), t.commandEffectId));
-    if (!holder) return;
-    const p = duckParams(holder.bandId(), holder.commandEffectId);
-    if (!p || ctx.round < int(p.round, 1)) return;
-    // one draw per round for every player (GitHub #839): its own stream from the match seed — no player's meta stream,
-    // the same in the stats preview and the bot rehearsals — on the wave before the player's bounties (ev.waveSpawns);
-    // the kind from the player's own stream
-    const seeded = typeof ctx.seedFor === 'function';
-    const rng = seeded ? createRng(ctx.seedFor(`duck:${ctx.round}`)) : ctx.rng;
-    const typeRng = seeded ? createRng(ctx.seedFor(`duck:${ctx.round}:${ctx.playerId}`)) : rng;
-    duckReplace(ctx, ev.spawns, p, ctx.playerId, { routes: ev.routes, side: ev.side, leader: ev.kind !== 'normal', base: ev.waveSpawns, rng, typeRng });
+    if (holder) applyDuckOpening(ctx, ev, duckParams(holder.bandId(), holder.commandEffectId));
   },
 };
 

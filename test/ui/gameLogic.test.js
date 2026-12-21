@@ -741,6 +741,21 @@ describe('enemies, HUD, stats', () => {
     assert.equal(rows[2].fly, true); assert.deepEqual(rows[2].acTypes, ['FLY']);
     assert.equal(groupEnemies([{ enemyKey: 'x', count: -4 }])[0].count, 1);
   });
+  test('groupEnemies only labels the drawn faction and keeps fixed and bounty copies separate', () => {
+    const enemyKey = 'enemy_1433_dsbasi';
+    const enemy = { name: '单核掠食者', acTypes: ['DOT', 'REBORN'] };
+    const rows = groupEnemies([
+      { enemyKey, faction: 'DOT', count: 2 }, { enemyKey, faction: 'DOT', count: 7 },
+      { enemyKey, faction: null, count: 3 }, { enemyKey, faction: null, count: 1, tag: 'bounty' },
+    ], () => enemy);
+    assert.deepEqual(rows.map(r => [r.tag, r.count, r.acTypes]), [
+      ['bounty', 1, []], [null, 9, ['DOT']], [null, 3, []],
+    ]);
+    assert.equal(new Set(rows.map(r => r.key)).size, rows.length);
+    assert.deepEqual(factionTypes(rows.flatMap(r => r.acTypes)), ['DOT']);
+    const next = groupEnemies([{ enemyKey, faction: 'REBORN' }, { enemyKey }], () => enemy);
+    assert.deepEqual(next.map(r => r.acTypes), [['REBORN'], ['DOT', 'REBORN']], 'only legacy rows use the codex');
+  });
   test('factionTypes accepts strings and objects', () => {
     assert.deepEqual(factionTypes(['FLY', { type: 'TIMES' }, { id: 'SPECIAL' }, 'FLY', 3, null]), ['FLY', 'TIMES', 'SPECIAL']);
   });

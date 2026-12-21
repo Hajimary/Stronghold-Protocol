@@ -1246,7 +1246,11 @@ PREP ready/acting · COMBAT/boss combat/done · UNITE helping/done · others don
 
 `m.private` = DESIGN §8.3 exactly (sent per player whenever it changed). `nextEnemies` = the current round's wave
 (+ the player's bounty enemies, tag `bounty`; boss rounds: the player's boss field, tag `boss` — the leader's entry with its
-spawn tile `start`, where the boss-field prep shows it —, + its bounties).
+spawn tile `start`, where the boss-field prep shows it —, + the bounties of both players of that field).
+Each entry carries `faction`, the picked pool of the replaced slot (including `SPECIAL`), or explicit `null` for a
+fixed enemy or addition. The prep preview uses the field's bounty plan and the same seeded Duck Lord swaps as the
+opening. It consumes no shared random draws. `UnitInfo.faction` is present for a trained unit. A leaked unit can
+carry it into joint defence. Client results only retain a label that agrees with the scheduled spawn.
 
 `m.private boardOps` = `ps.alive ? [{ id: charId, golden?: 1, eq?: [0|1, …] }] : []` — the chess pieces on the player's
 own board (its field record char, so a 替补 / 自选 slot shows the operator it actually deploys), for the alliance-bond
@@ -1293,7 +1297,8 @@ same counts (its input's `bonds` come from `bondsView()`, PlayerState.battleInpu
 `ps.layers` (rules, `activatedLayers`) are untouched; SETTLE clears the pending gains as it adds them to `ps.layers`
 (once); the next round start clears them too.
 
-`m.field` = `{ fieldId, kind, rect, stageId, units, live }`; during prep `g.watch 'n:<pid>'` returns that board
+`m.field` includes `{ fieldId, kind, rect, stageId, units, live, nextEnemies }`. The combat roster is the field's
+scheduled opening list after substitutions, excluding boss parts and unscheduled summons. During prep `g.watch 'n:<pid>'` returns that board
 with `prep: true` and sends it again when the board changes (GitHub #87).
 
 **`b.snap` / `b.ev` game time**: every frame is `{ t: '<type>', … }`, so the snapshot's game time (DESIGN `b.snap.t`)

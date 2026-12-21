@@ -41,6 +41,7 @@ export function unitInfo(u) {
     side: u.side,
     ownerId: u.ownerId ?? null,
     defId: u.defId,
+    ...(u.trainingFaction ? { faction: u.trainingFaction } : {}),
     name: u.name,
     tier: d.tier ?? (d.rank === 'BOSS' ? 3 : d.rank === 'ELITE' ? 2 : 1),
     golden: !!d.golden,

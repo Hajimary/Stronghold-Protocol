@@ -3,8 +3,8 @@
 //   本局信息 — own strategy, stage, greyed bonds with banned-member counts and the banned operator list (default) —
 //              the same bonds, states and banned operators (by tier) as the briefing and the strategy draft's 本局信息
 //              dialog: ui/matchInfo.js matchInfoModel, drawn here as compact chips and avatars;
-//   敌方情报 — the secondary enemy list: m.private.nextEnemies (icons, names, counts, tags, 特训 faction tags) + this
-//              match's factions and the enemy leader on boss rounds. The primary enemy preview is the pen on the board
+//   敌方情报 — the secondary enemy list: the viewed field's nextEnemies (icons, names, counts, tags, 特训 faction tags)
+//              and the enemy leader. The primary enemy preview is the pen on the board
 //              (the right 🔍▶▶ pans the camera there; tapping an enemy in the pen opens its detail card) — research 09 §6.2.
 
 import { html, Icon, Tabs } from './components.js';
@@ -26,9 +26,9 @@ function FactionChips({ types }) {
     <${Img} ...${factionIconProps(m, f[t]?.icon, 'fchip__icon')} /><span>${f[t]?.name || t}</span></span>`)}</div>`;
 }
 
-function EnemiesTab({ pub, priv, onEnemy }) {
-  const rows = groupEnemies(priv?.nextEnemies, (k) => data.lookup('enemies', k));
-  const types = factionTypes(pub?.factions);
+function EnemiesTab({ pub, nextEnemies, onEnemy }) {
+  const rows = groupEnemies(nextEnemies, (k) => data.lookup('enemies', k));
+  const types = factionTypes(rows.flatMap(r => r.acTypes));
   const f = data.get('factions')?.types || {};
   const total = rows.reduce((s, r) => s + r.count, 0);
   const boss = pub?.bossId ? data.lookup('bosses', pub.bossId) : null;
@@ -38,8 +38,8 @@ function EnemiesTab({ pub, priv, onEnemy }) {
       ${types.length ? html`<${FactionChips} types=${types} />` : null}
     </div>
     ${rows.length ? html`<div class="elist">
-      ${rows.map((r) => html`<button key=${`${r.enemyKey}|${r.tag}`} type="button" class=${cx('erow', r.tag && `erow--${r.tag}`, `erow--${r.rank.toLowerCase()}`)}
-          onClick=${() => onEnemy(r.enemyKey, r.count)}>
+      ${rows.map((r) => html`<button key=${r.key} type="button" class=${cx('erow', r.tag && `erow--${r.tag}`, `erow--${r.rank.toLowerCase()}`)}
+          onClick=${() => onEnemy(r.enemyKey, r.count, r.acTypes)}>
         <${UnitThumb} kind="enemy" id=${r.enemyKey} size="md" />
         <span class="erow__text">
           <b class="erow__name">${r.name}</b>
@@ -105,17 +105,17 @@ function InfoTab({ pub, priv, onChess, onBond, bandId = null, bandOwner = null, 
 }
 
 /**
- * @param {{ tab:'enemies'|'info', onTab:(t:string)=>void, pub:any, priv:any, onClose:Function, onEnemy:(key:string, count:number)=>void, onChess:(id:string)=>void, onBond:(id:string)=>void,
+ * @param {{ tab:'enemies'|'info', onTab:(t:string)=>void, pub:any, priv:any, nextEnemies?:any[]|null, onClose:Function, onEnemy:(key:string, count:number, acTypes:string[])=>void, onChess:(id:string)=>void, onBond:(id:string)=>void,
  *   bandId?: string|null, bandOwner?: string|null, effects?: any[]|null }} props
  *   bandId / bandOwner: while watching a teammate's prep board or battle, the watched player's 策略 (m.public players[].bandId)
  *   replaces one's own in the 本局信息 tab (game.js scoutBandId; user playtest #2 item 2)
  */
-export function EnemyDrawer({ tab, onTab, pub, priv, onClose, onEnemy, onChess, onBond, bandId = null, bandOwner = null, effects = bandOwner ? null : priv?.effects }) {
+export function EnemyDrawer({ tab, onTab, pub, priv, nextEnemies = priv?.nextEnemies, onClose, onEnemy, onChess, onBond, bandId = null, bandOwner = null, effects = bandOwner ? null : priv?.effects }) {
   return html`<div class="edrawer brackets" role="dialog" aria-label=${tab === 'info' ? t('本局信息') : t('敌方情报')}>
     <div class="edrawer__top">
       <${Tabs} size="sm" value=${tab} onChange=${onTab} items=${[{ id: 'info', label: t('本局信息') }, { id: 'enemies', label: t('敌方情报') }]} />
       <button type="button" class="edrawer__close tapx" aria-label=${t('关闭')} onClick=${onClose}><${Icon} name="close" /></button>
     </div>
-    ${tab === 'info' ? html`<${InfoTab} pub=${pub} priv=${priv} onChess=${onChess} onBond=${onBond} bandId=${bandId} bandOwner=${bandOwner} effects=${effects} />` : html`<${EnemiesTab} pub=${pub} priv=${priv} onEnemy=${onEnemy} />`}
+    ${tab === 'info' ? html`<${InfoTab} pub=${pub} priv=${priv} onChess=${onChess} onBond=${onBond} bandId=${bandId} bandOwner=${bandOwner} effects=${effects} />` : html`<${EnemiesTab} pub=${pub} nextEnemies=${nextEnemies} onEnemy=${onEnemy} />`}
   </div>`;
 }

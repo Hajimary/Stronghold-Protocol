@@ -35,6 +35,7 @@
 import { TICK, SNAPSHOT_EVERY } from '../sim/constants.js';
 import { layerGainRoom } from '../../shared/constants.js';
 import { uniteLeft } from '../sim/spec.js';
+import { spawnFaction } from '../../shared/enemyPreview.js';
 import { diyTokenOwner, diyRecordOf } from '../../shared/diy.js';
 import { requiresTraitLayerAuthority } from './operatorTraits.js';
 import { interactiveSnapshot } from './interactive.js';
@@ -884,6 +885,8 @@ export function validateClientResult(spec, raw, { gd = null } = {}) {
         const lpr = finiteIn(l.lpr, 0, 1000) ? l.lpr : 1;
         const e = { enemyKey: key, mods, lpr, sourcePlayerId, tag: src ? (src.tag ?? null) : (typeof l.tag === 'string' ? l.tag : null), counted, spawned: true };
         if (keepRuntime) e.uniteRuntime = true; // stored only after the derived take succeeded, and only for a 联防 spec
+        // Only carry a training label confirmed by the field's spawn list. A summoned child can share a key.
+        if (l.faction && src && spawnFaction(src) === l.faction) e.faction = l.faction;
         if (l.boss) e.boss = true;
         leaked.push(e);
       }

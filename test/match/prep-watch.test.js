@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GEO, PHASE } from '../../shared/constants.js';
+import { previewOf } from '../../shared/enemyPreview.js';
 import { makeMatch, give, legalTileFor, chessOfTier } from './harness.js';
 
 const MELEE = (c) => c.position === 'MELEE' && c.profession === 'TANK';
@@ -82,7 +83,10 @@ for (const clientCombat of [false, true]) {
       assert.deepEqual(after.units, before.units, 'no board, hand or temp piece changed');
       assert.deepEqual(after.effects.map((e) => e.name), [...before.effects.map((e) => e.name), '悬赏·持续III']);
       assert.deepEqual(after.nextEnemies.filter((e) => e.tag === 'bounty').map((e) => [e.enemyKey, e.count]), [['enemy_1272_nhtank', 1]]);
-      assert.deepEqual(after.nextEnemies.filter((e) => e.tag !== 'bounty'), before.nextEnemies);
+      // The bounty splits one host action into two runs. Preserve every original unit and use the combat timing.
+      const units = rows => rows.filter(e => e.tag !== 'bounty').flatMap(({ count, t: _t, ...unit }) => Array(count).fill(JSON.stringify(unit))).sort();
+      assert.deepEqual(units(after.nextEnemies), units(before.nextEnemies));
+      assert.deepEqual(after.nextEnemies, previewOf(m._normalOpts(h.ps('p_0'), { preview: true }).spawns));
       assert.deepEqual(after, m.prepFieldMeta(h.ps('p_0')), 'the watcher receives the current public view');
       assert.equal(Object.hasOwn(after, 'funds'), false);
       assert.equal(Object.hasOwn(after, 'shop'), false);

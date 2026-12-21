@@ -11,7 +11,9 @@ import { PHASE, GEO } from '../../../shared/constants.js';
 import { TEST_PUBLIC_LOG } from '../../../shared/testMode.js';
 import { boardOrder, pieceDir } from '../board.js';
 import { cardView } from '../choices.js';
-import { bountySpawns, personalAdditions, previewOf } from '../waves.js';
+import { bossFieldSpawns, personalAdditions, previewOf, withBounties } from '../waves.js';
+import { applyDuckOpening, duckParams } from '../../sim/content/bands/meta.js';
+import { makeCtx } from '../effectsMeta.js';
 import { normalWaveFor } from '../adminWave.js';
 import { UNITED, unitedLoss, UNITED_STAND_SECONDS } from '../../../shared/united.js';
 import { BELLONE, youngLoss } from '../../../shared/bellone.js';
@@ -342,15 +344,23 @@ export class MatchViews {
   /** nextEnemies preview for m.private. */
   nextEnemiesFor(ps) {
     if (!ps.alive) return [];
-    if (this.bossWaves) {
-      const g = this.bossGroupOf(ps);
-      if (!g) return [];
-      return previewOf([...g.wave.spawns, ...bountySpawns(this.gd, this.round, g.wave, personalAdditions(this.gd, this.round, ps), ps.playerId, { solo: this.isSolo, side: g.side })]);
-    }
-    const wave = normalWaveFor(this, ps);
+    const group = this.bossGroupOf(ps);
+    const wave = this.bossWaves ? group?.wave : normalWaveFor(this, ps);
     if (!wave) return [];
-    const bounty = bountySpawns(this.gd, this.round, wave, personalAdditions(this.gd, this.round, ps), ps.playerId, { solo: this.isSolo });
-    return previewOf([...wave.spawns, ...bounty]);
+    const players = group ? group.players.map(id => this.players.get(id)) : [ps];
+    const spawns = group ? bossFieldSpawns(this.gd, this.round, wave, players)
+      : withBounties(this.gd, this.round, wave, personalAdditions(this.gd, this.round, ps), ps.playerId);
+    // A replacement is chosen from the unmodified wave, independently of each player's bounty additions.
+    const params = p => duckParams(p.bandId, p.command?.currentEffectId);
+    const holder = this.alivePlayers().find(p => params(p));
+    if (holder) players.forEach((p, i) => {
+      if (!p) return;
+      const side = players.length > 1 ? (i === 0 ? 'L' : 'R') : null;
+      applyDuckOpening(makeCtx(this, p, null, 'onBattleStart'), {
+        kind: group ? 'boss' : 'normal', spawns, waveSpawns: wave.spawns, routes: wave.routes, side,
+      }, params(p) || params(holder));
+    });
+    return previewOf(spawns);
   }
 
   /** A 自选 piece's pick (like the sim's UnitInfo.diy): a scout's card composes the operator from it (shared/diy.js). */
