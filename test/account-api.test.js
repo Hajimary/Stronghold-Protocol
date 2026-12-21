@@ -11,17 +11,21 @@ import { createAccountApi } from '../server/http/accounts.js';
 import { createRequestHandler } from '../server/http/routes.js';
 import { createSessionStack, attachWebSocket } from '../server/http/websocket.js';
 import { createIdentity } from '../public/js/net.js';
+import { getData } from '../server/data.js';
+import { buildResult } from '../server/match/results.js';
+import { buildRecord, recordToResult } from '../public/js/ui/stats.js';
+import { TestClient } from './helpers/wsClient.js';
 
 const password = 'example-password';
 const profile = { name: 'aki', email: 'aki@example.org', password };
 const log = { info() {}, warn() {}, error: console.error };
 
-async function fixture(t) {
+async function fixture(t, data = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'sp-test-'));
   const file = join(dir, 'users.json');
   const owner = await createAccounts({ file }).register({ name: 'Owner', email: 'owner@example.org', password });
   const accounts = createAccounts({ file, adminIds: [owner.id] });
-  const { network, lobby, registry } = createSessionStack({}, { data: {}, log });
+  const { network, lobby, registry } = createSessionStack({}, { data, log });
   network.accounts = createAccountApi({ accounts, network, lobby });
   const server = createServer(createRequestHandler({ health: { network, lobby, registry }, log }));
   const wss = attachWebSocket(server, { network, log });
@@ -136,6 +140,78 @@ test('admin operations revoke all devices, protect admins and route room actions
   assert.equal((await request('login', credentials)).error, 'BANNED');
   assert.equal((await request('admin/unban', target, admin)).status, 200);
   assert.equal((await request('login', credentials)).status, 200);
+});
+
+test('only an authenticated admin can change their own display alias, never their login', async (t) => {
+  const { request, socket, owner } = await fixture(t);
+  const player = await request('register', profile);
+  const credentials = { identifier: owner.name, password };
+  const admin = await request('login', credentials);
+  const write = (body, cookie = admin.cookie) => request('admin/alias', body, cookie);
+  const body = { alias: 'Moon' };
+  assert.equal((await write(body, '')).status, 401);
+  assert.equal((await write(body, player.cookie)).status, 403);
+  assert.equal((await write({ ...body, id: player.user.id })).status, 400);
+  assert.equal((await write({ alias: null })).error, 'INVALID_ALIAS');
+  assert.equal((await write({ alias: 'AKI' })).error, 'ALIAS_TAKEN');
+  assert.deepEqual((await write(body)).user, { ...admin.user, ...body });
+  assert.deepEqual((await request('login', credentials)).user, { ...admin.user, ...body });
+  const directory = (await request('admin/users', null, admin.cookie)).users;
+  assert.deepEqual(directory.map(u => u.name), [owner.name, profile.name]);
+  assert.deepEqual((await request('session', null, player.cookie)).user, player.user);
+  const ws = await socket(admin.cookie);
+  send(ws, { t: 'hello', name: 'Moon' });
+  assert.equal((await once(ws, 'close'))[0], 4003);
+  assert.deepEqual((await write({ alias: '' })).user, admin.user);
+});
+
+test('room alias survives role changes, reconnect, match and history, and refreshes only on new entry', async (t) => {
+  const { request, socket, owner, lobby } = await fixture(t, getData({ log }));
+  const { cookie } = await request('register', profile);
+  const login = () => request('login', { identifier: owner.email, password });
+  const first = await login();
+  const other = await login();
+  const change = async (alias) => {
+    const saved = await request('admin/alias', { alias }, other.cookie);
+    assert.equal(saved.status, 200);
+    assert.deepEqual((await request('session', null, first.cookie)).user, saved.user);
+  };
+  const ok = async (client, msg) => assert.equal((await client.request(msg)).t, 'ok', msg.t);
+  const host = new TestClient(await socket(cookie));
+  const hostId = (await host.hello(profile.name)).playerId;
+  const admin = new TestClient(await socket(first.cookie));
+  const { playerId, token } = await admin.hello(owner.name);
+  await change('夜猫');
+  await ok(host, { t: 'room.create', mode: 'coop' });
+  const { code } = await host.waitFor('room.state');
+  await ok(admin, { t: 'room.spectate', code });
+  const observed = await host.waitFor('room.state', s => s.spectators.length === 1);
+  assert.equal(observed.spectators[0].name, '夜猫');
+  await change('晨星');
+  await ok(admin, { t: 'room.join', code });
+  await ok(admin, { t: 'room.spectate', code });
+  await admin.close();
+  const back = new TestClient(await socket(first.cookie));
+  const welcome = await back.hello(owner.name, token);
+  assert.equal(welcome.resumed, true);
+  assert.equal(welcome.name, owner.name);
+  assert.equal((await back.waitFor('room.state')).spectators[0].name, '夜猫');
+  await ok(back, { t: 'room.leave' });
+  await ok(back, { t: 'room.join', code });
+  await change('');
+  await ok(back, { t: 'room.ready', ready: true });
+  await ok(host, { t: 'room.start' });
+  const nameOf = r => r.players.find(p => p.playerId === playerId).name;
+  assert.equal(nameOf(await host.waitFor('m.public')), '晨星');
+  assert.equal(JSON.stringify(host.log).includes(owner.name), false);
+  const result = buildResult(lobby.rooms.get(code).match, { victory: false });
+  assert.equal(nameOf(result), '晨星');
+  for (const myId of [hostId, playerId]) {
+    assert.equal(nameOf(recordToResult(buildRecord(result, { myId }))), '晨星');
+  }
+  await ok(back, { t: 'room.leave' });
+  await ok(back, { t: 'room.create', mode: 'solo' });
+  assert.equal((await back.waitFor('room.state', s => s.mode === 'solo')).seats[0].name, owner.name);
 });
 
 test('browser seat caches are namespaced by account', async () => {

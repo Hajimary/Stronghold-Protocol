@@ -1,10 +1,11 @@
 // Lobby account controls. Only the admin panel requests the player directory and live rooms.
 // The server authorizes every request and resolves the supplied IDs against current state.
 import { useEffect, useState } from '../../vendor/hooks.module.js';
+import { NAME_MAX_LEN } from '../../../shared/constants.js';
 import { t } from '../../../shared/i18n.js';
 import { accountError, accountRequest } from '../account.js';
 import { identity } from '../net.js';
-import { useStore } from '../store.js';
+import { store, useStore } from '../store.js';
 import { copyText } from './clipboard.js';
 import { html, Button, Modal, Tabs, TextField, confirmDialog } from './components.js';
 import { toast } from './toasts.js';
@@ -13,28 +14,60 @@ import { AdminMatch } from './adminMatch.js';
 const PAGE_SIZE = 30;
 
 export function AccountDialog({ user, onClose }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [alias, setAlias] = useState(user.alias || '');
+  const [error, setError] = useState('');
+  const canSave = !!alias.trim() && alias.trim() !== user.alias;
+  const saveAlias = async (reset = false) => {
+    if (busy || !user.admin || (reset ? !user.alias : !canSave)) return;
+    setError('');
+    setBusy(reset ? 'reset' : 'save');
+    try {
+      const { user: updated } = await accountRequest('admin/alias', { alias: reset ? '' : alias.trim() });
+      // The login name and any existing seat stay unchanged. The server names the next seat.
+      store.patch('session', { user: updated });
+      setAlias(updated.alias || '');
+      toast(t('操作成功'), 'success');
+    } catch (err) {
+      setError(accountError(err));
+    } finally {
+      setBusy('');
+    }
+  };
   const copyId = async () => {
     if (await copyText(user.id)) toast(t('已复制账号 ID'), 'success');
     else toast(t('复制失败，请手动复制'), 'warn');
   };
   const logout = async () => {
     if (busy) return;
-    setBusy(true);
+    setBusy('logout');
     try {
       await accountRequest('logout', {});
       identity.setEntered(false);
       location.reload();
     } catch (err) {
       toast(accountError(err), 'warn');
-      setBusy(false);
+      setBusy('');
     }
   };
   return html`<${Modal} open closeX class="account-dialog" title=${t('账号信息')} onClose=${() => !busy && onClose()}
     actions=${html`<${Button} icon="copy" onClick=${copyId}>${t('复制账号 ID')}<//>
-      <${Button} icon="exit" loading=${busy} onClick=${logout}>${t('退出登录')}<//>`}>
+      <${Button} icon="exit" disabled=${!!busy} loading=${busy === 'logout'} onClick=${logout}>${t('退出登录')}<//>`}>
     <b>${user.name}</b> ${user.admin ? html`<span class="t-mint">${t('管理员')}</span>` : null}
     <div class="selectable">${user.id}</div>
+    ${user.admin ? html`<section class="account-alias">
+      <${TextField} name="alias" label=${t('对局假名')} placeholder=${user.name} value=${alias}
+        maxLength=${NAME_MAX_LEN} disabled=${!!busy} invalid=${!!error}
+        onInput=${v => { setAlias(v); setError(''); }} onEnter=${() => saveAlias()}
+        hint=${t('下次进房起使用假名，直到恢复原名。登录代号不变。')} />
+      ${error ? html`<div class="t-red" role="alert">${error}</div>` : null}
+      <div class="admin-controls">
+        <${Button} class="account-alias-save" size="sm" variant="primary" disabled=${!!busy || !canSave}
+          loading=${busy === 'save'} onClick=${() => saveAlias()}>${t('保存')}<//>
+        <${Button} class="account-alias-reset" size="sm" disabled=${!!busy || !user.alias}
+          loading=${busy === 'reset'} onClick=${() => saveAlias(true)}>${t('恢复原名')}<//>
+      </div>
+    </section>` : null}
   <//>`;
 }
 

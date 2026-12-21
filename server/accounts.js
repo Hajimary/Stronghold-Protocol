@@ -68,12 +68,19 @@ export function createAccounts({ file, adminIds = [] }) {
   const admins = new Set(adminIds);
   const users = new Map();
   const identifiers = new Map();
+  // Reserve display names separately. Only the callsign and email can identify a login.
+  const aliases = new Set();
   let active = 0;
 
   function index(user) {
     users.set(user.id, user);
     identifiers.set(user.name.toLowerCase(), user.id);
     identifiers.set(user.email, user.id);
+  }
+
+  function replace(updated) {
+    saveUsers(file, Array.from(users.values(), (u) => u.id === updated.id ? updated : u));
+    users.set(updated.id, updated);
   }
 
   for (const u of readUsers(file)) {
@@ -85,6 +92,13 @@ export function createAccounts({ file, adminIds = [] }) {
       throw new Error('Invalid account record');
     }
     index(u);
+  }
+  for (const { alias } of users.values()) {
+    if (alias === undefined) continue;
+    if (!alias || callsign(alias) !== alias || identifiers.has(alias.toLowerCase()) || aliases.has(alias.toLowerCase())) {
+      throw new Error('Invalid account alias');
+    }
+    aliases.add(alias.toLowerCase());
   }
 
   function profile(user) {
@@ -104,6 +118,24 @@ export function createAccounts({ file, adminIds = [] }) {
   return {
     get: (id) => profile(users.get(id)),
     list: () => Array.from(users.values(), profile),
+    aliasFor: (id) => admins.has(id) ? users.get(id)?.alias : undefined,
+
+    setAlias(id, raw) {
+      const current = users.get(id);
+      if (!current || !admins.has(id)) fail('FORBIDDEN');
+      const alias = raw === '' ? undefined : callsign(raw);
+      if (alias === null) fail('INVALID_ALIAS');
+      if (current.alias === alias) return;
+      const previous = current.alias?.toLowerCase();
+      const key = alias?.toLowerCase();
+      if (key && (identifiers.has(key) || (key !== previous && aliases.has(key)))) fail('ALIAS_TAKEN');
+      const updated = { ...current };
+      if (alias) updated.alias = alias;
+      else delete updated.alias;
+      replace(updated);
+      if (previous) aliases.delete(previous);
+      if (key) aliases.add(key);
+    },
 
     async register(input) {
       const name = callsign(input?.name);
@@ -114,7 +146,7 @@ export function createAccounts({ file, adminIds = [] }) {
       const salt = randomBytes(16).toString('hex');
       const hash = (await hashPassword(input.password, salt)).toString('hex');
       // Check uniqueness after the last await. Only publish the update once the rename succeeds.
-      if (identifiers.has(name.toLowerCase()) || identifiers.has(email)) fail('DUPLICATE');
+      if (identifiers.has(name.toLowerCase()) || identifiers.has(email) || aliases.has(name.toLowerCase())) fail('DUPLICATE');
       const user = { id: randomUUID(), name, email, salt, hash, banned: false };
       saveUsers(file, [...users.values(), user]);
       index(user);
@@ -139,8 +171,7 @@ export function createAccounts({ file, adminIds = [] }) {
       if (admins.has(id) || typeof banned !== 'boolean') fail('FORBIDDEN');
       if (current.banned === banned) return profile(current);
       const updated = { ...current, banned };
-      saveUsers(file, Array.from(users.values(), (u) => u.id === id ? updated : u));
-      users.set(id, updated);
+      replace(updated);
       return profile(updated);
     },
   };

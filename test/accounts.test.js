@@ -90,3 +90,37 @@ test('storage failures do not publish a new record or silently reset an unreadab
   writeFileSync(file, '{"version":1,"users":[{}]}');
   assert.throws(() => createAccounts({ file }), /Invalid account record/);
 });
+
+test('an admin alias is persistent and unique but never a login identifier or a source of authority', async (t) => {
+  const { store, file } = fixture(t);
+  const a = await store.register({ ...credentials, alias: 'Injected' });
+  const b = await store.register({ ...credentials, name: 'Lee', email: 'lee@example.org' });
+  const adminIds = [a.id, b.id];
+  const admin = createAccounts({ file, adminIds });
+  assert.equal(admin.aliasFor(a.id), undefined);
+  assert.throws(() => store.setAlias(a.id, 'New'), { code: 'FORBIDDEN' });
+  for (const alias of [null, 1, '  ', 'bad@name', 'x'.repeat(13), 'a\u200bb']) {
+    assert.throws(() => admin.setAlias(a.id, alias), { code: 'INVALID_ALIAS' });
+  }
+  assert.throws(() => admin.setAlias(a.id, 'lEe'), { code: 'ALIAS_TAKEN' });
+  admin.setAlias(a.id, '  Cafe\u0301  猫 ');
+  const loaded = createAccounts({ file, adminIds });
+  assert.equal(loaded.aliasFor(a.id), 'Café 猫');
+  assert.equal(createAccounts({ file }).aliasFor(a.id), undefined);
+  assert.throws(() => loaded.setAlias(b.id, 'café 猫'), { code: 'ALIAS_TAKEN' });
+  await assert.rejects(loaded.register({ ...credentials, name: 'CAFÉ 猫', email: 'cat@example.org' }), { code: 'DUPLICATE' });
+  await assert.rejects(loaded.login({ identifier: 'Café 猫', password: credentials.password }), { code: 'INVALID_LOGIN' });
+  assert.equal((await loaded.login({ identifier: a.email, password: credentials.password })).id, a.id);
+  loaded.setAlias(a.id, '');
+  loaded.setAlias(b.id, 'Café 猫');
+  assert.equal(createAccounts({ file, adminIds }).aliasFor(a.id), undefined);
+
+  // A failed atomic replace must neither release the current name nor reserve the proposed one.
+  rmSync(file);
+  mkdirSync(file);
+  assert.throws(() => loaded.setAlias(b.id, 'New'));
+  assert.equal(loaded.aliasFor(b.id), 'Café 猫');
+  rmSync(file, { recursive: true });
+  loaded.setAlias(a.id, 'New');
+  assert.throws(() => loaded.setAlias(a.id, 'Café 猫'), { code: 'ALIAS_TAKEN' });
+});

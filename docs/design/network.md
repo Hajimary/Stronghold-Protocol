@@ -15,6 +15,16 @@ must carry a valid login and a matching `hello.name` to play. The server binds t
 and ignores another account's recovery token. Revocation closes live sockets with 4003. The account ID and
 mailbox are not part of public room state. See [deployment](../DEPLOY.md#accounts) for the operator controls.
 
+**Administrator display alias (§37.491).** An authenticated administrator may POST `{alias}` to
+`/api/account/admin/alias` for their own account. The empty string clears it. The private login and session
+responses include the saved `user.alias` when set. Aliases use the callsign rules and reserve their own
+case-insensitive names separately from login identifiers. The account directory, private `hello` and
+`welcome`, and administrative audit entries keep the registered callsign.
+
+The server resolves the display name on entry to a room, including entry as a spectator. The seat keeps
+that name across reconnects, role changes, AI handover and matchmaking. Invitations, votes, public match
+views, results and local history use the seat name. A later edit affects only future room entries.
+
 **Live moderation.** An administrator gets the current room instance, match number and human player IDs
 from `GET /api/account/admin/rooms`. Send `code`, `roomId`, `matchNo` and `playerId` as same-origin JSON to
 `POST /api/account/admin/match` for the inventory and catalogues of that seat's version. Writes also carry

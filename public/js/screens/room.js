@@ -714,7 +714,9 @@ export function RoomScreen() {
   const copy = async (what) => {
     // the copied link carries an invitation line (#103): 「{name}邀请你加入卫戍协议：盟约【{difficulty}】」 — with the
     // version's name for another official version (DESIGN §35.23)
-    const params = { name: me.name ?? '', difficulty: DIFFICULTY_NAMES[room.difficulty] ? t(DIFFICULTY_NAMES[room.difficulty]) : '' };
+    // Use the room's public name even when another device has since changed the account's alias.
+    const name = facts.mine?.name || facts.spectators.find(s => s.playerId === me.playerId)?.name || t('博士');
+    const params = { name, difficulty: DIFFICULTY_NAMES[room.difficulty] ? t(DIFFICULTY_NAMES[room.difficulty]) : '' };
     const invite = roomVersion(room) !== DEFAULT_VERSION
       ? t('{name}邀请你加入卫戍协议：盟约·{version}【{difficulty}】', { ...params, version: versionLabel(roomVersion(room)) })
       : t('{name}邀请你加入卫戍协议：盟约【{difficulty}】', params);

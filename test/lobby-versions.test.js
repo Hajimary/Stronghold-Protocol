@@ -228,6 +228,32 @@ test('unanimous agreement switches; one decline cancels with a toast to all, the
   h.lobby.shutdown();
 });
 
+test('switching seats and declining a version vote keep the account name chosen on entry', (t) => {
+  const h = harness();
+  t.after(() => h.lobby.shutdown());
+  const { people: [host], room } = coop(h, 1);
+  const admin = h.player('Owner');
+  admin.accountId = 'admin';
+  let alias = 'Autumn';
+  h.lobby.network = { accounts: { aliasFor: id => id === admin.accountId ? alias : undefined } };
+  const address = { code: room.code };
+  ok(h.lobby.spectate(admin, address));
+  assert.equal(h.last(host).spectators[0].name, 'Autumn');
+  alias = 'Winter';
+  ok(h.lobby.join(admin, address));
+  assert.equal(h.last(host).seats[1].name, 'Autumn');
+  ok(h.lobby.spectate(admin, address));
+  assert.equal(h.last(host).spectators[0].name, 'Autumn');
+  ok(h.lobby.join(admin, address));
+  ok(h.lobby.proposeVersion(host, { version: 'act1autochess' }));
+  ok(h.lobby.versionVote(admin, { voteId: room.versionVote.id, agree: false }));
+  assert.deepEqual(h.toasts(host).at(-1).params, { name: 'Autumn' });
+  assert.equal(admin.name, 'Owner');
+  ok(h.lobby.leave(admin));
+  ok(h.lobby.join(admin, address));
+  assert.equal(h.last(host).seats[1].name, 'Winter');
+});
+
 test('the host cancels (told to the others); a stale or foreign vote id is BAD_TARGET; who may answer', () => {
   const h = harness();
   const { people: [a, b], room } = coop(h, 2);

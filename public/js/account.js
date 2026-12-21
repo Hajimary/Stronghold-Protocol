@@ -3,6 +3,8 @@ import { t, N_ } from '../../shared/i18n.js';
 
 const messages = {
   INVALID_NAME: N_('博士代号无效，请使用 1 至 12 个字符，不能包含 @'),
+  INVALID_ALIAS: N_('假名无效，请使用 1 至 12 个字符，不能包含 @'),
+  ALIAS_TAKEN: N_('这个名字已被占用，请换一个'),
   INVALID_EMAIL: N_('请输入有效的邮箱地址'),
   INVALID_PASSWORD: N_('密码长度应为 8 至 128 个字符'),
   DUPLICATE: N_('博士代号或邮箱已被注册'),

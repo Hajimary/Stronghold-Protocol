@@ -112,8 +112,10 @@ test.describe('AI handover in an official version host', { concurrency: 1 }, () 
     assert.ok(bot.funds !== before.funds || pieceKey(bot.pieceUids) !== pieceKey(before.pieceUids));
     const old = late.id;
     const token = late.token;
+    room.spectatorOf(old).name = 'Autumn';
     assert.equal((await late.request({ t: 'room.aiRequest', botId: bot.playerId }, SLOW)).t, 'ok');
     const vote = room.aiTakeoverVotes[0];
+    assert.equal(vote.applicantName, 'Autumn');
     assert.equal(vote.eligible.length, 2);
     assert.equal((await host.request({ t: 'room.aiVote', voteId: vote.id, approve: true }, SLOW)).t, 'ok');
     const mid = await room.match.aiHandoverView();
@@ -123,6 +125,10 @@ test.describe('AI handover in an official version host', { concurrency: 1 }, () 
     assert.equal(passed.t, 'ok', JSON.stringify(passed));
     const welcome = await late.waitFor('welcome', (w) => w.playerId === bot.playerId, SLOW);
     assert.equal(welcome.takeoverFrom, old);
+    assert.equal(welcome.name, 'Late');
+    assert.equal(room.seatOf(bot.playerId).name, 'Autumn');
+    const pub = await late.waitFor('m.public', m => m.players.some(p => p.playerId === bot.playerId && !p.isBot), SLOW);
+    assert.equal(pub.players.find(p => p.playerId === bot.playerId).name, 'Autumn');
     const priv = await late.waitFor('m.private', (m) => m.playerId === bot.playerId && !m.isBot, SLOW);
     const uids = [];
     for (const piece of priv.hand || []) if (piece?.uid) uids.push(piece.uid);

@@ -1,0 +1,94 @@
+// SP_E2E=1 CHROME_PATH=... node --test test/ui/admin-alias.e2e.test.js
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DEFAULT_VERSION } from '../../shared/versions.js';
+import { seedReleaseRead } from '../helpers/releaseNotes.js';
+
+const chrome = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const enabled = process.env.SP_E2E === '1' && existsSync(chrome);
+
+test('admin alias: private account, conflict, persisted public invitation and reset', { skip: !enabled }, async t => {
+  const { createAccounts } = await import('../../server/accounts.js');
+  const { startServer } = await import('../../server/index.js');
+  const { default: puppeteer } = await import('puppeteer-core');
+  const dir = mkdtempSync(join(tmpdir(), 'sp-alias-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'users.json');
+  const users = createAccounts({ file });
+  const password = 'example-password';
+  const owner = await users.register({ name: 'Owner', email: 'owner@example.org', password });
+  const player = await users.register({ name: 'Player', email: 'player@example.org', password });
+  const srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, assetIndex: false,
+    accounts: { file, adminIds: [owner.id] }, versions: { enabled: [DEFAULT_VERSION] } });
+  t.after(() => srv.close());
+  const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const origin = 'http://127.0.0.1:' + srv.port;
+  const open = async name => {
+    const ctx = await browser.createBrowserContext();
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(30000);
+    await page.setViewport({ width: 844, height: 390 });
+    await seedReleaseRead(page);
+    const cdp = await page.createCDPSession();
+    await cdp.send('Network.enable');
+    await cdp.send('Network.setBlockedURLs', { urls: ['https://*'] });
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.title-auth input[name=identifier]');
+    await page.type('.title-auth input[name=identifier]', name);
+    await page.type('.title-auth input[name=password]', password);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.hub-account', { visible: true });
+    await page.click('.hub-account');
+    await page.waitForSelector('.account-dialog', { visible: true });
+    assert.equal(await page.$eval('.account-dialog b', el => el.textContent), name);
+    return page;
+  };
+  const ordinary = await open(player.name);
+  assert.equal(await ordinary.$('.account-alias'), null);
+  await ordinary.close();
+  const page = await open(owner.name);
+  const input = '.account-alias input[name=alias]';
+  await page.evaluate(() => Promise.all(document.querySelector('.account-dialog').getAnimations().map(a => a.finished)));
+  assert.ok(await page.$eval('.account-dialog .modal__body', el => el.scrollWidth <= el.clientWidth + 1));
+  await page.type(input, player.name);
+  await page.click('.account-alias-save');
+  await page.waitForSelector('.account-alias [role=alert]', { visible: true });
+  assert.equal(await page.$eval(input, el => el.value), player.name);
+  await page.$eval(input, el => el.select());
+  await page.keyboard.sendCharacter('青鸟');
+  await page.click('.account-alias-save');
+  await page.waitForFunction(() => globalThis.__SP__.store.get().session.user.alias === '青鸟');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.hub-account', { visible: true });
+  await page.click('.hub-account');
+  await page.waitForSelector(input);
+  assert.equal(await page.$eval(input, el => el.value), '青鸟');
+  assert.equal(await page.$eval('.account-dialog b', el => el.textContent), owner.name);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.account-dialog', { hidden: true });
+
+  // Exercise the real room button and capture its text without changing the system clipboard.
+  await page.evaluate(() => { navigator.clipboard.writeText = async text => { window.invite = text; }; });
+  await page.click('.mode-card[data-mode=coop]');
+  await page.waitForSelector('[data-testid=alliance-create]:enabled', { visible: true });
+  await page.click('[data-testid=alliance-create]');
+  await page.waitForSelector('.rs-key__link', { visible: true });
+  await page.click('.rs-key__link');
+  const invite = await page.evaluate(() => window.invite);
+  assert.match(invite, /青鸟/);
+  assert.doesNotMatch(invite, /Owner/);
+  await page.click('.rs-exit');
+  await page.waitForSelector('.hub-account', { visible: true });
+  await page.click('.hub-account');
+  await page.waitForSelector('.account-alias-reset:enabled', { visible: true });
+  await page.click('.account-alias-reset');
+  await page.waitForFunction(() => !globalThis.__SP__.store.get().session.user.alias);
+  assert.equal(await page.$eval(input, el => el.value), '');
+  const { user } = await page.evaluate(() => fetch('/api/account/session').then(r => r.json()));
+  assert.equal(user.name, owner.name);
+  assert.equal(user.alias, undefined);
+});

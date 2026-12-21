@@ -778,7 +778,8 @@ export class Lobby {
     // live socket) answers the requester alone, so hello spam cannot amplify into room-wide traffic.
     let changed = !seat.connected;
     seat.connected = true;
-    if (!room.match && seat.name !== session.name) { seat.name = session.name; changed = true; }
+    // A signed-in seat keeps its entry name on reconnect. Guest hellos can still rename a waiting seat.
+    if (!room.match && session.accountId == null && seat.name !== session.name) { seat.name = session.name; changed = true; }
     if (!room.hostId) { this.migrateHost(room); changed = true; }
     if (changed) this.broadcastState(room);
     else this.sendState(room, session);
@@ -1082,8 +1083,9 @@ export class Lobby {
     // a human takes a player seat: the version vote is void (header "Official versions") — before the seat is taken, so
     // its toast reaches the members who saw the vote (a spectator sitting down too), never a joiner who did not
     if (room.versionVote) this.voidVersionVote(room, 'members');
+    const spectatorName = cur === room ? room.spectatorOf(session.playerId)?.name : undefined;
     if (cur) this.removeMember(cur, session.playerId);
-    room.seats[idx] = this.humanSeat(idx, session, room);
+    room.seats[idx] = this.humanSeat(idx, session, room, spectatorName);
     session.roomCode = room.code;
     session.notice = null;
     session.pendingResult = null;
@@ -1123,7 +1125,7 @@ export class Lobby {
     if (room.mode === 'solo') return fail(ERR.ROOM_FULL, 'solo room');
     if (room.spectators.length >= (room.maxSpectators ?? MAX_SPECTATORS)) return fail(ERR.ROOM_FULL, 'no free spectator seat');
     if (cur) this.removeMember(cur, session.playerId);
-    room.spectators.push({ playerId: session.playerId, name: session.name, connected: session.connected });
+    room.spectators.push({ playerId: session.playerId, name: this.entryName(session), connected: session.connected });
     session.roomCode = room.code;
     session.notice = null;
     session.pendingResult = null;
@@ -1145,7 +1147,7 @@ export class Lobby {
     this.dropReplay(room, session.playerId);
     room.seats[seat.seat] = null;
     room.spectators.push({
-      playerId: session.playerId, name: session.name, connected: session.connected,
+      playerId: session.playerId, name: seat.name, connected: session.connected,
       // Keep the content report so settingsCs still stamps a needsContent room's cs while they watch.
       content: seat.content ?? null, contentGen: seat.contentGen || 0,
     });
@@ -1665,7 +1667,7 @@ export class Lobby {
     if (!vote.voters.includes(session.playerId)) return fail(ERR.BAD_TARGET, 'not a voter');
     this.dropReplay(room, session.playerId);
     if (!agree) {
-      this.voidVersionVote(room, 'declined', session.name);
+      this.voidVersionVote(room, 'declined', room.seatOf(session.playerId)?.name);
       return OK;
     }
     if (vote.agreed.has(session.playerId)) return OK;
@@ -2570,16 +2572,21 @@ export class Lobby {
     return room;
   }
 
+  // Resolve once on entry. Seat changes and matchmaking keep that name for the whole room.
+  entryName(session) {
+    return this.network?.accounts?.aliasFor(session.accountId) ?? session.name;
+  }
+
   /**
    * A human seat for `session` in `room`. The card is checked with cardAllowed (header 名片干员): one neither the
    * cross-period roster nor the room's content has is left off the seat, never cleared from the session.
-   * @param {number} idx @param {any} session @param {Room} room
+   * @param {number} idx @param {any} session @param {Room} room @param {string} [name] retained on a spectator-to-player switch
    * @returns {Seat}
    */
-  humanSeat(idx, session, room) {
+  humanSeat(idx, session, room, name = this.entryName(session)) {
     const card = session.card && this.cardAllowed(room, session.card) ? session.card : null;
     return {
-      seat: idx, playerId: session.playerId, name: session.name, isBot: false, ready: false, connected: session.connected, left: false,
+      seat: idx, playerId: session.playerId, name, isBot: false, ready: false, connected: session.connected, left: false,
       loadout: session.loadout || null,
       ops: session.ops || null,
       notOwned: session.notOwned || null,

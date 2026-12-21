@@ -124,6 +124,27 @@ test('takeover is default off, only the host can opt in before play, and changin
   assert.equal((await host.request({ t: 'room.setAiTakeover', on: 'true' })).code, 'BAD_MSG');
 });
 
+test('handover uses the spectator seat name in votes and public state and the login name in welcome', async t => {
+  const { room, m, host, mate, late, player } = await fixture(t);
+  const botId = m.order[2].playerId;
+  room.spectatorOf(late.id).name = 'Autumn';
+  assert.equal((await late.request({ t: 'room.aiRequest', botId })).t, 'ok');
+  const vote = room.toState().aiTakeoverVotes[0];
+  assert.equal(vote.applicantName, 'Autumn');
+  late.clearInbox();
+  for (const voter of [host, mate]) {
+    assert.equal((await voter.request({ t: 'room.aiVote', voteId: vote.id, approve: true })).t, 'ok');
+  }
+  const welcome = await late.waitFor('welcome', w => w.playerId === botId);
+  assert.equal(welcome.name, 'Late');
+  assert.equal(room.seatOf(botId).name, 'Autumn');
+  assert.equal(m.publicView().players.find(p => p.playerId === botId).name, 'Autumn');
+  await late.terminate();
+  const resumed = await player('Late', late.token);
+  assert.equal(resumed.id, botId);
+  assert.equal(room.seatOf(botId).name, 'Autumn');
+});
+
 test('handover preserves negotiated deltas and cancels only the inherited seat rehearsal', async t => {
   const { srv, room, m, host, mate, late } = await fixture(t);
   const bot = m.order[2], other = m.order[3];

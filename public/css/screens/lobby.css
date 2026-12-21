@@ -70,14 +70,18 @@
 .account-dialog .modal__body, .admin-panel .modal__body { font-size: max(calc(.16 * var(--t)), 14px); overflow-wrap: anywhere; }
 .account-dialog .modal__actions { flex-wrap: wrap; }
 .account-dialog .selectable, .admin-user .selectable { margin-top: .05rem; color: var(--text-lo); }
+.account-alias { display: grid; gap: .6em; margin-top: .9em; padding-top: .8em; border-top: 1px solid var(--line); }
+.account-alias .field__label { font-size: inherit; color: var(--text-hi); }
+.account-alias .field__hint { font-size: max(.9em, 13px); line-height: 1.45; color: var(--text-lo); }
+.account-alias .admin-controls { justify-content: flex-end; }
 .admin-panel.modal__box { width: min(max(9rem, 32px, calc(620px * var(--sp-ui, 1))), calc(100vw - .7rem)); height: min(max(7rem, 32px, calc(440px * var(--sp-ui, 1))), 88vh); }
 .admin-panel .modal__body { display: flex; flex-direction: column; gap: max(.12rem, calc(8px * var(--sp-ui, 1))); min-height: 0; }
 .admin-row, .admin-controls { display: flex; align-items: center; flex-wrap: wrap; gap: max(.1rem, calc(8px * var(--sp-ui, 1))); }
 .admin-row { justify-content: space-between; }
 .admin-row > b, .admin-user > b { color: var(--text-hi); }
 .admin-panel .btn, .admin-panel .tabs__tab, .account-dialog .btn { min-height: max(.4rem, 32px, calc(36px * var(--sp-ui, 1))); font-size: max(calc(.15 * var(--t)), 13px); }
-.admin-panel .field__box { min-height: 36px; }
-.admin-panel .field__input { font-size: max(calc(.16 * var(--t)), 14px); }
+.admin-panel .field__box, .account-alias .field__box { min-height: 36px; }
+.admin-panel .field__input, .account-alias .field__input { font-size: max(calc(.16 * var(--t)), 14px); }
 .admin-list { flex: 1; min-height: 72px; overflow-y: auto; overscroll-behavior: contain; }
 .admin-card { padding: max(.14rem, calc(10px * var(--sp-ui, 1))); border: 1px solid var(--line); background: rgba(0, 0, 0, .25); }
 .admin-card + .admin-card, .admin-list > .btn { margin-top: max(.12rem, calc(8px * var(--sp-ui, 1))); }

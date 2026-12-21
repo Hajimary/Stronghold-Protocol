@@ -8,6 +8,7 @@ const PREFIX = '/api/account/';
 const TTL = 7 * 24 * 60 * 60 * 1000;
 const STATUS = {
   INVALID_NAME: 400, INVALID_EMAIL: 400, INVALID_PASSWORD: 400, INVALID_LOGIN: 401,
+  INVALID_ALIAS: 400, ALIAS_TAKEN: 409,
   DUPLICATE: 409, BANNED: 403, FORBIDDEN: 403, UNAUTHORIZED: 401, NOT_FOUND: 404,
   BUSY: 429, BAD_REQUEST: 400, TOO_LARGE: 413, METHOD: 405,
   WRONG_PHASE: 409, STALE_MATCH: 409, STALE_PIECE: 409,
@@ -68,6 +69,11 @@ export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
     const session = sessions.get(token);
     return session && session.expires > now() ? session : null;
   }
+  // All devices read the latest preference. A socket's login name never changes.
+  function sessionInfo(user) {
+    const alias = user && accounts.aliasFor(user.id);
+    return { user: alias ? { ...user, alias } : user ?? null };
+  }
   function limit(req) {
     const { key, ip } = clientAddress(req, network.opts.trustProxy);
     const addr = key || ip;
@@ -86,7 +92,7 @@ export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
     const largeEdit = action === 'admin/match' && sessionFor(req)?.user.admin;
     const body = read ? null : await readBody(req, largeEdit ? 32768 : 4096);
     const current = sessionFor(req);
-    if (action === 'session') return { user: current?.user ?? null };
+    if (action === 'session') return sessionInfo(current?.user);
     if (action === 'logout') {
       if (current) revoke((s) => s === current);
       cookie(req, res, '');
@@ -100,10 +106,15 @@ export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
       const token = randomBytes(32).toString('hex');
       sessions.set(token, { user, expires: now() + TTL, revoked: false });
       cookie(req, res, token);
-      return { user };
+      return sessionInfo(user);
     }
     if (!current) fail('UNAUTHORIZED');
     if (!current.user.admin) fail('FORBIDDEN');
+    if (action === 'admin/alias') {
+      if (Object.keys(body).length !== 1 || !Object.hasOwn(body, 'alias')) fail('BAD_REQUEST');
+      accounts.setAlias(current.user.id, body.alias);
+      return sessionInfo(current.user);
+    }
     if (action === 'admin/users') {
       const online = new Set();
       for (const c of network.conns.values()) if (c.session && !c.closing) online.add(c.session.accountId);
@@ -149,6 +160,7 @@ export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
   return {
     sweep,
     sessionFor,
+    aliasFor: accounts.aliasFor,
     async handle(req, res, path) {
       try {
         const answer = await dispatch(req, res, path.slice(PREFIX.length));
