@@ -15,7 +15,7 @@
 import { html } from './components.js';
 import { PlayerAvatar } from './gameComponents.js';
 import { uiUrl, factionIconUrl } from './assetUrls.js';
-import { cardOperators, cardContext, seatOperator } from './seatArt.js';
+import { introCardData, introOperators } from './introCards.js';
 import { useEffect, useRef } from '../../vendor/hooks.module.js';
 import { data } from '../data.js';
 import { t } from '../../../shared/i18n.js';
@@ -48,29 +48,17 @@ export function loadingArtKey(mode) {
   return `loading/loading_ac_${LOADING_ART[mode?.difficulty] || 'prototype'}`;
 }
 
-/** A stable small hash (the room screen's default card choice, ui/seatArt.js hash32 — the same spread). */
-function hash32(s) {
-  let h = 2166136261;
-  for (const ch of String(s ?? '')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-
 /**
  * Who stands on the screen: each doctor's 名片干员 (the room's seat card — the pick, else the room screen's default from
  * the pool; a bot, which has no card, gets one from the pool by its id [ASSUMED: the official co-op has no bots]), the
  * drawn special enemies' official display models (factions.types[type].showEnemyId) and the leader (bosses[bossId].enemyKey).
- * @param {{ players: any[], seats?: any[] | null, pub: any, chess?: any, backups?: any, factions?: any, bosses?: any, myId?: any }} o
+ * @param {{ players: any[], seats?: any[] | null, pub: any, chess?: any, backups?: any, factions?: any, bosses?: any, myId?: any, myCard?: string, roster?: any, pending?: boolean }} o
  * @returns {{ doctors: Array<{ playerId: any, name: string, charId: string | null }>, specials: Array<{ type: string, name: string, icon: string | null, enemyId: string | null }>, leader: string | null }}
  */
-export function bootCast({ players, seats = null, pub, chess = null, backups = null, factions = null, bosses = null, myId = null }) {
-  const ctx = cardContext(cardOperators(Array.isArray(chess) ? chess : chess ? Object.values(chess) : [], backups));
-  const seatOf = (pid) => (Array.isArray(seats) ? seats.find((s) => s && s.playerId === pid) : null);
-  const doctors = (Array.isArray(players) ? players : []).slice(0, 6).map((p) => {
-    const seat = seatOf(p.playerId) || { playerId: p.playerId, isBot: !!p.isBot };
-    const op = seatOperator({ ...seat, isBot: false }, ctx, { myId });
-    const fallback = !op && ctx.pool.length ? ctx.pool[hash32(p.playerId) % ctx.pool.length] : null;
-    return { playerId: p.playerId, name: p.name || '', charId: op?.chess?.charId || fallback?.charId || null };
-  });
+export function bootCast({ players, seats = null, pub, factions = null, bosses = null, ...cards }) {
+  const list = (Array.isArray(players) ? players : []).slice(0, 6);
+  const ops = introOperators(list, seats, cards);
+  const doctors = list.map((p, i) => ({ playerId: p.playerId, name: p.name || '', charId: ops[i]?.charId || null }));
   const types = factions?.types || {};
   const specials = (Array.isArray(pub?.factions) ? pub.factions : []).map((type) => {
     const rec = types[type] || {};
@@ -188,7 +176,7 @@ export function RegulationBoot({ players, myId, pub, seats = null, leaving = fal
   const config = data.get('config');
   const mode = config?.modes?.[pub?.modeId] || null;
   const stage = pub?.stageId && data.lookup ? data.lookup('stages', pub.stageId) : null;
-  const cast = bootCast({ players, seats, pub, chess: data.list ? data.list('chess') : data.get('chess'), backups: data.get('backups'), factions: data.get('factions'), bosses: data.get('bosses'), myId });
+  const cast = bootCast({ players, seats, pub, ...introCardData(), factions: data.get('factions'), bosses: data.get('bosses'), myId });
   const m = data.get('assets');
   const list = (Array.isArray(players) ? players : []).slice(0, 6);
   return html`<div class=${cx('pboot', 'pboot--reg', leaving && 'is-leaving', loading && 'is-loading')} role="status" aria-live="polite"

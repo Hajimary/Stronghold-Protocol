@@ -74,3 +74,38 @@ test('readyCardsDue: once per match key; a clocked briefing only in its first se
   assert.equal(readyCardsDue('k1', 9000), false, 'a reconnect late in a clocked briefing');
   assert.equal(readyCardsDue('k1', NaN), true, 'co-op: no deadline');
 });
+
+test('ready cards and boot agree on local, teammate and cross-period picks even before room.card echoes', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { readyPortraits } = await import('../../public/js/ui/readyCards.js');
+  const { introCardData } = await import('../../public/js/ui/introCards.js');
+  const { cardStore, CARD_KEY } = await import('../../public/js/ui/seatArt.js');
+  const roster = JSON.parse(readFileSync(new URL('../../data/card-roster.json', import.meta.url), 'utf8'));
+  const morphs = 'char_4152_morphs';
+  const base = 'char_4064_mlynar';
+  const players = [{ playerId: 'me', isAdmin: true }, { playerId: 'mate' }, { playerId: 'ai', isBot: true }];
+  const seats = [null, { playerId: 'mate', card: morphs, skins: { [morphs]: 'teammate' } }, { playerId: 'me', card: base }];
+  const chess = [{ charId: base, rarity: 6 }];
+  const assets = { chars: {
+    [base]: { portrait: 'base' },
+    [morphs]: { portrait: 'morphs', skins: { mine: { portrait: 'mine' }, teammate: { portrait: 'theirs' } } },
+  } };
+  const prev = cardStore.get()[CARD_KEY];
+  try {
+    cardStore.set({ [CARD_KEY]: morphs });
+    const cards = { ...introCardData(), myId: 'me', roster, chess, backups: {}, pending: false };
+    const portraits = (overrides = {}, otherSkins = true) => readyPortraits(players, seats, { ...cards, ...overrides },
+      { assets, localSkins: { [morphs]: 'mine' }, otherSkins });
+    assert.deepEqual(portraits(), [['mine', 'morphs'], ['theirs', 'morphs'], ['base', null]]);
+    assert.equal(portraits({}, false)[1][0], 'morphs', 'respect the other outfits switch');
+    assert.equal(portraits({ roster: null, pending: true })[0].length, 0, 'no flash of a random operator');
+    assert.equal(portraits({ myId: null })[0][0], 'base', 'an observer sees the room seat');
+    const cast = (overrides = {}) => bootCast({ players, seats, pub: {}, ...cards, ...overrides }).doctors.map(d => d.charId);
+    assert.deepEqual(cast(), [morphs, morphs, base]);
+    assert.deepEqual(cast({ myCard: '', seats: [{ playerId: 'me', card: morphs }] }), [base, base, base], 'explicit reset');
+    assert.deepEqual(cast({ myCard: undefined, seats: [{ playerId: 'me', card: morphs }] }), [morphs, base, base], 'seat fallback');
+    assert.deepEqual(cast({ roster: null, pending: true }), [null, null, base]);
+  } finally {
+    cardStore.set({ [CARD_KEY]: prev });
+  }
+});

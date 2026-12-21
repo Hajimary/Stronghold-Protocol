@@ -6,9 +6,14 @@
 import { html } from './components.js';
 import { PlayerAvatar } from './gameComponents.js';
 import { chessPortraitUrl } from './assetUrls.js';
-import { cardOperators, cardContext, seatOperator } from './seatArt.js';
+import { introCardData, introOperators } from './introCards.js';
+import { cardSkinPlayers, seatArtSrc, seatCardSkin } from './seatArt.js';
+import { SKINS_KEY, skinsStore } from './skins.js';
+import { settingsStore } from './settingsStore.js';
+import { operatorCharIds } from '../../../shared/protocol.js';
+import { CARD_ROSTER } from '../../../shared/cardRoster.js';
 import { useEffect, useState } from '../../vendor/hooks.module.js';
-import { data } from '../data.js';
+import { data, useData } from '../data.js';
 import { t } from '../../../shared/i18n.js';
 
 /** How long the cards stay over the briefing. */
@@ -28,6 +33,25 @@ export function readyCardsDue(key, elapsedMs) {
   return !Number.isFinite(elapsedMs) || (elapsedMs >= -500 && elapsedMs < 2500);
 }
 
+/** Same outfit and default-art fallback as the seat card, including another period's operator. */
+export function readyPortraits(players, seats, cards, { assets, localSkins, otherSkins }) {
+  const ops = introOperators(players, seats, cards);
+  const owners = cardSkinPlayers(players, seats, operatorCharIds(cards));
+  return players.map((p, i) => {
+    const op = ops[i];
+    if (!op) return [];
+    const skin = seatCardSkin(p, op.charId, { myId: cards.myId, localSkins, players: owners, otherSkins });
+    return [chessPortraitUrl(assets, op, { skin }), skin ? chessPortraitUrl(assets, op) : null];
+  });
+}
+
+function ReadyPortrait({ arts }) {
+  const [failed, setFailed] = useState([]);
+  const src = seatArtSrc(arts, failed);
+  return src ? html`<img key=${src} class="rcards__art" src=${src} alt="" draggable="false" onError=${() => setFailed(prev => [...prev, src])} />`
+    : html`<i class="rcards__art is-empty"></i>`;
+}
+
 /**
  * The cards: each doctor's seat card operator (the room's pick, else the room screen's default; a bot from the same pool),
  * its portrait.
@@ -41,18 +65,17 @@ export function ReadyCards({ players, seats = null, myId = null, matchKey, elaps
     const id = setTimeout(() => setOn(false), READY_MS);
     return () => clearTimeout(id);
   }, [on]);
+  useData(CARD_ROSTER, 'backups');
   if (!on) return null;
-  const m = data.get('assets');
-  const ctx = cardContext(cardOperators(data.list ? data.list('chess') : [], data.get('backups')));
   const list = (Array.isArray(players) ? players : []).slice(0, 4);
+  const portraits = readyPortraits(list, seats, { ...introCardData(), myId }, {
+    assets: data.get('assets'), localSkins: skinsStore.get()[SKINS_KEY], otherSkins: settingsStore.get().otherSkins !== false,
+  });
   return html`<div class="rcards" role="status" aria-label=${t('准备就绪！')} data-testid="ready-cards">
     <div class="rcards__row">
       ${list.map((p, i) => {
-        const seat = (Array.isArray(seats) ? seats.find((s) => s && s.playerId === p.playerId) : null) || { playerId: p.playerId };
-        const op = seatOperator({ ...seat, isBot: false }, ctx, { myId });
-        const src = op?.chess ? chessPortraitUrl(m, op.chess) : null;
         return html`<div key=${p.playerId} class="rcards__card" style=${`--i:${i}`}>
-          ${src ? html`<img class="rcards__art" src=${src} alt="" draggable="false" />` : html`<i class="rcards__art is-empty"></i>`}
+          <${ReadyPortrait} arts=${portraits[i]} />
           <span class="rcards__bar"><span class="rcards__face"><${PlayerAvatar} player=${p} self=${p.playerId === myId} /></span><b>${p.name || ''}</b></span>
         </div>`;
       })}
