@@ -1,7 +1,7 @@
 // 最后的骑士. Install on the individual SkillRuntime and profile only. The same character
 // may be on both sides of a paired board, backed by the same season data.
 import { canTargetEnemy } from '../../targeting.js';
-import { hypot } from '../../detmath.js';
+import { charge } from './knightCharge.js';
 
 const AROUND = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
 const FORWARD = [[0, 1], [0, 2], [0, 3]];
@@ -18,36 +18,6 @@ function gravel(b, u, three) {
   if (!nearby.length) return;
   for (const e of three ? nearby : [b.rng.pick(nearby)]) {
     b.applyStatus(e, 'stun', { duration: three ? 3 : 2, source: u });
-  }
-}
-
-function charge(b, u, three) {
-  const [dr, dc] = u.fwd;
-  let steps = 0, row = u.tileR, col = u.tileC;
-  for (let i = 0; i < FORWARD.length; i++) {
-    const r = row + dr, c = col + dc;
-    if (!b.grid.groundPassable(r, c) || !b.grid.canStand(r, c) || !b.onOwnBoard(u.player, r, c)
-        || b.isReservedTile(r, c)) break;
-    row = r;
-    col = c;
-    steps++;
-  }
-  if (!steps) return;
-  const targets = b.unitsInGrid(u, FORWARD.slice(0, steps)).filter(e => canTargetEnemy(u, e, { groundOnly: true }));
-  const x = u.x, y = u.y;
-  // relocate keeps HP, SP, deployment identity and facing. In particular the dash cannot trigger another dash.
-  if (!b.relocate(u, row, col)) return;
-  const dur = steps * 0.1;
-  b.fx('dash', { x, y, tx: col, ty: row, id: u.id, t: dur });
-  const amount = u.s.atk * 5;
-  for (const e of targets) {
-    if (!e.alive) continue;
-    if (!e.isBoss && e.def.rank !== 'BOSS' && e.s.massLevel <= (three ? 4 : 3)) {
-      const dx = col - e.x, dy = row - e.y;
-      b.displace(e, { x: dx, y: dy }, hypot(dx, dy), { dur, keepFacing: true });
-    }
-    b.dealDamage({ source: u, target: e, amount, type: 'phys', tags: ['knight:charge'] });
-    if (e.alive) b.addBuff(e, { key: 'knight:charge', duration: 3, mods: { defPct: three ? -0.15 : -0.1 }, source: u });
   }
 }
 

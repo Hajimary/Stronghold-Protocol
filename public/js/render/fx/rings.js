@@ -64,7 +64,7 @@ export class FxRings {
    * Skill activation (on) / end (off). On: a flash at the body, a gold light pillar with a white-hot core from the
    * feet, a shockwave and a hex ring on the ground, rising motes — then the active aura (_aura) until it ends.
    */
-  skill(view, on) {
+  skill(view, on, { burstOnly = false } = {}) {
     if (!view) return;
     if (!on) { this._aura(view, false); return; }
     const z = (view.z || 0) + (view.hover || 0);
@@ -78,7 +78,7 @@ export class FxRings {
     this.ring(view.x, view.y, z, 0.15, 1.7, 0xffe7a0, 0.45, 'shock');
     this.ring(view.x, view.y, z, 0.3, 1.25, SKILL_GOLD, 0.6, 'hex');
     this.burst(c.x, c.y, s, this.rich ? 10 : 4, 0xffe28a, { speed: 1.4, up: 1.6, life: 0.7, tex: 'dot', size: 0.34 });
-    this._aura(view, true);
+    if (!burstOnly) this._aura(view, true);
   }
 
   /**

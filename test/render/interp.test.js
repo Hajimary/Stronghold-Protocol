@@ -229,6 +229,8 @@ describe('SnapshotBuffer', () => {
 
   test('an enemy\'s form fx is state (player report #5 after 0.1.0): it survives the stale drop and the full-queue shed, a plain fx does not', () => {
     const form = (id, f) => ['fx', 'phase', 1, 1, { id, kind: f, form: f, dur: 2 }];
+    assert.ok(!isCosmeticEvent(['fx', 'dash', 1, 2, { knightCharge: true }]));
+    assert.ok(isCosmeticEvent(['fx', 'dash', 1, 2, { id: 3 }]));
     assert.ok(!isCosmeticEvent(form(3, 'translator_youling')), 'a form fx is never cosmetic');
     assert.ok(!isCosmeticEvent(['fx', 'revive', 1, 1, { id: 3, form: null }]), 'back to the base clips (form null) too');
     assert.ok(isCosmeticEvent(['fx', 'phase', 1, 1, { id: 3, kind: 'artsBarrier' }]), 'a barrier phase stays cosmetic');

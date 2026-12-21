@@ -41,6 +41,7 @@ import { createRng, deriveSeed } from '../sim/rng.js';
 import { PLUGIN_ACTION_UNITS } from '../../shared/plugins/limits.js';
 import { gateOf } from '../../shared/constants.js';
 import { HUNT_TAG, WOLF_LORD, huntDue } from '../../shared/belloneHunt.js';
+import { scheduleKnightBounties } from './knightBounties.js';
 
 const ACLOON = 'enemy_9012_acloon';
 const DEFAULT_PLACEHOLDERS = Object.freeze({
@@ -477,9 +478,10 @@ export function bountySpawns(gd, round, wave, bounties, playerId, { solo = false
 // Share the insertion timing, route and scaling of walker bounties, without creating a payable or transferable
 // bounty. Derive it afresh for each personal field (including a rehearsal or restart), never on the shared wave.
 export function personalAdditions(gd, round, ps) {
-  if (ps.knightSlugs) return [...ps.bounties, { ordinary: true, card: ps.knightSlugs }];
-  if (!huntDue(ps, gd, round)) return ps.bounties;
-  return [...ps.bounties, { hunt: true, card: { enemyKey: WOLF_LORD, count: 1 } }];
+  const bounties = ps.bounties?.some(b => b.knight) ? scheduleKnightBounties(gd, round, ps) : ps.bounties;
+  if (ps.knightSlugs) return [...bounties, { ordinary: true, card: ps.knightSlugs }];
+  if (!huntDue(ps, gd, round)) return bounties;
+  return [...bounties, { hunt: true, card: { enemyKey: WOLF_LORD, count: 1 } }];
 }
 
 /** Runs of consecutive equal markers: [{ v, start, len }]. */
@@ -504,18 +506,21 @@ function bountyPlan(gd, round, wave, bounties, playerId, side) {
     if (!gd.enemy(c.enemyKey)) continue;
     const fly = isFlyKey(gd, c.enemyKey);
     const host = hostAction(gd, wave, { fly });
-    const key = host ? host.index : -1;
-    if (!groups.has(key)) groups.set(key, { host, items: [] });
+    // A personal knight contract borrows the route, never a spot in the host wave.
+    // Keep it separate even from an identical contract or a zero-fund slug.
+    const at = b.knight && Number.isFinite(b.knightTime) ? b.knightTime : null;
+    const key = at != null ? b : host ? host.index : -1;
+    if (!groups.has(key)) groups.set(key, { host, at, items: [] });
     groups.get(key).items.push({ b, c, fly, count: Math.max(1, Math.min(20, Number.isInteger(c.count) ? c.count : 1)) });
   }
   const specs = [];
   const retime = new Map(); // host action index → { time, step, ownRuns: [{ start, len }] }
   const OWN = 0;
-  for (const { host, items } of groups.values()) {
+  for (const { host, at, items } of groups.values()) {
     const hs = host ? host.s : null;
-    const time = hs ? Math.max(0, Number(hs.time) || 0) : 4;
+    const time = at ?? (hs ? Math.max(0, Number(hs.time) || 0) : 4);
     const window = hs ? Math.max(1, Number.isInteger(hs.count) ? hs.count : 1) * Math.max(0, Number(hs.interval) || 0) : 0;
-    const act = host ? acts.find((a) => a.index === host.index) : null;
+    const act = at == null && host ? acts.find((a) => a.index === host.index) : null;
     // the host's own units: only a server-sent action has any (a leader / random-group / invalid host spawns the
     // bounty list alone over its window — client _InsertSpActionToNormal finds no normal list for it)
     const own = act && act.valid && act.server !== false ? Math.min(MAX_ACTION_UNITS, act.count) : 0;

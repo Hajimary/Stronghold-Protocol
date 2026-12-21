@@ -82,9 +82,10 @@ import { AiTakeoverPanel } from '../ui/aiTakeover.js';
 // team row → 前往查看 any player; in 休整期 / 机变 / round start it is shown the first player's board by itself (once per
 // phase). Its pill reads 观战中, never "你已被淘汰"; its exit only leaves the seat (ui/matchChrome.js ExitModal).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
 import { PHASE, GEO } from '../../../shared/constants.js';
 import { UNITED } from '../../../shared/united.js';
+import { LAST_KNIGHT } from '../../../shared/lastKnight.js';
 import { ruleOption } from '../../../shared/plugins/rules.js';
 import { html, Spinner, PhaseBanner, ResultDialog, Icon, Button, confirmDialog, closeAllDialogs, useTicker } from '../ui/components.js';
 import { useGameData, GIcon } from '../ui/gameComponents.js';
@@ -165,7 +166,7 @@ import { TurnPopup, preloadTurnPopupArt, turnPopupArtReady, TURN_CUE_WAIT_MS, TU
 import { spTurnCueKey } from '../ui/gameLogic/phases.js';
 // MatchEnded, PausedOverlay, the highlight styles and keepEarly live in ./game/*.js.
 import { HUD_HZ_MS, MERGE_HL, SEL_RANGE, cx } from './game/marks.js';
-import { keepEarly, audioEarly, noteKnightUnits } from './game/early.js';
+import { keepEarly, replayEarly, audioEarly, noteKnightUnits } from './game/early.js';
 import { MatchEnded, PausedOverlay } from './game/overlays.js';
 import { useBelloneMove } from './game/belloneMove.js';
 import { UnitedBench, unitedState } from './game/unitedBench.js';
@@ -694,6 +695,13 @@ function MatchScreen() {
   const shownMembers = shownField ? ((Array.isArray(pub?.fields) ? pub.fields : []).find((f) => f && f.fieldId === shownField.fieldId)?.players
     || (Array.isArray(shownField.players) ? shownField.players : null)) : null;
   const ownView = showPrep || (shownField ? (shownMembers ? shownMembers.includes(myId) : shownField.fieldId === ownFieldId(myId)) : !watchingOther);
+  // Filter before the hit test so both inspection and drag-to-recall reach the operator under an enemy.
+  // This is local to the participant's view, including shared battles. Never persist it as a preference.
+  const knightCombat = (priv?.bandId ?? meP?.bandId) === LAST_KNIGHT && combat && alive && ownView && !shownField?.prep;
+  useLayoutEffect(() => {
+    view?.setSettings?.({ pickBattleEnemies: !knightCombat });
+    if (knightCombat) setDetail(d => d?.kind === 'enemy' || d?.unit?.side === 'enemy' ? null : d);
+  }, [view, knightCombat]);
   // every field is fought on the round's battlefield — 联防 too, its terrain, crates and water included (0.2.1, the
   // owner's decision of 2026-10-07; 0.2.0 drew the escaped levels' empty road there and restored the board on leaving)
   useEffect(() => {
@@ -772,7 +780,7 @@ function MatchScreen() {
     viewModeRef.current = 'battle';
     snapUnitsRef.current = new Map();
     latestSnapRef.current = null;
-    const early = evBufRef.current.get(field.fieldId);
+    const early = replayEarly(evBufRef.current.get(field.fieldId), snapBufRef.current.get(field.fieldId)?.gt);
     evBufRef.current.delete(field.fieldId);
     // Crates and turrets are absent from a start-of-battle meta and arrive once, as spawn events. Re-entering the
     // same field from a refresh that repeats that meta (the subscription below asks for one) must not drop them.

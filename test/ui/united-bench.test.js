@@ -11,14 +11,17 @@ import { GEO } from '../../shared/constants.js';
 import { png } from '../helpers/pluginFixtures.js';
 
 const id = 'chess_char_1_01_a';
+const foe = { id: 20, kind: 'enemy', side: 'enemy', defId: 'enemy_1000_gopro_2', x: 5, y: 10, maxHp: 1000 };
 const field = { fieldId: 'u', battleId: 'united.10.1', kind: 'unite', rect: GEO.UNITE_RECT, live: true,
-  units: [{ id: 9, uid: 100, kind: 'op', side: 'ally', ownerId: 'p1', defId: id, x: 5, y: 10, maxHp: 900, facing: 1 }] };
+  units: [{ id: 9, uid: 100, kind: 'op', side: 'ally', ownerId: 'p1', defId: id, x: 5, y: 10, maxHp: 900, facing: 1 },
+    foe, { ...foe, id: 21, x: 7 }] };
 const roster = [
   { uid: 100, id, unitId: 9, row: 10, col: 5, cooldown: 0, tiles: [] },
   { uid: 101, id, unitId: null, cooldown: 0, tiles: [[11, 5], [11, 7]] },
   { uid: 102, id, unitId: null, cooldown: 23, tiles: [] },
 ];
-const snap = { t: 'b.snap', fieldId: 'u', gt: 1, dp: 17, units: [[9, 5, 10, 900, 900, 0, 10, 0, 0]],
+const snap = { t: 'b.snap', fieldId: 'u', gt: 1, dp: 17,
+  units: field.units.map(u => [u.id, u.x, u.y, u.maxHp, u.maxHp, 0, u.side === 'ally' ? 10 : 0, 0, 0]),
   united: { battleId: field.battleId, count: 1, cap: 10, roster } };
 
 test('联防漏怪标签保留原数，实际扣血预览遵循服务端的一次保命和帮防分摊', () => {
@@ -67,7 +70,7 @@ test('团结一心商店不显示合成和落位预览，整备区拒绝精锐�
 const chrome = process.env.CHROME_PATH;
 const enabled = process.env.SP_E2E === '1' && chrome && existsSync(chrome);
 for (const kind of ['fallback', 'engine']) {
-  test(`团结一心${kind === 'fallback' ? '触屏' : '桌面'}战斗部署与拖回，冷却和撤销操作`, {
+  test(`${kind === 'fallback' ? '触屏' : '桌面'}战斗部署与拖回、冷却和撤销操作，最后的骑士点选穿透敌人`, {
     skip: !enabled && 'Set SP_E2E=1 and CHROME_PATH', timeout: kind === 'engine' ? 240000 : 120000,
   }, async t => {
     const { startServer } = await import('../../server/index.js');
@@ -76,14 +79,16 @@ for (const kind of ['fallback', 'engine']) {
       userFile: ':memory:', announcementsFile: null, assetIndex: false });
     t.after(() => server.close());
     const browser = await puppeteer.launch({ executablePath: chrome, headless: true,
-      args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+      args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
     t.after(() => browser.close());
     const page = await browser.newPage();
-    if (kind === 'engine' && !existsSync(new URL('../../public/assets/ui/battle/sprite_shadow.png', import.meta.url))) {
+    // In a source-only checkout the missing optional art must not flood the mock server.
+    if (!existsSync(new URL('../../public/assets/ui/battle/sprite_shadow.png', import.meta.url))) {
       await page.setRequestInterception(true);
       page.on('request', req => {
         const reply = req.url().endsWith('/ui/battle/sprite_shadow.png')
-          ? req.respond({ contentType: 'image/png', body: png(4, 4, [0, 0, 0, 0]) }) : req.continue();
+          ? req.respond({ contentType: 'image/png', body: png(4, 4, [0, 0, 0, 0]) })
+          : req.url().includes('/assets/') ? req.abort() : req.continue();
         void reply.catch(() => {});
       });
     }
@@ -93,7 +98,7 @@ for (const kind of ['fallback', 'engine']) {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(`http://127.0.0.1:${server.port}/dev/game-mock.html?shot=1&phase=PREP&render=${kind}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(k => globalThis.__SP_VIEW__?.kind === k, {}, kind);
+    await page.waitForFunction(k => globalThis.__SP_VIEW__?.kind === k, { timeout: 65000 }, kind);
     await page.evaluate(async ({ field, snap, bandId }) => {
       const { net } = await import('/js/net.js');
       const { store } = globalThis.__MOCK__;
@@ -120,6 +125,11 @@ for (const kind of ['fallback', 'engine']) {
         await page.mouse.move(b.x, b.y, { steps: 2 });
         await page.mouse.up();
       }
+    };
+    const tap = async col => {
+      const { x, y } = await tile(10, col);
+      if (touch) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
     };
     const ready = '.united-bench__op[data-uid="101"]';
     await page.waitForSelector(ready, { timeout: 8000 });
@@ -162,9 +172,24 @@ for (const kind of ['fallback', 'engine']) {
     assert.equal(await page.$eval('.united-bench__hp', el => el.style.width), '37%');
     assert.equal(await page.$eval('.united-bench__count b', n => n.textContent), '1/8');
     assert.equal(await page.$eval('.dpbox b', el => el.textContent), '17');
+    // On an empty tile the enemy cannot open a card. On the same tile as an
+    // operator it must not block either inspection or a drag back to the bench.
+    await tap(7);
+    assert.equal(await page.$('.dpanel--enemy'), null);
+    await tap(5);
+    await page.waitForSelector('.dpanel--chess', { timeout: 5000 });
+    await page.click('.dpanel__close');
     await drag(await tile(10, 5), await center('.united-bench'));
     await wait(3);
     assert.deepEqual((await reqs())[2], ['g.unitedRecall', { battleId: field.battleId, uid: 100 }]);
+    await page.evaluate(bandId => {
+      const { store } = globalThis.__MOCK__;
+      store.patch('match', { private: { ...store.get().match.private, bandId } });
+    }, UNITED);
+    await page.waitForSelector('.dpbox', { hidden: true });
+    if (touch) await page.waitForFunction(() => getComputedStyle(document.querySelector('.ff-unit.is-enemy')).pointerEvents !== 'none');
+    await tap(7);
+    await page.waitForSelector('.dpanel--enemy', { timeout: 5000 });
     assert.deepEqual(errors, []);
     await page.close();
   });

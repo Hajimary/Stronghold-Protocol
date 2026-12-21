@@ -82,7 +82,9 @@ export const COSMETIC_EVENTS = new Set(['atk', 'dmg', 'heal', 'fx', 'layer', 'bo
  * watched field after a hidden tab and on a field entered late (user report #5 after 0.1.0) — the fourth place the client
  * keeps it, with battle/runner.js keepsState and screens/game.js keepEarly.
  */
-export const isCosmeticEvent = (ev) => Array.isArray(ev) && COSMETIC_EVENTS.has(ev[0]) && fxForm(ev) === undefined;
+export const isCosmeticEvent = (ev) => Array.isArray(ev) && COSMETIC_EVENTS.has(ev[0]) && fxForm(ev) === undefined
+  // Early events may have no batch timestamp. This pose carries its own expiry.
+  && !(ev[0] === 'fx' && ev[1] === 'dash' && ev[4]?.knightCharge === true);
 
 /**
  * Game time (s) of a b.snap / b.ev payload, or NaN. On the wire every frame is `{ t: '<type>', … }`, so the server

@@ -12,13 +12,13 @@ const versions = ['act3autochess@V3_1', 'act3autochess@V3_1_1'];
 const log = { warn() {}, error() {}, info() {} };
 const dummy = (key, mass = 3, rank = 'NORMAL') => enemyRec({ key, mass, rank, hp: 1e6, speed: 0, def: 100 });
 
-function knight(t, id, stars, { skillIndex, knightEliteModuleId, bandId = LAST_KNIGHT, flat } = {}) {
+function knight(t, id, stars, { skillIndex, knightEliteModuleId, bandId = LAST_KNIGHT, combatSpeed, flat } = {}) {
   const raw = getVersionData(versions[stars >= 2 ? 1 : 0], { log });
   setGameData(raw);
   const data = new DataSource({ ...raw, enemies: { ...raw.enemies,
     test: dummy('test'), heavy: dummy('heavy', 4), boss: dummy('boss', 1, 'BOSS') } });
   const chessId = 'chess_char_' + id + (stars >= 2 ? '_b' : '_a');
-  const h = makeBattle({ data, bandId, flat, captureNoisy: true, timeLimit: 100,
+  const h = makeBattle({ data, bandId, flat, combatSpeed, captureNoisy: true, timeLimit: 100,
     units: [{ uid: 1, chessId, row: 10, col: 4, dir: 'RIGHT', skillIndex, knightStars: stars,
       knightKills: KNIGHT_GOALS[stars - 1] || 0, knightEliteModuleId }] });
   t.after(() => {
@@ -57,13 +57,40 @@ test('砾: one or all nearby enemies, timed ATK and a fresh stun on redeployment
 });
 
 test('野鬃: one three-tile charge, weight cutoff, boss immunity to drag, timed DEF reduction', t => {
-  for (const stars of [1, 3]) {
-    const { b, h, u } = knight(t, '1_04', stars);
+  for (const stars of [1, 3]) for (const combatSpeed of [1, 2]) {
+    const { b, h, u } = knight(t, '1_04', stars, { combatSpeed });
     const light = h.spawn('test', { pos: [10, 5] });
     const heavy = h.spawn('heavy', { pos: [10, 6] });
     const boss = h.spawn('boss', { pos: [10, 5] });
     const side = h.spawn('test', { pos: [9, 5] });
     b.start();
+    const fx = b.drainEvents().filter(e => e[0] === 'fx' && e[1] === 'dash' && e[4]?.knightCharge);
+    assert.equal(fx.length, 1);
+    const { t: duration, seconds, start, id, simulated } = fx[0][4];
+    assert.ok(seconds - 0.1 / combatSpeed >= 0.5 && seconds < 0.7);
+    assert.equal(start, 0);
+    assert.equal(id, u.id);
+    assert.equal(simulated, true);
+    assert.equal(u.x, 4);
+    assert.equal(light.hp, light.s.maxHp);
+    const frames = Math.round(duration / b.dt);
+    const sequence = u.deploySeq;
+    for (let i = 1; i <= frames; i++) {
+      const prev = u.x;
+      b.step();
+      assert.ok(u.x > prev && u.x - prev < 0.2);
+      assert.equal(u.tileC, Math.round(u.x));
+      assert.equal(u.deploySeq, sequence);
+      if (u.x < 4.8) assert.equal(light.hp, light.s.maxHp);
+      if (u.x > 5) {
+        assert.ok(Math.abs(light.x - u.x) < 1e-6);
+        assert.equal(light.s.def, stars === 3 ? 85 : 90);
+      }
+      if (u.x < 5.8) assert.equal(heavy.hp, heavy.s.maxHp);
+    }
+    assert.ok(b.time / combatSpeed >= 0.5);
+    assert.equal(u.moving, false);
+    assert.ok(!u.s.flags.disarm);
     assert.equal(u.tileC, 7);
     assert.ok(Math.abs(light.x - 7) < 1e-6);
     assert.ok(Math.abs(heavy.x - (stars === 3 ? 7 : 6)) < 1e-6);
@@ -83,7 +110,27 @@ test('野鬃: stop before an obstacle and do not affect enemies beyond it', t =>
   const { b, h, u } = knight(t, '1_04', 3, { flat: { crates: [[10, 6]] } });
   const far = h.spawn('test', { pos: [10, 7] });
   b.start();
+  h.step(20);
   assert.equal(u.tileC, 5);
+  assert.equal(far.hp, far.s.maxHp);
+});
+
+test('野鬃: a newly blocked tile cuts the charge short and releases the attack lock', t => {
+  const { b, h, u, sk } = knight(t, '1_04', 1, { skillIndex: 1 });
+  const light = h.spawn('test', { pos: [10, 5] });
+  const far = h.spawn('test', { pos: [10, 7] });
+  b.start();
+  const sp = sk.sp;
+  h.step(7);
+  assert.ok(u.moving && u.s.flags.disarm);
+  assert.equal(light.s.def, 90);
+  b.setObstacle(10, 6, true);
+  h.step(4);
+  assert.equal(u.x, 5);
+  assert.ok(!u.moving && !u.s.flags.disarm && !u.s.flags.noBlock);
+  assert.ok(Math.abs(light.x - u.x) < 1e-6);
+  assert.ok(sk.sp >= sp);
+  assert.equal(sk.active, false);
   assert.equal(far.hp, far.s.maxHp);
 });
 
@@ -96,9 +143,29 @@ test('野鬃: manual retreat and redeployment use the new facing, retain HP and 
   const foe = h.spawn('test', { pos: [10, 7] });
   assert.ok(deployUnited(b, 'p1', { uid: 1, row: 10, col: 8, dir: 'LEFT' }));
   assert.equal(u.hpRatio, 0.5);
+  assert.equal(u.tileC, 8);
+  h.step(20);
   assert.equal(u.tileC, 5);
   assert.ok(Math.abs(foe.x - 5) < 1e-6);
   assert.equal(foe.hp, foe.s.maxHp - (u.s.atk * 5 - 100));
+});
+
+test('野鬃: a late enemy can be hit, retreat releases the drag and cancels the remaining lane', t => {
+  const { b, h, u } = knight(t, '1_04', 1);
+  b.start();
+  h.step(3);
+  const late = h.spawn('test', { pos: [10, 5] });
+  const far = h.spawn('test', { pos: [10, 7] });
+  h.step(5);
+  assert.ok(u.moving);
+  assert.equal(late.s.def, 90);
+  assert.ok(late.x > 5 && late.x < 6);
+  const x = late.x;
+  assert.ok(recallUnited(b, 'p1', { uid: 1 }));
+  h.run(1);
+  assert.equal(late.x, x);
+  assert.equal(far.hp, far.s.maxHp);
+  assert.ok(late.unbalanceUntil < b.time);
 });
 
 test('历阵锐枪芬: reach three tiles, double or triple hits only while S2 is active', t => {
@@ -183,6 +250,8 @@ test('mid-wave ranks: deployment effects wait for the next deployment and read t
   assert.equal(foe.hp, foe.s.maxHp);
   wild.b.retreat(wild.u);
   assert.ok(wild.b.redeploy(wild.u));
+  assert.equal(wild.u.tileC, 4);
+  wild.h.step(20);
   assert.equal(wild.u.tileC, 7);
   assert.ok(Math.abs(foe.x - 7) < 1e-6);
   assert.equal(foe.hp, foe.s.maxHp - (wild.u.s.atk * 5 - 100));

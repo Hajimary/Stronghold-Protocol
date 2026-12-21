@@ -116,7 +116,7 @@ export function createFallbackView(host, opts = {}) {
   const st = {
     stage: null, camera: 'prep', rect: { ...GEO.NORMAL_RECT }, side: 'L', deployField: 'normal',
     mode: 'prep', priv: null, editable: false, canPlace: null,
-    field: null, units: new Map(), snapUnits: new Map(), highlight: new Map(), hlGroups: new Map(), held: new Map(), dirs: new Map(),
+    field: null, chargeUntil: new Map(), units: new Map(), snapUnits: new Map(), highlight: new Map(), hlGroups: new Map(), held: new Map(), dirs: new Map(),
     drag: null, hoverTarget: null, floats: [], settings: { damageNumbers: true, officialDamageNumbers: false, ...(opts.settings || {}) },
     size: { w: 0, h: 0 }, destroyed: false, pen: [], myId: null, players: [],
   };
@@ -304,14 +304,15 @@ export function createFallbackView(host, opts = {}) {
     const px = (x - st.rect.c0 + 0.5) * L.tile;
     const py = (st.rect.r1 - y + 0.5) * L.tile;
     const enemy = info.side === 'enemy';
+    const passThrough = enemy && st.settings.pickBattleEnemies === false;
     const size = info.boss ? L.tile * 1.3 : L.tile * 0.86;
     const src = unitArt(m(), info, { myId: st.myId, players: st.players, otherSkins: st.settings.otherSkins });
     const dead = anim === 4;
     const hpPct = maxHp > 0 ? Math.max(0, Math.min(100, (hp / maxHp) * 100)) : 0;
     const spPct = spMax > 0 ? Math.max(0, Math.min(100, (sp / spMax) * 100)) : 0;
     return html`<div class=${cx('ff-unit', enemy ? 'is-enemy' : 'is-ally', info.golden && 'is-golden', info.boss && 'is-boss', dead && 'is-dead',
-        hasFlag(flags, UF.SKILL) && 'is-skill', hasFlag(flags, UF.STUNNED | UF.FROZEN | UF.SLEEP) && 'is-stunned', hasFlag(flags, UF.FLYING) && 'is-fly')}
-        style=${`transform:translate(${px - size / 2}px,${py - size / 2}px);width:${size}px;height:${size}px`}
+        st.chargeUntil.has(id) && 'is-charging', hasFlag(flags, UF.SKILL) && 'is-skill', hasFlag(flags, UF.STUNNED | UF.FROZEN | UF.SLEEP) && 'is-stunned', hasFlag(flags, UF.FLYING) && 'is-fly')}
+        style=${`transform:translate(${px - size / 2}px,${py - size / 2}px);width:${size}px;height:${size}px${passThrough ? ';pointer-events:none' : ''}`}
         onPointerDown=${(e) => { if (e.button === 0) emit('pieceClick', { unitId: id, uid: info.uid ?? null, unit: info, button: 0, clientX: e.clientX, clientY: e.clientY }); }}
         onContextMenu=${(e) => { e.preventDefault(); emit('pieceClick', { unitId: id, uid: info.uid ?? null, unit: info, button: 2, clientX: e.clientX, clientY: e.clientY }); }}>
       <div class="ff-unit__art">${src ? html`<img src=${src} alt="" draggable=${false} />` : html`<span>${[...(info.name || '?')][0]}</span>`}</div>
@@ -494,6 +495,7 @@ export function createFallbackView(host, opts = {}) {
       // a scouted teammate's prep board brings their pen; a real battle empties it
       st.pen = field?.prep && Array.isArray(field.nextEnemies) ? field.nextEnemies : [];
       st.units.clear();
+      st.chargeUntil.clear();
       st.snapUnits.clear();
       st.floats = [];
       if (field?.rect && Number.isFinite(field.rect.r0)) st.rect = { ...field.rect };
@@ -509,6 +511,7 @@ export function createFallbackView(host, opts = {}) {
       const seen = new Set();
       for (const t of snap.units) {
         if (!Array.isArray(t) || t.length < 9) continue;
+        if (snap.gt >= st.chargeUntil.get(t[0])) st.chargeUntil.delete(t[0]);
         seen.add(t[0]);
         st.snapUnits.set(t[0], t);
       }
@@ -525,6 +528,10 @@ export function createFallbackView(host, opts = {}) {
         if (e[0] === 'spawn' && e[1] && e[1].id != null) {
           st.units.set(e[1].id, e[1]);
           if (!st.snapUnits.has(e[1].id)) st.snapUnits.set(e[1].id, [e[1].id, e[1].x, e[1].y, e[1].maxHp, e[1].maxHp, 0, 0, 0, 6]);
+        } else if (e[0] === 'fx' && e[1] === 'dash' && e[4]?.knightCharge) {
+          st.chargeUntil.set(e[4].id, e[4].start + e[4].t);
+        } else if (e[0] === 'die') {
+          st.chargeUntil.delete(e[1]);
         } else if (st.floats.length < 60) {
           const spec = fallbackFloat(e, st.settings);
           if (spec) st.floats.push({ key: `${now}:${Math.random()}`, id: spec.id, text: spec.text, type: spec.type, at: now });

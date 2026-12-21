@@ -18,8 +18,13 @@ export function noteKnightUnits(map, { units, events }) {
 }
 
 /** Event tuples replayed when a field is entered late: the state-bearing kinds and the fx that change an enemy's model
- *  form (shared/protocol.js fxForm — the field meta's UnitInfo `form` predates them). */
-export const keepEarly = (e) => Array.isArray(e) && (STATE_EV.has(e[0]) || fxForm(e) !== undefined);
+ *  form, plus an in-progress deployment charge. Only the latter expires on arrival. */
+export const keepEarly = (e) => Array.isArray(e) && (STATE_EV.has(e[0]) || fxForm(e) !== undefined
+  || (e[0] === 'fx' && e[1] === 'dash' && e[4]?.knightCharge === true));
+
+export function replayEarly(events, gt = 0) {
+  return events?.filter(e => !e[4]?.knightCharge || gt < e[4].start + e[4].t);
+}
 
 /**
  * What the SOUND gets of that replay: the 'spawn' tuples alone, which teach the audio who is on the field. The buffered

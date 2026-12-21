@@ -1258,6 +1258,8 @@
 .ff-unit.is-golden .ff-unit__art { border-color: var(--gold); box-shadow: 0 0 8px rgba(255, 198, 0, .6); }
 .ff-unit.is-boss .ff-unit__art { border-width: 3px; box-shadow: 0 0 14px rgba(255, 60, 40, .7); }
 .ff-unit.is-skill .ff-unit__art { box-shadow: 0 0 10px rgba(255, 198, 0, .9); }
+.ff-unit.is-charging { transition: transform 55ms linear; z-index: 4; }
+.ff-unit.is-charging .ff-unit__art { border-color: #ffec99; box-shadow: 0 0 12px 3px #ffbe39; }
 .ff-unit.is-stunned { filter: grayscale(.6) brightness(.8); }
 .ff-unit.is-dead { opacity: 0; }
 .ff-unit.is-fly { margin-top: -6%; }

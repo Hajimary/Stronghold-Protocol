@@ -1010,7 +1010,9 @@ export class SpineActor {
     this.skillBeginPending = false;
     // a skill that ends as the unit (re)deploys — 乌尔比安's 【返回】 is a 【移动】 (sim Battle.moveRedeploy) right before
     // his S3's 'skill' off event — lets the deploy clip play out (then the plain idle) instead of cutting it with the End
-    if (!on && this.mode === 'deploy') return;
+    // A skill pose borrowed for a deployment also lets a real skill (e.g. 野鬃's
+    // passive S1) switch on under it. The right idle is picked when the pose ends.
+    if (this.mode === 'deploy' && (!on || this.deploySkill)) return;
     if (on && sk) {
       this.skillEndPending = false;
       this.skillClipOnce = false;
@@ -1051,14 +1053,19 @@ export class SpineActor {
     }
   }
 
-  deploy() {
+  deploy(pose = null) {
     if (this.dead) return;
-    const d = this.roles.deploy;
+    const skill = pose && this.roles.skills?.[pose.slot]?.loop;
+    const d = this.has(skill) ? skill : this.roles.deploy;
     if (this.has(d) && d !== this.roles.idle) {
       this.mode = 'deploy';
-      this._play(d, false, { mix: 0 });
-      this.deployAt = this.clock;
-      this.deployUntil = this.clock + this.dur(d);
+      this.deploySkill = !!pose;
+      const duration = pose ? pose.duration : this.dur(d);
+      const timeScale = pose ? this.dur(d) / duration : 1;
+      const elapsed = pose ? pose.elapsed : 0;
+      this._play(d, false, { mix: 0, timeScale, start: elapsed * timeScale });
+      this.deployAt = this.clock - elapsed;
+      this.deployUntil = this.deployAt + duration;
     }
   }
 

@@ -817,6 +817,7 @@ export class UnitView {
     this.spineReady = false;
     this._modelDirty = false;            // died / stood up since the last frame: update() checks Front ⇄ Back (_syncModel)
     this._pendingDeployElapsed = null;  // elapsed game seconds until a late model can continue Start
+    this._knightCharge = null;          // a timed deployment pose, even while its model is loading
     this._landUntil = 0;                 // a prep landing (land) owns the Start clip until then (ms, performance clock)
     this._spineBusy = false;             // a Spine load of this view is in flight
     this._spineTries = 0;                // failed loads since the last model (SPINE_RETRY_MS)
@@ -1065,7 +1066,8 @@ export class UnitView {
           if (d > 0) this._faceHold = Math.max(this._faceHold, d);
         }
         this.actor.setBase(this._baseFromAnim());
-        if (deployed != null) { this.actor.deploy(); if (deployed > 0) this.actor.update(deployed); }
+        if (this._knightCharge) this.actor.deploy(this._knightCharge);
+        else if (deployed != null) { this.actor.deploy(); if (deployed > 0) this.actor.update(deployed); }
         // a stealth-driven form (STEALTH_FORMS): the pose of the clip set in force now, even under a frozen stun
         if (STEALTH_FORMS[id]) this.actor.syncFormPose();
         // the Front ⇄ Back swap of an attack turn (DESIGN §37.329) in the middle of that attack: the new model goes on with it
@@ -1675,6 +1677,9 @@ export class UnitView {
    */
   onAttack(target, now, kind, wound = false, area = false) {
     if (!this.alive) return;
+    // The sim disarms a charging knight. A real strike proves she has arrived
+    // (an occupied tile can end the charge early), even if the pose has time left.
+    this._knightCharge = null;
     this._attackForm(kind);
     this._pendingDeployElapsed = null;
     // a one-off cast (PROJ[kind].once: 暴鸰's bomb drop) is no attack rhythm: its clip plays once at its own speed
@@ -1871,7 +1876,7 @@ export class UnitView {
    * than one distinct target (no operator turn).
    */
   windUp(lead, kind, castSlot = null, interval = this.atkInterval, target = null, area = false) {
-    if (!this.alive || !this.actor || !this.spineReady) return false;
+    if (!this.alive || !this.actor || !this.spineReady || this._knightCharge) return false;
     this._attackForm(kind);
     this.actor.castStrike?.(this._strikeClip(castSlot));
     const once = !!PROJ[kind]?.once;
@@ -1982,6 +1987,18 @@ export class UnitView {
     return c && now - c.t >= 0 && now - c.t <= STRIKE_WINDOW ? this._strikeClip(c.index) : null;
   }
 
+  // 野鬃: borrow 夹枪冲锋 (slot 1) for the deployment, even with S1 equipped.
+  // The sim moves the actor via normal samples. The pose uses its nominal clock,
+  // so network catch-up cannot speed the half-second animation up.
+  onKnightCharge({ t, seconds }, elapsed = 0) {
+    this._knightCharge = { slot: 1, duration: t, elapsed, rate: t / seconds };
+    this._pendingDeployElapsed = null;
+    this._pendingAttack = null;
+    this.setDir(this.info.dir); // a manual return can reuse a view facing another way
+    if (this.alive) this.actor?.deploy(this._knightCharge);
+    if (this.imp) this.imp.dirty = true;
+  }
+
   onDeploy() {
     this.fadeIn = 0;
     // a (re)deployment faces its deploy direction again: an attack turn does not outlive it (DESIGN §37.329)
@@ -1991,8 +2008,8 @@ export class UnitView {
       this._modelDirty = true;
     }
     if (!this.alive) this.revive();
-    this._pendingDeployElapsed = this.actor ? null : 0;
-    if (this.actor) this.actor.deploy();
+    this._pendingDeployElapsed = this.actor || this._knightCharge ? null : 0;
+    if (this.actor) this.actor.deploy(this._knightCharge);
   }
 
   /**
@@ -2050,6 +2067,7 @@ export class UnitView {
    */
   die(instant = false) {
     if (!this.alive) return;
+    this._knightCharge = null;
     this._pendingDeployElapsed = null;
     this._pendingAttack = null;   // a fallen model has no swing to go on with
     this.alive = false;
@@ -2121,6 +2139,8 @@ export class UnitView {
     if (this.destroyed) return;
     this._syncMotes(dt * (this.ctx.animRate?.() ?? 1));
     if (this._pendingDeployElapsed != null) this._pendingDeployElapsed += dt * (this.ctx.animRate?.() || 1);
+    const charge = this._knightCharge;
+    if (charge && (charge.elapsed += dt * charge.rate) >= charge.duration) this._knightCharge = null;
     // a displacement's slide (slideTo): held where it stood until the snapshot with the destination is shown, then
     // eased into the sampled position (sync keeps `lx, ly` current) under a constant deceleration
     if (this.slide) {
@@ -2274,7 +2294,7 @@ export class UnitView {
       else if (this.flags & UF.FROZEN) tint = 0x9fd4ff;
       else if (this.flags & UF.COLD) tint = 0xcfe6ff;
       if (flashK > 0) tint = mixTint(tint, 0xff8a80, flashK * 0.8);
-      let animDt = dt * (this.ctx.animRate?.() || 1);
+      let animDt = dt * (charge?.rate || this.ctx.animRate?.() || 1);
       if (this._offDt > 0) { animDt += Math.min(0.5, this._offDt); this._offDt = 0; }
       let interval = this.ctx.impostorInterval ? this.ctx.impostorInterval() : 0;
       if (this.lodIdle) interval = Math.max(interval, 3);

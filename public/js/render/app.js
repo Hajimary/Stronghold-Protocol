@@ -1486,6 +1486,7 @@ export async function createFieldView(host, options = {}) {
     for (const v of views.values()) {
       if (!v.info || v.info.kind === 'device') continue;
       const enemy = v.info.side !== 'ally';
+      if (enemy && settings.pickBattleEnemies === false) continue;
       // a huge boss: its hit area (data/enemies.json `hitArea`, the sim's hit rectangle) is pickable too
       const u = pickUnitOf(v, enemy, enemy ? data.enemy(v.info.defId)?.hitArea ?? null : null);
       if (u) units.push(u);
@@ -1927,6 +1928,20 @@ export async function createFieldView(host, options = {}) {
       }
       case 'status': { const v = views.get(e[1]); if (v) { v.onStatus?.(e[2], !!e[3]); wiring.status(v, e[2], !!e[3]); } break; }
       case 'fx': {
+        // 野鬃's knight charge moves in the simulation. Only borrow the skill's clip and
+        // activation flash here: no skill flag, persistent aura or second, visual slide.
+        if (e[1] === 'dash' && e[4]?.knightCharge && e[4].id != null) {
+          const d = e[4];
+          const elapsed = Number.isFinite(d.start) ? Math.max(0, now - d.start) : 0;
+          if (!(d.t > elapsed && d.seconds > 0)) break; // entered this field after arrival
+          gone.delete(d.id); // the deploy event can arrive after the charge
+          const v = battleView(d.id);
+          if (v?.onKnightCharge) {
+            v.onKnightCharge(d, elapsed);
+            // A reused view can still be standing on the previous deployment's tile until syncBattle.
+            fx.skill({ x: e[2], y: e[3], z: v.z }, true, { burstOnly: true });
+          }
+        }
         if (e[1] === 'copy' && e[4]?.id != null && e[4]?.src != null) {
           const src = infos.get(e[4].src);
           if (src) (views.get(e[4].id) || battleView(e[4].id))?.copyFrom?.(ctx.lookupDef(src));
@@ -2410,6 +2425,7 @@ export async function createFieldView(host, options = {}) {
     setSettings(s) {
       if (!s || typeof s !== 'object') return;
       const q = settings.quality;
+      if (typeof s.pickBattleEnemies === 'boolean') settings.pickBattleEnemies = s.pickBattleEnemies;
       if (typeof s.damageNumbers === 'boolean') settings.damageNumbers = s.damageNumbers;
       if (typeof s.officialDamageNumbers === 'boolean') settings.officialDamageNumbers = s.officialDamageNumbers;
       if (typeof s.ammoEnergyCount === 'boolean') settings.ammoEnergyCount = s.ammoEnergyCount; // the units read it every frame (ctx.settings)
