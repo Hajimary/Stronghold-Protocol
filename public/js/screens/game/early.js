@@ -2,7 +2,20 @@
 
 import { fxForm } from '../../../../shared/protocol.js';
 
-export const STATE_EV = new Set(['spawn', 'die', 'deploy', 'status', 'skill']);
+export const STATE_EV = new Set(['spawn', 'die', 'deploy', 'status', 'skill', 'knightRank']);
+
+// An open card can outlive a withdrawal. The inventory uid is stable from prep through
+// each deployment. The server sends absolute values so a repeated event never adds a kill.
+export function noteKnightUnits(map, { units, events }) {
+  const note = u => {
+    if (u?.kind !== 'op' || !Number.isInteger(u.uid) || !Number.isInteger(u.knightStars)
+        || !Number.isInteger(u.knightKills) || u.knightKills < (map.get(u.uid)?.knightKills ?? 0)) return;
+    map.set(u.uid, u);
+  };
+  if (Array.isArray(units)) for (const u of units) note(u);
+  if (Array.isArray(events)) for (const e of events) if (e?.[0] === 'knightRank' || e?.[0] === 'spawn') note(e[1]);
+  return map;
+}
 
 /** Event tuples replayed when a field is entered late: the state-bearing kinds and the fx that change an enemy's model
  *  form (shared/protocol.js fxForm — the field meta's UnitInfo `form` predates them). */

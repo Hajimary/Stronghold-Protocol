@@ -13,10 +13,13 @@ export function awardKnightStar(b, u) {
   const previous = u.knightStars;
   u.knightKills = (u.knightKills || 0) + 1;
   const rank = knightStars(u.knightKills);
-  if (rank <= previous) return;
-  if (rank === 2 && !u.def.golden) promoteLiveKnight(b, u, card);
-  u.knightStars = rank;
-  refreshKnightFirst(b, u, previous);
-  refreshKnightSecond(b, u, previous);
+  if (rank > previous) {
+    if (rank === 2 && !u.def.golden) promoteLiveKnight(b, u, card);
+    u.knightStars = rank;
+    refreshKnightFirst(b, u, previous);
+    refreshKnightSecond(b, u, previous);
+  }
+  // The open card also needs progress *between* promotions. Send the absolute count,
+  // just as on spawn/reconnect, without restarting any rank hooks or polling snapshots.
   b._ev(['knightRank', unitInfo(u)]);
 }

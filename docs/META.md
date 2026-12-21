@@ -1618,3 +1618,5 @@ as `public/assets/audio/bgm/united-stand.mp3` on the game server.
 第三期两版校验后由 `shared/lastKnightData.js` 安装。结束策略选择时更新本局启用的盟约，重建开局共享池与自选库存。策略持有者的 `m.private.renown` 显示余额。休整期间 `g.knightShop` 接受 `action` 为 `renown`、`funds` 或 `external`，表示单次换入声望、换入资金或外部招募。切换余额只影响本地显示。商店卡的 `currency` 为 `renown` 时按声望计价，服务端从卡片身份校验币种和价格。
 
 普通回合使用原有 `g.choice` 确认个人选择。0 档单独计数，1 至 5 档按合同 ID 在 `ps.bounties` 中保存。精锐、星级、伤势按棋子 UID 保存。只在结算时提交战斗结果，联防输入使用上一场的临时进度，不改玩家库存。复用 `g.unitedDeploy` 和 `g.unitedRecall` 时，服务器只接受持有者的原生骑士，人数上限读取该玩家的 `deployCap`。
+
+骑士详情以 `knightKills` 显示个人悬赏经验，复用 `KNIGHT_GOALS`，不另设经验账本。有效击杀通过 `b.ev` 的 `knightRank` 事件发送当前单位的累计值，包括未升星的击杀。详情以本战场该棋子最新的单位信息为准，服务器仍只在结算时提交库存进度。

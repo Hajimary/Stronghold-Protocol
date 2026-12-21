@@ -165,7 +165,7 @@ import { TurnPopup, preloadTurnPopupArt, turnPopupArtReady, TURN_CUE_WAIT_MS, TU
 import { spTurnCueKey } from '../ui/gameLogic/phases.js';
 // MatchEnded, PausedOverlay, the highlight styles and keepEarly live in ./game/*.js.
 import { HUD_HZ_MS, MERGE_HL, SEL_RANGE, cx } from './game/marks.js';
-import { keepEarly, audioEarly } from './game/early.js';
+import { keepEarly, audioEarly, noteKnightUnits } from './game/early.js';
 import { MatchEnded, PausedOverlay } from './game/overlays.js';
 import { useBelloneMove } from './game/belloneMove.js';
 import { UnitedBench, unitedState } from './game/unitedBench.js';
@@ -654,6 +654,7 @@ function MatchScreen() {
   // the shown battle's device units (crates / “双眼皮” turrets: UnitInfo by id) — the meta's `units` plus the 'spawn' events,
   // for the tap on a device (gameLogic.deviceTipAt); the renderer's pick skips devices, a tap on one lands in tileClick
   const deviceUnitsRef = useRef(new Map());
+  const knightUnitsRef = useRef(new Map());
   const hudRef = useRef(null);
   // b.ev / b.snap that arrive before the UI entered their field (the battle's first ticks race the m.public /
   // m.field re-render): kept per fieldId and replayed on enter so no unit's 'spawn' UnitInfo is ever lost.
@@ -777,6 +778,7 @@ function MatchScreen() {
     // same field from a refresh that repeats that meta (the subscription below asks for one) must not drop them.
     const noted = noteDeviceUnits(new Map(), { units: field.units, events: early });
     deviceUnitsRef.current = deviceUnitsForEntry(previousDevices, noted, sameBattle);
+    knightUnitsRef.current = noteKnightUnits(sameBattle ? knightUnitsRef.current : new Map(), { units: field.units, events: early });
     // The renderer clears its unit metadata on entry too. Restore known devices there as well as in the card lookup;
     // otherwise their next HP tuple becomes an unknown enemy whose pieceClick consumes the device's tileClick.
     const units = Array.isArray(field.units) ? [...field.units] : [];
@@ -909,6 +911,7 @@ function MatchScreen() {
       }
       view?.pushEvents(msg);
       noteDeviceUnits(deviceUnitsRef.current, { events: msg.ev });
+      noteKnightUnits(knightUnitsRef.current, { events: msg.ev });
       audio.handleBattleEvents(msg.ev);
     };
     // 干员语音 (结算): the own battle's result just came in — the operator's line depends on how it went
@@ -1796,7 +1799,17 @@ function MatchScreen() {
     const u = (Array.isArray(field?.units) ? field.units : []).find((x) => x && x.id === id);
     return u ? { ...detail, unit: u } : detail;
   }, [detail, field]);
-  const resolved = useMemo(() => resolveDetail(detailTarget, placeCtx.pieces, { priv, backups: gd.backups }), [detailTarget, placeCtx, gd.ready, data.locale()]);
+  // Server-run fields refresh the HUD with snapshots. Only a changed UnitInfo for this
+  // card needs to invalidate the detail, including a prep card kept open into combat.
+  const knightUid = detailTarget?.kind === 'unit' ? detailTarget.unit?.uid : detailTarget?.kind === 'piece' ? detailTarget.uid : null;
+  const knight = knightUid != null && !showPrep && field && !field.prep && field === enteredFieldRef.current
+    ? knightUnitsRef.current.get(knightUid) : null;
+  const resolved = useMemo(() => {
+    const d = resolveDetail(detailTarget, placeCtx.pieces, { priv, backups: gd.backups });
+    if (!knight || d?.type !== 'chess' || d.ownerId !== knight.ownerId) return d;
+    const { knightStars, knightKills, defId } = knight;
+    return { ...d, knight: { knightStars, knightKills }, chess: data.lookup('chess', defId) || d.chess };
+  }, [detailTarget, placeCtx, gd.ready, data.locale(), knight]);
   useEffect(() => { if (detail && !resolved && detail.kind === 'piece') setDetail(null); }, [resolved]);
   const snapHp = (() => {
     const id = resolved?.unitId;

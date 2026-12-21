@@ -44,6 +44,7 @@ import { OperatorImage, Img, RichText, UnitThumb, BondGlyph, GIcon, diyToken, To
 import { attackInterval, rangeGridBox, fmtNum, tileKey, chessLoadout, nextThreshold, bondCountCap, bondTier, bondPhased, briefingBondTip, pieceBondIds, grantedBonds, morphPairings, ownStandIn, standInOf, standInLoadout, standInLabel, standInTip, standInForText, ownDiyRecord, ownDiyPick, diyRecordFor, pickGetter, unitPick, unitCultivation } from './gameLogic.js';
 import { skillIconUrl, skillRecordIconUrl, profIconUrl, subProfIconUrl, itemIconUrl, enemyIconUrl, tokenAvatarUrl, factionIconUrl, uiUrl, moduleTypeIconUrl } from './assetUrls.js';
 import { abilityRows } from './abilityLines.js';
+import { KnightTraits, knightTraits } from './knightTraits.js';
 import { data } from '../data.js';
 import { equipmentCapacity } from '../../../shared/itemRules.js';
 import { isBellonePiece } from '../../../shared/bellone.js';
@@ -359,7 +360,7 @@ export function garrisonTypeIconKey(garrison) {
 }
 
 /** The operator's own effect (特质, garrisons.json): trigger chip + description, compact. */
-export function GarrisonBlock({ garrison, m, piece = null, chess = null }) {
+export function GarrisonBlock({ garrison, m, piece = null, chess = null, children = null }) {
   return html`<section class="dgarrison" aria-label=${t('特质')} data-garrison=${garrison.garrisonId || ''}>
     <div class="dgarrison__head">
       <span class="dgarrison__k">${t('特质')}</span>
@@ -369,6 +370,7 @@ export function GarrisonBlock({ garrison, m, piece = null, chess = null }) {
       </span>
     </div>
     <${RichText} as="p" text=${garrisonText(garrison, piece, { chess })} class="dgarrison__text" />
+    ${children}
   </section>`;
 }
 
@@ -432,7 +434,7 @@ function ItemProgress({ progress }) {
   return label ? html`<p class="ditem__progress">${t('出售干员')} <strong>${label}</strong></p>` : null;
 }
 
-export function ChessDetail({ chess, piece, unit, snapHp, editable, onSell, bonds, offBonds = null, loadout, onBond, live = null, hint = null, unitItems = null, unitItemProgress = null, unitGarrisonTags = null, standIn = null, diy = null, cultOpts = null, morphMode = 'official', onUnequip = null, ownerId, skin = null }) {
+export function ChessDetail({ chess, piece, unit, knight = null, snapHp, editable, onSell, bonds, offBonds = null, loadout, onBond, live = null, hint = null, unitItems = null, unitItemProgress = null, unitGarrisonTags = null, standIn = null, diy = null, cultOpts = null, morphMode = 'official', onUnequip = null, ownerId, skin = null }) {
   const m = data.get('assets');
   const hp = hpOf(live, snapHp);
   // 0.2.0 自选编队: `chess` is then the composed 自选 record (the operator, the slot's tier / price); its skill and module are
@@ -496,9 +498,12 @@ export function ChessDetail({ chess, piece, unit, snapHp, editable, onSell, bond
         <${BondChips} bondIds=${bondIds} bonds=${bonds} off=${offBonds} onBond=${onBond} granted=${grantedIds} />
       </div>
     </div>`;
-  const garrisonBlock = (garrison) => html`<${GarrisonBlock} key=${garrisons.length > 1 ? garrison.garrisonId : 'garrison'} garrison=${garrison} chess=${c}
-    m=${m} piece=${unitGarrisonTags ? { garrisonTags: unitGarrisonTags } : piece} />`;
-  blocks.garrison = garrisons.length > 1 ? garrisons.map(garrisonBlock) : garrisons[0] ? garrisonBlock(garrisons[0]) : null;
+  const traits = diy ? null : knightTraits(c, knight ?? piece);
+  const promotion = traits && html`<${KnightTraits} traits=${traits} />`;
+  const garrisonBlock = (garrison, index = 0) => html`<${GarrisonBlock} key=${garrisons.length > 1 ? garrison.garrisonId : 'garrison'} garrison=${garrison} chess=${c}
+    m=${m} piece=${unitGarrisonTags ? { garrisonTags: unitGarrisonTags } : piece}>${index === 0 && promotion}<//>`;
+  blocks.garrison = garrisons.length > 1 ? garrisons.map(garrisonBlock) : garrisons[0] ? garrisonBlock(garrisons[0])
+    : promotion && html`<section key="garrison" class="dgarrison" aria-label=${t('特质')}>${promotion}</section>`;
   blocks.trait = body.trait?.desc ? html`<p key="trait" class="dtrait"><${Icon} name="info" /><${RichText} text=${traitText(body, golden, lo)} /></p>` : null;
   // (`fr` is the body the unit fights with — a stand-in's record for a 补位 chess; `chess` is only the range's fallback)
   blocks.stats = chessStatsBlock({ rec: fr, chess: c, live });
@@ -864,6 +869,7 @@ export function resolveDetail(target, pieces, { priv = null, backups = data.get(
     // 0.2.2: another player's unit says its 潜能 / 练度 itself (UnitInfo potential / cultivate); an own piece's unit follows
     // m.private.ops (the panel's `cultOpts`)
     const cv = { ...(own?.piece ? {} : { cultOpts: { cultivation: unitCultivation(u) } }), unitItemProgress: u.itemProgress, unitGarrisonTags: u.garrisonTags };
+    if (Number.isInteger(u.knightStars)) cv.knight = { knightStars: u.knightStars, knightKills: u.knightKills };
     if (dr) return { type: 'chess', ...appearance, chess: dr, piece: own?.piece || null, unitId: u.id, unitItems: Array.isArray(u.items) ? u.items : null, standIn: null, diy: pick, ...cv };
     if (c) return { type: 'chess', ...appearance, chess: c, piece: own?.piece || null, unitId: u.id, unitItems: Array.isArray(u.items) ? u.items : null, standIn: si, ...cv };
     const t = data.lookup('tokens', u.defId) || diyToken(u.defId);
@@ -958,7 +964,7 @@ export function DetailPanel({ detail, editable, snapHp, onClose, onSell, onDestr
     <button type="button" class="dpanel__close" aria-label=${t('关闭')} onClick=${onClose}><${Icon} name="close" /></button>
     <div class="dpanel__scroll">
       ${bondTimers ? html`<${BondTimers} rows=${bondTimers()} />` : null}
-      ${detail.type === 'chess' ? html`<${ChessDetail} chess=${detail.chess} ownerId=${detail.ownerId} skin=${detail.skin} piece=${detail.piece} snapHp=${snapHp} editable=${editable} onSell=${sellIt}
+      ${detail.type === 'chess' ? html`<${ChessDetail} chess=${detail.chess} ownerId=${detail.ownerId} skin=${detail.skin} piece=${detail.piece} knight=${detail.knight} snapHp=${snapHp} editable=${editable} onSell=${sellIt}
         bonds=${bonds} offBonds=${offBonds} loadout=${loadout} onBond=${onBond} live=${liveNow} hint=${detail.hint || null} unitItems=${detail.unitItems || null} unitItemProgress=${detail.unitItemProgress || null} unitGarrisonTags=${detail.unitGarrisonTags || null}
         standIn=${detail.standIn || null} diy=${detail.diy || null} cultOpts=${detail.cultOpts || { ops }} morphMode=${morphMode} onUnequip=${onUnequip} />` : null}
       ${detail.type === 'item' ? html`<${ItemDetail} item=${detail.item} progress=${detail.progress || detail.piece?.progress} piece=${detail.piece} editable=${editable} onDestroy=${destroyIt} offBonds=${offBonds} morphMode=${morphMode} unequipAllowed=${unequipAllowed} />` : null}

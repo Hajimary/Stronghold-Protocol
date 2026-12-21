@@ -6,6 +6,8 @@ import { LAST_KNIGHT } from '../../shared/lastKnight.js';
 import { BELLONE } from '../../shared/bellone.js';
 import { isWolfBounty } from '../../shared/belloneHunt.js';
 import { normalizePersonalChoice } from '../../public/js/ui/gameLogic/draft.js';
+import { keepEarly, noteKnightUnits } from '../../public/js/screens/game/early.js';
+import { deployUnited, recallUnited, resetKnightCooldowns } from '../../server/sim/unitedDeploy.js';
 import { planUnite } from '../../server/match/unite.js';
 import { checkInvariants, give, makeMatch } from './harness.js';
 
@@ -187,11 +189,30 @@ test('repeated 1-fund contracts remain distinct and grant 3/7/12 live ranks only
     pick(m, ps, 1);
     const { b, op } = field(m, ps);
     assert.equal(b.enemies.length, round);
+    const meta = b.fieldMeta();
+    const tracked = noteKnightUnits(new Map(), meta);
+    assert.equal(tracked.get(piece.uid).knightKills, kills);
+    assert.equal(tracked.has(second.uid), false, 'the undeployed bench stays private');
     for (const enemy of [...b.enemies]) {
       b.kill(enemy, op);
       kills++;
       assert.equal(op.knightStars, kills < 3 ? 0 : kills < 7 ? 1 : kills < 12 ? 2 : 3);
       assert.equal(m.gd.isGolden(op.defId), kills >= 7);
+      const events = JSON.parse(JSON.stringify(b.drainEvents())).filter(keepEarly);
+      assert.equal(events.filter(e => e[0] === 'knightRank').length, 1, 'also update between promotions');
+      noteKnightUnits(tracked, { events });
+      noteKnightUnits(tracked, { events });
+      noteKnightUnits(tracked, meta);
+      const info = tracked.get(piece.uid);
+      assert.deepEqual([info.knightKills, info.knightStars, info.defId], [kills, op.knightStars, op.defId]);
+      assert.equal(noteKnightUnits(new Map(), b.fieldMeta()).get(piece.uid).knightKills, kills, 'reconnect');
+      if (kills === 4) {
+        assert.ok(recallUnited(b, ps.playerId, { uid: piece.uid }));
+        resetKnightCooldowns(b, ps.playerId);
+        assert.ok(deployUnited(b, ps.playerId, { uid: piece.uid, row: 10, col: 5, dir: 'RIGHT' }));
+        const redeploy = b.drainEvents().filter(e => e[0] === 'spawn');
+        assert.equal(noteKnightUnits(new Map(), { events: redeploy }).get(piece.uid).knightKills, kills);
+      }
     }
     m.lastResults.set(ps.playerId, finish(b, ps));
     m.settle();
