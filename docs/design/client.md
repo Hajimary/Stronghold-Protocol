@@ -512,6 +512,10 @@ the viewport while the close button and turn status stay in view. The selected s
 countdown keeps running, and a turn change closes the dialog. Background strategy controls become available
 again after closing; the modal interaction is unchanged.
 
+Special enemy icons (§37.489) follow the faction's icon ID in both versions of the briefing, the draft dialog,
+the regulation intro, enemy details and reports. If the image is missing or fails to load, each type has its own
+white symbol inside the same frame. Row order, names and tooltip interactions stay unchanged.
+
 Settlement layout (§35.1, #745): preserve #698's official art and positions. Both translated outcome headings fit
 inside bounded boxes; button backgrounds/inset decoration are missing-or-failed-sprite fallbacks only (keyboard
 focus remains visible). Each of the two equipment slots constrains its icon with `object-fit: contain`.

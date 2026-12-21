@@ -8,10 +8,9 @@
 //              (the right 🔍▶▶ pans the camera there; tapping an enemy in the pen opens its detail card) — research 09 §6.2.
 
 import { html, Icon, Tabs } from './components.js';
-import { Img, UnitThumb, BondGlyph, BandIcon, RichText, GIcon } from './gameComponents.js';
+import { Img, UnitThumb, BondGlyph, BandIcon, RichText, GIcon, factionIconProps } from './gameComponents.js';
 import { groupEnemies, factionTypes, briefingBondTip } from './gameLogic.js';
 import { matchInfoModel, DiyBannedLine } from './matchInfo.js';
-import { factionIconUrl } from './assetUrls.js';
 import { data } from '../data.js';
 import { t, tName, tParts, N_ } from '../../../shared/i18n.js';
 import { StrategyProgress } from './strategyProgress.js';
@@ -24,7 +23,7 @@ function FactionChips({ types }) {
   const f = data.get('factions')?.types || {};
   const m = data.get('assets');
   return html`<div class="fchips">${types.map((t) => html`<span key=${t} class="fchip" title=${f[t]?.desc || ''}>
-    <${Img} src=${factionIconUrl(m, f[t]?.icon)} class="fchip__icon" /><span>${f[t]?.name || t}</span></span>`)}</div>`;
+    <${Img} ...${factionIconProps(m, f[t]?.icon, 'fchip__icon')} /><span>${f[t]?.name || t}</span></span>`)}</div>`;
 }
 
 function EnemiesTab({ pub, priv, onEnemy }) {

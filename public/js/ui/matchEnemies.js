@@ -14,9 +14,9 @@
 // stacks the same markup into its narrower column).
 
 import { html, Icon, MicroLabel, Tooltip } from './components.js';
-import { Img, RichText } from './gameComponents.js';
+import { Img, RichText, factionIconProps } from './gameComponents.js';
 import { factionTypes } from './gameLogic.js';
-import { enemyIconUrl, factionIconUrl } from './assetUrls.js';
+import { enemyIconUrl } from './assetUrls.js';
 import { t, tParts } from '../../../shared/i18n.js';
 
 /**
@@ -87,7 +87,7 @@ function factionCell({ type, info, m, scope }) {
   return html`<${Tooltip} key=${type} text=${desc || null} block=${true} class="brief-faction__tt" tipClass="brief-faction__tip"
       anchor=".brief-faction__icon" within=".modal__box" avoid=${leaderBlockOf}>
     <div class="brief-faction" data-faction=${type}>
-      <span class="brief-faction__icon" tabindex="0" role="img" aria-label=${name} aria-describedby=${descId}><${Img} src=${factionIconUrl(m, info?.icon)} /></span>
+      <span class="brief-faction__icon" tabindex="0" role="img" aria-label=${name} aria-describedby=${descId}><${Img} ...${factionIconProps(m, info?.icon)} /></span>
       <span class="brief-faction__text"><b>${slashBreaks(name)}</b></span>
       ${desc ? html`<span id=${descId} class="brief-faction__desc sr-only">${desc}</span>` : null}
     </div>

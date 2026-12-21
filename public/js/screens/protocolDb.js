@@ -20,8 +20,8 @@
 
 import { useEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { html, Icon, Modal, Button, roman } from '../ui/components.js';
-import { Img, GIcon, Sprite } from '../ui/gameComponents.js';
-import { bondIconUrl, bandIconUrl, enemyIconUrl, factionIconUrl, chessAvatarUrl, itemIconUrl } from '../ui/assetUrls.js';
+import { Img, GIcon, Sprite, factionIconProps } from '../ui/gameComponents.js';
+import { bondIconUrl, bandIconUrl, enemyIconUrl, chessAvatarUrl, itemIconUrl } from '../ui/assetUrls.js';
 import { data, useData, localAsset, artUrls, nextArtUrl } from '../data.js';
 import { contentSet, pageVersion, retryContentSet } from '../content.js';
 import { DEFAULT_VERSION, shownVersion, seasonOf, versionLabel } from '../versions.js';
@@ -211,9 +211,9 @@ export const storeLookups = () => ({
 });
 
 /** A face of the 新增 / 轮替 tables: the record's picture over its name. `out`: a rotated record (greyed). */
-function Chip({ kind, src, name, out = false }) {
+function Chip({ kind, src, name, out = false, fallback = null }) {
   return html`<span class=${cx('pdb-chip', `pdb-chip--${kind}`, out && 'is-out')} title=${name}>
-    <span class="pdb-chip__pic"><${Img} src=${src} fallback=${html`<span class="pdb-chip__txt">${[...(name || '?')][0]}</span>`} /></span>
+    <span class="pdb-chip__pic"><${Img} src=${src} fallback=${fallback || html`<span class="pdb-chip__txt">${[...(name || '?')][0]}</span>`} /></span>
     <span class="pdb-chip__name">${name}</span>
   </span>`;
 }
@@ -226,7 +226,7 @@ function Summary({ section, L }) {
     if (kind === 'bond') { const b = L.bond(id); if (b) added.push(html`<${Chip} key=${id} kind="bond" src=${bondIconUrl(L.m, id)} name=${b.name} />`); }
     else if (kind === 'band') { const b = L.band(id); if (b) added.push(html`<${Chip} key=${id} kind="band" src=${bandIconUrl(L.m, id)} name=${b.name} />`); }
     else if (kind === 'boss') { const b = L.boss(id); if (b) added.push(html`<${Chip} key=${id} kind="boss" src=${enemyIconUrl(L.m, b.enemyKey)} name=${b.name} />`); }
-    else if (kind === 'type') { const f = L.type(id); if (f) added.push(html`<${Chip} key=${id} kind="type" src=${factionIconUrl(L.m, f.icon)} name=${f.name} />`); }
+    else if (kind === 'type') { const f = L.type(id); if (f) added.push(html`<${Chip} key=${id} kind="type" ...${factionIconProps(L.m, f.icon)} name=${f.name} />`); }
   }
   const rotated = (section.rotated || []).map(([id, zh]) => html`<${Chip} key=${id} kind=${section.kind} out=${true}
     src=${section.kind === 'band' ? bandIconUrl(L.m, id) : bondIconUrl(L.m, id)} name=${L.name(zh)} />`);
@@ -305,7 +305,7 @@ function BossCard({ id, L }) {
 function TypeCard({ id, L }) {
   const f = L.type(id);
   if (!f) return null;
-  return html`<${Card} kind="type" src=${factionIconUrl(L.m, f.icon)} name=${f.name} lines=${[line('d', f.desc || '')]} />`;
+  return html`<${Card} kind="type" ...${factionIconProps(L.m, f.icon)} name=${f.name} lines=${[line('d', f.desc || '')]} />`;
 }
 
 const CARDS = { bond: BondCard, band: BandCard, boss: BossCard, type: TypeCard };

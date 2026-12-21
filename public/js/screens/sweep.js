@@ -20,9 +20,9 @@
 
 import { useMemo, useState } from '../../vendor/hooks.module.js';
 import { html, Button, Icon, Modal, TierChip, roman } from '../ui/components.js';
-import { Img, RichText, GIcon } from '../ui/gameComponents.js';
+import { Img, RichText, GIcon, factionIconProps } from '../ui/gameComponents.js';
 import { bandArtClass } from '../strategyArt.js';
-import { bondIconUrl, bandIconUrl, enemyIconUrl, factionIconUrl, chessAvatarUrl, itemIconUrl } from '../ui/assetUrls.js';
+import { bondIconUrl, bandIconUrl, enemyIconUrl, chessAvatarUrl, itemIconUrl } from '../ui/assetUrls.js';
 import { attackInterval, fmtNum } from '../ui/gameLogic.js';
 import { abilityRows } from '../ui/abilityLines.js';
 import { data, useData } from '../data.js';
@@ -296,7 +296,7 @@ function EnemyPanel({ sel, m, onCodex }) {
   const keys = codexEnemies(list).map((e) => e.key);
   const shown = keys.map((k) => data.lookup('enemies', k));
   return html`<div class="sw-detail">
-    <${Hero} src=${factionIconUrl(m, f.icon)} glyph=${true} name=${f.name} fallback=${html`<${GIcon} name="target" />`} />
+    <${Hero} ...${factionIconProps(m, f.icon)} glyph=${true} name=${f.name} />
     <div class="sw-text"><p class="rt">${f.desc || ''}</p></div>
     <div class="sw-box">
       <div class="sw-box__head">
@@ -323,7 +323,7 @@ function EnemiesTab({ m, sel, onSel, onCodex }) {
     <//>
     <${Section} name=${t('战术特训敌人')} glyph=${html`<${GIcon} name="target" />`} count=${types.length}>
       ${types.map((f) => html`<${Tile} key=${f.type} kind="type" on=${sel.kind === 'type' && sel.id === f.type} onClick=${() => onSel({ kind: 'type', id: f.type })} title=${f.name}>
-        <span class="sw-glyph"><${Img} src=${factionIconUrl(m, f.icon)} fallback=${html`<${GIcon} name="target" />`} /></span>
+        <span class="sw-glyph"><${Img} ...${factionIconProps(m, f.icon)} /></span>
         <span class="sw-tile__cap">${String(f.name || f.type).replace(t('特训敌人·'), '')}</span>
       <//>`)}
     <//>
@@ -370,7 +370,7 @@ function CodexDetail({ e, m }) {
       <h3 class="sw-cd__name">${e.handbookIndex ? html`<span class="sw-cd__no">${e.handbookIndex}</span>` : null}${e.name}</h3>
       <span class="sw-cd__way">${t(APPLY[e.applyWay] || APPLY.MELEE)}${dmg.length ? ` ${dmg.join(' / ')}` : ''}</span>
       <span class="sw-cd__lp" title=${t('漏过时扣除的目标生命值')}><${Icon} name="rook" /><b class="num">${s.lpr ?? 1}</b></span>
-      ${types[0] ? html`<span class="sw-cd__mark" aria-hidden="true"><${Img} src=${factionIconUrl(m, factions[types[0]].icon)} /></span>` : null}
+      ${types[0] ? html`<span class="sw-cd__mark" aria-hidden="true"><${Img} ...${factionIconProps(m, factions[types[0]].icon)} /></span>` : null}
     </div>
     <div class="sw-cd__main">
       <div class="sw-cd__art">
@@ -387,7 +387,7 @@ function CodexDetail({ e, m }) {
       })}</div>
     </div>
     ${e.descRaw || e.desc ? html`<${RichText} as="p" text=${e.descRaw || e.desc} class="sw-cd__desc" />` : null}
-    ${types.length ? html`<p class="sw-cd__types">${types.map((k) => html`<span key=${k} class="sw-chip"><${Img} src=${factionIconUrl(m, factions[k].icon)} />${factions[k].name}</span>`)}</p>` : null}
+    ${types.length ? html`<p class="sw-cd__types">${types.map((k) => html`<span key=${k} class="sw-chip"><${Img} ...${factionIconProps(m, factions[k].icon)} />${factions[k].name}</span>`)}</p>` : null}
     <h4 class="sw-cd__h">${t('能力')}</h4>
     <ul class="sw-cd__abil">
       ${abil.length ? abil.map((a, i) => html`<li key=${i}><${RichText} text=${a.text} /></li>`) : html`<li class="t-dim">${t('无特殊能力')}</li>`}

@@ -21,6 +21,10 @@ cooldown. It respects the SFX/mute settings; a stale asynchronous decode cannot 
 All downloaded game assets the client needs are listed in **`data/assets.json`**. Game-art requests must use that manifest.
 The original project icons below are shipped static files, not downloaded game assets.
 
+Special enemy icons use `enemyTypeIcon/<iconId>` in the manifest or the optional `ui/outer` sprite. If neither
+is listed or the selected image fails to load, `factionIconProps` in `public/js/ui/gameComponents.js` supplies
+a built-in SVG for that type. Asset checks still see missing entries through `factionIconUrl` (§37.489).
+
 Bond UI sprites are registered in `docs/research/07-assets.json` under `autochessUi` (`hudBondItem`,
 `bondDetail`, `bondChar`) and `arts.bondBoardIcon`; the asset plan consumes these registrations.
 After updating a checkout, run `npm run assets` to download them and regenerate the manifest. An older or incomplete

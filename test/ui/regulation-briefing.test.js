@@ -54,6 +54,39 @@ test('regulationBriefingLayout is the version family, not a bond id', () => {
   assert.doesNotMatch(brief, /brief-legend|brief-banned|function BondRow|bannedPerBond|disabledBondSets/);
 });
 
+test('briefing and draft keep distinct faction icons without optional client art, in any row', () => {
+  const assets = { ui: { 'enemyTypeIcon/fly_icon': '/fly.png', 'enemyTypeIcon/element_icon': '/element.png' } };
+  for (const version of ['act3autochess-v3_1', 'act3autochess-v3_1_1']) {
+    const factions = JSON.parse(read(`data/versions/${version}/factions.json`));
+    const gd = { factions, m: assets };
+    const glyphs = new Map();
+    const orders = [
+      ['FLY', 'ELEMENT', 'CRITIC'], ['REBORN', 'CRITIC', 'FLY'], ['CRITIC', 'ELEMENT', 'REBORN'],
+      ['SPECIAL', 'TIMES', 'DOT'], ['INVISIBLE', 'REFLECTION', 'REBORN'],
+    ];
+    for (const layout of ['regulation', null]) {
+      for (const order of orders) {
+        const view = MatchEnemies({ pub: { factions: order }, gd, layout });
+        const rows = [...walk(view)].filter(v => hasClass(v, 'brief-faction'));
+        assert.deepEqual(rows.map(v => v.props['data-faction']), order);
+        for (const row of rows) {
+          const type = row.props['data-faction'];
+          const info = factions.types[type];
+          const icon = [...walk(row)].find(v => hasClass(v, 'brief-faction__icon'));
+          assert.equal(icon.props['aria-label'], info.name);
+          const { src, fallback } = [...walk(icon)].find(v => v.type === Img).props;
+          assert.equal(src, assets.ui[`enemyTypeIcon/${info.icon}`] || null);
+          assert.equal(fallback?.type, 'img', type);
+          assert.match(fallback.props.src, /^data:image\/svg\+xml,/);
+          if (glyphs.has(type)) assert.equal(fallback.props.src, glyphs.get(type));
+          glyphs.set(type, fallback.props.src);
+        }
+      }
+    }
+    assert.equal(new Set(glyphs.values()).size, Object.keys(factions.types).length);
+  }
+});
+
 test('the 规程 screen is two columns and asks for the cell preview', () => {
   const pub = { modeId: 'mode_single_normal', stageId: 'act3autochess_m01', bossId: null, factions: [], setupRevision: 0 };
   const gd = {

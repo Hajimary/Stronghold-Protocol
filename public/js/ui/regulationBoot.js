@@ -13,8 +13,8 @@
 //     and the HUD entry after it. [ASSUMED] the official's general game tip under the title is left out (no tip table here).
 // The 盟约 versions keep the event's 协议启动！ (ui/protocolBoot.js). Styles: css/screens/protocol-boot.css (.pboot--reg).
 import { html } from './components.js';
-import { PlayerAvatar } from './gameComponents.js';
-import { uiUrl, factionIconUrl } from './assetUrls.js';
+import { Img, PlayerAvatar, factionIconProps } from './gameComponents.js';
+import { uiUrl } from './assetUrls.js';
 import { introCardData, introOperators } from './introCards.js';
 import { useEffect, useRef } from '../../vendor/hooks.module.js';
 import { data } from '../data.js';
@@ -189,10 +189,8 @@ export function RegulationBoot({ players, myId, pub, seats = null, leaving = fal
         <span class="rboot__tag rboot__tag--r" aria-hidden="true">STRONGHOLD PROTOCOL</span>
         <ul class="rboot__doctors">${list.map((p) => html`<li key=${p.playerId} class=${cx(p.playerId === myId && 'is-self')}>
           <span class="rboot__face"><${PlayerAvatar} player=${p} self=${p.playerId === myId} /></span><b>${p.name || ''}</b><i class="rboot__bars"></i></li>`)}</ul>
-        <ul class="rboot__specials">${cast.specials.map((s) => {
-          const icon = s.icon ? factionIconUrl(m, s.icon) : null;
-          return html`<li key=${s.type}><b>${s.name}</b>${icon ? html`<img src=${icon} alt="" draggable="false" />` : html`<i></i>`}</li>`;
-        })}</ul>
+        <ul class="rboot__specials">${cast.specials.map((s) => html`<li key=${s.type}>
+          <b>${s.name}</b><${Img} ...${factionIconProps(m, s.icon)} /></li>`)}</ul>
         <${ChibiLine} left=${cast.doctors.map((d) => d.charId).filter(Boolean)} right=${cast.specials.map((s) => s.enemyId).filter(Boolean)} leader=${cast.leader} />
         <h2 class="rboot__title">${t('协议启动！')}</h2>
         <span class="rboot__sub">STRONGHOLD PROTOCOL</span>

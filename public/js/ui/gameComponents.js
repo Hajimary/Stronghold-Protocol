@@ -12,7 +12,7 @@ import { useStore, store } from '../store.js';
 import { skinsStore, ownerSkin, tokenSkinShown } from './skins.js';
 import { settingsStore } from './settingsStore.js';
 import {
-  uiUrl, chessAvatarUrl, chessPortraitUrl, itemIconUrl, tokenAvatarUrl, enemyIconUrl, bondIconUrl, bandIconUrl,
+  uiUrl, chessAvatarUrl, chessPortraitUrl, itemIconUrl, tokenAvatarUrl, enemyIconUrl, bondIconUrl, bandIconUrl, factionIconUrl,
 } from './assetUrls.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
@@ -255,6 +255,30 @@ export const GLYPHS = Object.freeze({
   flag: 'M5 2h2v20H5zm3 1h11l-2.5 4.5L19 12H8z',
   target: 'M11 2h2v3.1A7 7 0 0 1 18.9 11H22v2h-3.1A7 7 0 0 1 13 18.9V22h-2v-3.1A7 7 0 0 1 5.1 13H2v-2h3.1A7 7 0 0 1 11 5.1zm1 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
 });
+
+// Keep the white silhouette, scale and glow of each screen's <img>. These original marks
+// are also available when the optional ui/outer pack (notably critic and reborn) is absent.
+const factionMarks = new Map(Object.entries({
+  critic_icon: 'M20 1 15 10H21L5 23 10 14H4ZM4 4 11 6 8 9ZM20 20 13 18 16 15Z',
+  reborn_icon: 'M19 5 22 2V10H14L17 7A7 7 0 1 0 19 13H22A10 10 0 1 1 19 5ZM10.5 8H13.5V11H16.5V14H13.5V17H10.5V14H7.5V11H10.5Z',
+  fly_icon: 'M1 5 10 9V13L4 10ZM4 12 10 15V18L6 16ZM23 5 14 9V13L20 10ZM20 12 14 15V18L18 16ZM12 4 13 18 12 21 11 18Z',
+  element_icon: 'M12 1 21 12 12 23 3 12ZM12 6 7 12 12 18 17 12ZM12 9 14 12 12 15 10 12Z',
+  special_icon: 'M12 1 15 9 23 12 15 15 12 23 9 15 1 12 9 9Z',
+  times_icon: 'M6 5H10L5 19H1ZM13 5H17L12 19H8ZM20 5H24L19 19H15Z',
+  dot_icon: 'M12 1C11 6 4 10 4 15A8 8 0 0 0 20 15C20 10 13 6 12 1ZM7 14H10Q10 17 13 17V20Q7 20 7 14Z',
+  invisible_icon: GLYPHS.eye,
+  reflection_icon: 'M2 18 9 3H15L8 18ZM10 21 17 6H22L15 21Z',
+  fallback: GLYPHS.target,
+}).map(([key, d]) => [key, 'data:image/svg+xml,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="white" fill-rule="evenodd" d="${d}"/></svg>`)]));
+
+/** Props for Img and cards that forward its src/fallback. Keep asset catalogue checks independent of UI fallbacks. */
+export function factionIconProps(m, iconId, cls = undefined) {
+  const src = factionIconUrl(m, iconId);
+  const mark = factionMarks.get(iconId) || factionMarks.get('fallback');
+  const fallback = html`<img class=${cls} src=${mark} alt="" draggable=${false} />`;
+  return { src, fallback, class: cls };
+}
 
 /** Extra HUD glyph. */
 export function GIcon({ name, class: cls, title }) {
