@@ -70,12 +70,18 @@ function ScaleEditor({ wave, scale, update }) {
   </section>`;
 }
 
+// Names in the catalogue mix full-width punctuation, spaces and Chinese quotation marks.
+const searchText = value => value.normalize('NFKC').trim().toLowerCase();
+const compactName = value => value.replace(/[\s"'“”‘’·,:、。!?「」『』()《》-]+/gu, '');
+
 function EnemyPicker({ wave, select, cancel }) {
   const [q, setQ] = useState('');
   const [rank, setRank] = useState('all');
-  const search = q.toLowerCase().trim();
+  const search = searchText(q);
+  const name = compactName(search) || search;
   const rows = wave.enemies.filter(e => (rank === 'all' || rank === (e.leader ? 'leader' : e.elite ? 'elite' : 'normal'))
-    && (e.name + ' ' + e.enemyKey).toLowerCase().includes(search)
+    && (!search || searchText(e.enemyKey).includes(search) || searchText(e.name).includes(search)
+      || compactName(searchText(e.name)).includes(name))
     && wave.routes.some(r => allowed(r, e)));
   return html`<section class="aw-picker">
     <div class="admin-row">
@@ -142,8 +148,9 @@ function WaveRows({ wave, rows, change }) {
       ${rows.map((row, i) => {
         const enemy = wave.enemies.find(e => e.enemyKey === row.enemyKey);
         const patch = values => update([i], () => values);
-        return html`<div class="aw-spawn" key=${i} data-invalid=${!validRow(row, wave.timeLimit)}>
-          <label><input type="checkbox" aria-label=${t('选择批次 {n}', { n: i + 1 })} checked=${chosen.includes(i)}
+        const selected = chosen.includes(i);
+        return html`<div class="aw-spawn" key=${i} data-selected=${selected} data-invalid=${!validRow(row, wave.timeLimit)}>
+          <label><input type="checkbox" aria-label=${t('选择批次 {n}', { n: i + 1 })} checked=${selected}
             onChange=${e => choose(e.currentTarget.checked ? [...chosen, i] : chosen.filter(j => j !== i))} /></label>
           <button type="button" class="aw-enemy" title=${row.enemyKey} onClick=${() => pick([i])}>
             <b>${enemy?.name || row.enemyKey}</b><small>${enemy?.fly ? t('飞行') : t('地面')} · ${row.enemyKey}</small></button>
