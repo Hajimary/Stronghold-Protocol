@@ -345,6 +345,12 @@ exclusions. Large hit areas, boss parts and summon-only units stay unavailable. 
 gets the replacement rows. Native encounters, bounties and hunts keep their tags, while additional
 leaders use `mods.independentLeader`. See [the match rules](design/match.md) §37.486.
 
+When R+1 is a boss round, the `wave` section also returns `bossHealth` with the leader name, estimated
+`defaultHp`, fixed `hp` (null for automatic) and upper bound `maxHp`. With the displayed round and revision,
+send `op: { kind: 'wave', scope: 'room', action: 'bossHp', hp }` to save or clear only that total.
+Use null to clear it. [ASSUMED] The integer range 1–10¹² leaves room for both bosses in the damage reports.
+The setting follows the match and target round, independently of the selected human and all escort plans.
+
 ### 1.4b Administrator bounty edits
 
 `POST /api/account/admin/match` with `section: 'bounty'` returns the current open public bounty draft and
@@ -540,7 +546,7 @@ distinct layout variants once each with the real `Battle` and `Match._normalOpts
 replacements, teammate effects and in-battle layer gains. [ASSUMED] Every candidate uses the normal field seed (#315)
 and its own clone of the current meta RNG. A boss round (`m.wave` null, `bossGroupOf` already planned) rehearses the
 same variants on that wave: seed `deriveSeed(0xA11CE, fa:${round}:${seat})` — not the match seed and not the live
-fight's seed — a fresh `bossPoolHp` pool per candidate, the teammate's current board, preview dispatch only, and a
+fight's seed — a fresh `bossHpFor` pool per candidate, the teammate's current board, preview dispatch only, and a
 cap of the visible countdown on the combat clock (`faRehearsalTicks`: `bossLevelTime` × `combatTimeScale` game
 seconds; history §35.64). Counted leaks rank first, then `perPlayer.bossDamage`, kills and candidate order — on a
 boss field leader damage × (1 − counted leaks / 150) ranks first (§37.61: a leak costs about one real second of a fight
@@ -1105,7 +1111,8 @@ Any `choice:` handler whose EffectRef reuses its own key must guard like this (o
   decision of 2026-10-06, adopting PR #209 by @qingjingshenghuo (players' observation: bloodPoint is one player's share),
   which replaces the fixed pool of 「保持固定血量」 (config `bossHpScale.perPlayer: false` with `solo: 0.25` restores it;
   its optional × alive / 4, `aliveScaling`, stays off); leaders are never scaled by `enemyScale`, their parts and escorts
-  keep their own HP. The merged team LP loses leaks (`lpr`), the overtime drain
+  keep their own HP. An explicit administrator total (§1.4a) replaces the calculated pool for that round only.
+  The merged team LP loses leaks (`lpr`), the overtime drain
   (the boss level's 120 real-second countdown for all-human teams; `bossTurnHpReduceTime` 150 real seconds only with
   a non-departed AI teammate at fight start. The first deduction follows one complete real second after that threshold;
   `gd.bossOvertimeDue` receives the fight's frozen threshold — DESIGN §29.1)

@@ -3,12 +3,16 @@
 import { PHASE, gateOf } from '../../shared/constants.js';
 import { PLUGIN_ACTION_UNITS, PLUGIN_SPAWN_ENTRIES, PLUGIN_SPAWN_TOTAL } from '../../shared/plugins/limits.js';
 import { createRng, deriveSeed } from '../sim/rng.js';
-import { bossPairSalt, pairPlayers } from './finalAssault.js';
+import { bossPairSalt, bossPoolHp, pairPlayers } from './finalAssault.js';
 import { buildNormalWave, buildBossWave, classOf, isFlyKey, previewInfo, roundMods } from './waves.js';
 import { OK, fail } from './match/common.js';
 
 const pending = new WeakMap();
 const active = new WeakMap();
+// The whole room damages one pool. A live boss and its pending hidden successor can coexist.
+const bossTotals = new WeakMap();
+// [ASSUMED] Leave headroom for both rounds' combined damage under the 1e13 report limit.
+const MAX_BOSS_HP = 1e12;
 const partKeys = new WeakMap();
 const multipliers = ['hpMul', 'atkMul', 'defMul', 'resMul', 'speedMul'];
 const rowKeys = ['enemyKey', 'count', 'time', 'interval', 'routeIndex'];
@@ -132,13 +136,19 @@ function fieldView(m, field) {
   const { gd } = m;
   const { wave, players, round, boss } = field;
   const plan = planFor(pending.get(m), players);
+  const hp = bossTotals.get(m)?.get(round) ?? null;
   const curve = Object.keys(gd.mode.rounds).map(Number).filter(r => Number.isSafeInteger(r) && r > 0 && gd.roundCfg(r))
     .map(r => {
       const { hpMul, atkMul, speedMul, aspdAdd = 0 } = gd.enemyScale(r);
       return { round: r, hpMul, atkMul, speedMul, aspdAdd };
     });
   return {
-    round, boss, difficulty: gd.difficulty, edited: !!plan, curve, scale: plan ? { ...plan.scale } : defaults(round),
+    round, boss, difficulty: gd.difficulty, edited: !!plan || hp !== null, curve, scale: plan ? { ...plan.scale } : defaults(round),
+    ...(boss ? { bossHealth: {
+      name: gd.boss(field.bossId)?.name || field.bossId,
+      defaultHp: bossPoolHp(gd, field.bossId, m.alivePlayers().length),
+      hp, maxHp: MAX_BOSS_HP,
+    } } : {}),
     rows: plan ? plan.layouts.get(wave.templateId).map(rowOf) : wave.spawns.filter(s => !fixed(gd, s)).map(rowOf),
     routes: lanes(gd, wave, boss), enemies: catalogue(gd),
     timeLimit: boss ? (gd.bossLevelTime(round) || gd.bossOvertimeAfterReal) * gd.combatTimeScale : wave.timeLimit,
@@ -168,7 +178,26 @@ function validRows(rows, view) {
   return total <= view.maxTotal;
 }
 
+/** An explicit total already includes every field and player. Never apply a headcount factor to it. */
+export function bossHpFor(m, bossId, aliveCount, round = m.round) {
+  return bossTotals.get(m)?.get(round) ?? bossPoolHp(m.gd, bossId, aliveCount);
+}
+
+function editBossHp(m, ps, op) {
+  if (op.scope !== 'room' || !exact(op, ['kind', 'scope', 'action', 'hp'])
+      || (op.hp !== null && (!Number.isSafeInteger(op.hp) || !within(op.hp, 1, MAX_BOSS_HP)))) return fail('INVALID_EDIT');
+  const field = nextField(m, ps);
+  if (!field?.boss) return fail('WRONG_PHASE');
+  const totals = bossTotals.get(m) || new Map();
+  if (op.hp === null) totals.delete(field.round);
+  else totals.set(field.round, op.hp);
+  if (totals.size) bossTotals.set(m, totals);
+  else bossTotals.delete(m);
+  return OK;
+}
+
 export function editWave(m, ps, op) {
+  if (op?.kind === 'wave' && op.action === 'bossHp') return editBossHp(m, ps, op);
   if (op?.kind !== 'wave' || !['room', 'player'].includes(op.scope) || !['reset', 'save'].includes(op.action)) return fail('INVALID_EDIT');
   const save = op.action === 'save';
   const keys = ['kind', 'scope', 'action'];
@@ -210,6 +239,9 @@ export function editWave(m, ps, op) {
 
 /** Consume the pending plan exactly once, including when the test console jumps over its target. */
 export function startWaveRound(m, previousRound) {
+  const total = bossTotals.get(m)?.get(m.round);
+  if (total != null && m.round === previousRound + 1) bossTotals.set(m, new Map([[m.round, total]]));
+  else bossTotals.delete(m);
   active.delete(m);
   const plans = pending.get(m);
   if (!plans) return;

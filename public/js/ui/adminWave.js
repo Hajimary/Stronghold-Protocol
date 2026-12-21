@@ -1,4 +1,4 @@
-// One local draft, pinned to the selected room, match and round. Only a save or reset writes to the server.
+// Local drafts are pinned to the selected room, match and round. The boss pool and spawns save independently.
 import { useEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { DIFFICULTY_NAMES } from '../../../shared/constants.js';
 import { PLUGIN_ACTION_UNITS } from '../../../shared/plugins/limits.js';
@@ -28,6 +28,28 @@ function Numeric({ label, value, set, min, max, step = 'any', valid = within(val
   return html`<input type="number" min=${min} max=${max} step=${step} value=${value}
     inputmode=${step === 1 ? 'numeric' : 'decimal'} aria-label=${label} title=${label + ' · ' + min + '–' + max}
     aria-invalid=${!valid} onInput=${e => set(e.currentTarget.value)} />`;
+}
+
+function BossHealth({ boss, value, update, valid, status, expired, run }) {
+  const auto = boss.hp == null;
+  const error = expired ? t('回合已切换，请刷新后重新编辑。')
+    : !valid ? t('请输入 1 至 {max} 之间的整数', { max: boss.maxHp.toLocaleString() }) : '';
+  return html`<section class="aw-boss">
+    <div class="aw-boss-info">
+      <b>${boss.name} · ${t('全房共享')}</b>
+      <small>${auto ? t('自动') : t('固定血量 {hp}', { hp: boss.hp.toLocaleString() })} ·
+        ${t('预计默认血量 {hp}', { hp: boss.defaultHp.toLocaleString() })}</small>
+      <span role="status" class=${error || (status && status !== t('操作成功')) ? 't-red' : 't-mint'}>${error || status}</span>
+    </div>
+    <label>${t('首领总血量')}
+      <${Numeric} label=${t('首领总血量')} value=${value} set=${update} min=${1} max=${boss.maxHp} step=${1} valid=${valid} />
+    </label>
+    <div class="admin-controls">
+      <${Button} size="sm" class="aw-boss-reset" disabled=${expired || auto} onClick=${() => run('bossHp', null)}>${t('恢复自动')}<//>
+      <${Button} size="sm" class="aw-boss-save" variant="primary" disabled=${!!error || number(value) === boss.hp}
+        onClick=${() => run('bossHp', number(value))}>${t('保存血量')}<//>
+    </div>
+  </section>`;
 }
 
 function ScaleEditor({ wave, scale, update }) {
@@ -178,15 +200,21 @@ export function AdminWave({ room, player, round, onClose }) {
   const [view, setView] = useState(null);
   const [rows, setRows] = useState([]);
   const [scale, setScale] = useState(null);
+  const [hpDraft, setHpDraft] = useState(null);
+  const [hpStatus, setHpStatus] = useState('');
   const [scope, setScope] = useState('player');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const mounted = useRef(false);
   const gate = useRef(false);
   const wave = view?.wave;
+  const boss = wave?.bossHealth;
+  const hpValue = hpDraft ?? boss?.hp ?? boss?.defaultHp;
+  const validHp = boss && Number.isSafeInteger(number(hpValue)) && within(hpValue, 1, boss.maxHp);
   const total = totalOf(rows);
   const expired = view && Number.isInteger(round) && round !== view.round;
-  const dirty = wave && (rows !== wave.rows || scale !== wave.scale);
+  const waveDirty = wave && (rows !== wave.rows || scale !== wave.scale);
+  const dirty = waveDirty || (boss && hpDraft !== null && number(hpDraft) !== boss.hp);
   const whole = scope === 'room';
   const target = whole ? t('全房间') : wave?.boss ? t('「{name}」所在战场', { name: player.name }) : player.name;
   const error = !wave ? '' : expired ? t('回合已切换，请刷新后重新编辑。')
@@ -198,22 +226,32 @@ export function AdminWave({ room, player, round, onClose }) {
   const close = async () => {
     if (!gate.current && await discard() && mounted.current) onClose();
   };
-  async function run(action) {
+  async function run(action, hp) {
     if (gate.current) return;
     gate.current = true;
+    const changingHp = action === 'bossHp';
+    const report = changingHp ? setHpStatus : setStatus;
     try {
       const save = action === 'save';
-      if (action) {
+      if (changingHp) {
+        if (!boss || expired || (hp !== null && !validHp)) return;
+        if (!await confirmDialog({ title: [room.code, roundName(wave.round), t('全房间')].join(' · '),
+          text: hp === null ? t('「{name}」的总血量将按开战时的存活人数计算。', { name: boss.name })
+            : t('「{name}」的总血量将固定为 {hp}，全房间共享。', { name: boss.name, hp: hp.toLocaleString() }),
+          okText: hp === null ? t('恢复自动') : t('保存血量'), danger: true })) return;
+      } else if (action) {
         if (!wave || expired || (save && error)) return;
         const description = save ? t('{b} 批，共 {n} 个敌人', { b: rows.length, n: total }) : t('恢复默认出怪');
+        const warning = boss ? t('覆盖全房间的杂兵设置，保留首领血量') : t('覆盖全房间已有的下一波设置');
         if (!await confirmDialog({ title: roundName(wave.round) + ' · ' + target,
-          text: description + (whole ? ' · ' + t('覆盖全房间已有的下一波设置') : ''), okText: save ? t('保存整波') : t('恢复默认'),
+          text: description + (whole ? ' · ' + warning : ''), okText: save ? t('保存整波') : t('恢复默认'),
           danger: whole || !save || !rows.length })) return;
       } else if (!await discard()) return;
       if (!mounted.current) return;
       setBusy(true);
       setStatus('');
-      const op = action ? { kind: 'wave', scope, action } : null;
+      setHpStatus('');
+      const op = changingHp ? { kind: 'wave', scope: 'room', action, hp } : action ? { kind: 'wave', scope, action } : null;
       if (save) {
         op.rows = editorRows(rows);
         op.scale = Object.fromEntries(Object.entries(scale).map(([k, v]) => [k, number(v)]));
@@ -223,12 +261,16 @@ export function AdminWave({ room, player, round, onClose }) {
         ...(op ? { op, phase: view.phase, round: view.round, revision: view.revision } : {}),
       });
       if (!mounted.current) return;
-      setRows(answer.wave?.rows || []);
-      setScale(answer.wave?.scale ?? null);
+      // Both writes advance the same revision. Preserve any unsaved changes in the other editor.
+      if (!changingHp || !waveDirty) {
+        setRows(answer.wave?.rows || []);
+        setScale(answer.wave?.scale ?? null);
+      }
+      if (changingHp || !action) setHpDraft(null);
       setView(answer);
-      if (action) setStatus(t('操作成功'));
+      if (action) report(t('操作成功'));
     } catch (err) {
-      if (mounted.current) setStatus(['STALE_MATCH', 'STALE_PIECE'].includes(err?.code)
+      if (mounted.current) report(['STALE_MATCH', 'STALE_PIECE'].includes(err?.code)
         ? t('对局或出怪设置已变化，请刷新。') : accountError(err));
     } finally {
       gate.current = false;
@@ -247,7 +289,8 @@ export function AdminWave({ room, player, round, onClose }) {
     <div class="admin-row aw-header">
       <div class="admin-controls">
         <${Button} size="sm" icon="chevronLeft" onClick=${close} disabled=${busy}>${t('对局管理')}<//>
-        ${wave ? html`<select value=${scope} aria-label=${t('应用范围')} disabled=${busy} onChange=${e => setScope(e.currentTarget.value)}>
+        ${boss ? html`<small>${t('杂兵范围')}</small>` : null}
+        ${wave ? html`<select value=${scope} aria-label=${boss ? t('杂兵范围') : t('应用范围')} disabled=${busy} onChange=${e => setScope(e.currentTarget.value)}>
           <option value="player">${wave.boss ? t('「{name}」所在战场', { name: player.name }) : player.name}</option>
           <option value="room">${t('全房间')}</option>
         </select>` : null}
@@ -255,17 +298,19 @@ export function AdminWave({ room, player, round, onClose }) {
       </div>
       <${Button} size="sm" icon="refresh" loading=${busy} onClick=${() => run()}>${t('刷新')}<//>
     </div>
-    ${wave ? html`<fieldset disabled=${busy} class="aw-body">
+    ${wave ? html`<fieldset disabled=${busy} class=${boss ? 'aw-body aw-with-boss' : 'aw-body'}>
+      ${boss ? html`<${BossHealth} boss=${boss} value=${hpValue} valid=${validHp} status=${hpStatus}
+        expired=${expired} run=${run} update=${v => { setHpDraft(v); setHpStatus(''); }} />` : null}
       <${WaveRows} key=${view.round + '/' + view.revision} wave=${wave} rows=${rows} change=${v => { setRows(v); setStatus(''); }} />
       <${ScaleEditor} wave=${wave} scale=${scale} update=${delta => { setScale({ ...scale, ...delta }); setStatus(''); }} />
     </fieldset>` : html`<p>${busy ? t('加载中…') : status || t('当前没有可编辑的下一波。')}</p>`}
     ${wave ? html`<div class="admin-row aw-foot">
       <div role="status" class=${error || (status && status !== t('操作成功')) ? 't-red' : 't-mint'}>
-        ${error || status || (wave.boss ? t('整个战场的杂兵生效，首领本体不变。') : t('仅影响下一回合，悬赏和狩猎不变。'))}
+        ${error || status || (wave.boss ? t('整波设置只调整杂兵，首领血量单独保存。') : t('仅影响下一回合，悬赏和狩猎不变。'))}
       </div>
       <div class="admin-controls">
         <${Button} size="sm" disabled=${busy || expired} onClick=${() => run('reset')}>${t('恢复默认')}<//>
-        <${Button} size="sm" variant="primary" disabled=${busy || !!error || (!dirty && !whole)} onClick=${() => run('save')}>
+        <${Button} size="sm" variant="primary" disabled=${busy || !!error || (!waveDirty && !whole)} onClick=${() => run('save')}>
           ${t('保存整波')}<//>
       </div>
     </div>` : null}

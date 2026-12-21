@@ -2,6 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getVersionData } from '../server/data.js';
+import { bossPoolHp } from '../server/match/finalAssault.js';
+import { restartCombat } from '../server/match/adminRestart.js';
+import { aiDigest } from '../server/match/aiDigest.js';
 import { validHostMessage } from '../server/match/host/ipc.js';
 import { createBattleFromSpec } from '../server/sim/spec.js';
 import { BELLONE } from '../shared/bellone.js';
@@ -414,3 +417,129 @@ for (const hidden of [false, true]) {
     if (hidden) assert.equal(read(m, a).wave, null);
   });
 }
+
+const bossHp = hp => ({ kind: 'wave', scope: 'room', action: 'bossHp', hp });
+
+test('shared boss health requires an eligible next round, a current revision and an exact room-only payload', t => {
+  const normal = fixture(t).m;
+  const [p] = normal.order;
+  const ordinary = read(normal, p);
+  assert.equal(ordinary.wave.bossHealth, undefined);
+  for (const value of [1, null]) assert.equal(write(normal, p, ordinary, bossHp(value)).error, 'WRONG_PHASE');
+  const { m, audit } = fixture(t, { round: 13 });
+  const [a, b] = m.order;
+  const view = read(m, a);
+  const { name, hp, defaultHp, maxHp } = view.wave.bossHealth;
+  assert.equal(name, m.gd.boss(m.bossId).name);
+  assert.equal(defaultHp, bossPoolHp(m.gd, m.bossId, 2));
+  assert.equal(hp, null);
+  for (const op of [
+    ...[0, -1, 1.25, maxHp + 1, Infinity, NaN, '500', undefined, true].map(bossHp),
+    { ...bossHp(1), scope: 'player' }, { ...bossHp(1), rows: [] }, { ...save([], 'room'), hp: 12 },
+  ]) assert.equal(write(m, a, view, op).error, 'INVALID_EDIT');
+  assert.equal(read(m, a).revision, view.revision);
+  const saved = write(m, a, view, bossHp(maxHp));
+  assert.equal(saved.wave.bossHealth.hp, maxHp);
+  assert.equal(read(m, b).wave.bossHealth.hp, maxHp);
+  assert.equal(write(m, b, view, bossHp(null)).error, 'STALE_PIECE');
+  assert.equal(write(m, b, saved, bossHp(1)).wave.bossHealth.hp, 1);
+  assert.ok(audit.some(line => line.includes('bossHp') && line.includes(String(maxHp))));
+  m.startRound(14);
+  assert.equal(write(m, a, saved, bossHp(49)).error, 'STALE_MATCH');
+});
+
+test('boss and escort plans save and reset separately, including different player groups and other matches', t => {
+  const { m, h } = fixture(t, { round: 13, humans: 4 });
+  const [a] = m.order;
+  const initial = read(m, a);
+  const state = m.rngWaves.state();
+  const saved = write(m, a, initial, save([row(initial)], 'player', scale));
+  const other = m.order.find(p => !read(m, p).wave.edited);
+  const changed = write(m, other, saved, bossHp(123456));
+  assert.equal(changed.wave.bossHealth.hp, 123456);
+  assert.deepEqual(read(m, a).wave.rows, saved.wave.rows);
+  assert.deepEqual(read(m, a).wave.scale, scale);
+  assert.deepEqual(changed.wave.rows, initial.wave.rows);
+  const resetHp = write(m, a, changed, bossHp(null));
+  assert.equal(resetHp.wave.bossHealth.hp, null);
+  assert.deepEqual(resetHp.wave.rows, saved.wave.rows);
+  const again = write(m, a, resetHp, bossHp(345678));
+  const savedAll = write(m, a, again, save([], 'room'));
+  assert.equal(savedAll.wave.bossHealth.hp, 345678);
+  const resetAll = write(m, other, savedAll, reset('room'));
+  assert.equal(resetAll.wave.bossHealth.hp, 345678);
+  assert.deepEqual(read(m, a).wave.rows, initial.wave.rows);
+  assert.equal(m.rngWaves.state(), state);
+  const separate = fixture(t, { round: 13 }).m;
+  assert.equal(read(separate, separate.order[0]).wave.bossHealth.hp, null);
+  assert.equal(aiDigest(m, a, 'prep', m.publicView(), a.privateView()).fa.pool, 345678);
+  m.onLeave(other.playerId);
+  assert.equal(read(m, a).wave.bossHealth.defaultHp, bossPoolHp(m.gd, m.bossId, 3));
+  m.startRound(14);
+  h.toPrep(14);
+  m.startFinalAssault(false);
+  assert.equal(m.bossPool.maxHp, 345678);
+  assert.equal(m.fields.length, 2);
+  for (const f of m.fields) assert.deepEqual(f.spec.boss, { poolHp: 345678, poolMax: 345678 });
+});
+
+for (const clientCombat of [true, false]) {
+  test(`a boss replay keeps its pool while the hidden boss has a separate target (client=${clientCombat})`, t => {
+    const { m, h } = fixture(t, { round: 13, humans: 3, clientCombat });
+    const [a] = m.order;
+    const set = hp => write(m, a, read(m, a), bossHp(hp));
+    assert.equal(set(8765432).ok, true);
+    m.startRound(14);
+    h.toPrep(14);
+    assert.equal(read(m, a).wave.bossHealth.hp, null);
+    m.startFinalAssault(false);
+    assert.deepEqual(m.publicView().bossHp, { hp: 8765432, max: 8765432 });
+    m.bossPool.damage(a.playerId, 32);
+    const before = m.fields;
+    assert.equal(set(67891).ok, true);
+    assert.equal(m.fields, before);
+    assert.equal(m.bossPool.hp, 8765400);
+    restartCombat(m, a);
+    assert.deepEqual(m.publicView().bossHp, { hp: 8765432, max: 8765432 });
+    assert.equal(read(m, a).wave.bossHealth.hp, 67891);
+    m.runner?.stop();
+    m._stopClientCombat();
+    m.startRound(15);
+    h.toPrep(15);
+    m.startFinalAssault(true);
+    assert.equal(read(m, a).wave, null);
+    assert.deepEqual(m.publicView().bossHp, { hp: 67891, max: 67891 });
+    for (const f of m.fields) {
+      if (clientCombat) assert.equal(createBattleFromSpec(f.spec, m.ds).sharedBoss.maxHp, 67891);
+      else assert.equal(f.battle.sharedBoss, m.bossPool);
+    }
+    assert.equal(set(2).error, 'WRONG_PHASE');
+  });
+}
+
+test('reset returns to the opening player count, and a skipped boss never modifies the hidden round', t => {
+  for (const skip of [true, false]) {
+    const { m, h } = fixture(t, { round: 13, humans: 3 });
+    const [a, b] = m.order;
+    const result = write(m, a, read(m, a), bossHp(777));
+    assert.equal(result.ok, true);
+    if (!skip) assert.equal(write(m, a, result, bossHp(null)).ok, true);
+    m.onLeave(b.playerId);
+    const r = skip ? 15 : 14;
+    m.startRound(r);
+    h.toPrep(r);
+    if (skip) m._openTeamLp();
+    m.startFinalAssault(skip);
+    assert.equal(m.bossPool.maxHp, bossPoolHp(m.gd, skip ? m.hiddenBossId : m.bossId, 2));
+  }
+});
+
+test('the solo training boss uses its configured round and one final HP total', t => {
+  const { m, h } = fixture(t, { round: 3, modeId: 'mode_training_2', mode: 'solo', difficulty: 'TRAINING', humans: 1 });
+  const [a] = m.order;
+  assert.equal(write(m, a, read(m, a), bossHp(12345)).ok, true);
+  m.startRound(4);
+  h.toPrep(4);
+  m.startFinalAssault(false);
+  assert.equal(m.bossPool.hp, 12345);
+});

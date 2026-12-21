@@ -107,9 +107,9 @@ import { itemKey } from './gamedata.js';
 import { commandSkill, commandView, keepsFunds } from './bandCommands.js';
 import { computeBonds, pieceBonds } from './bondsMeta.js';
 import { isFlyKey, bountySpawns, personalAdditions } from './waves.js';
-import { normalWaveFor, waveModelKey } from './adminWave.js';
+import { bossHpFor, normalWaveFor, waveModelKey } from './adminWave.js';
 import { previewPlayer } from './preview.js';
-import { bossPoolHp, SharedBossPool, bossLayerGainsEnabled } from './finalAssault.js';
+import { SharedBossPool, bossLayerGainsEnabled } from './finalAssault.js';
 import { GEO, REHEARSAL_MAX_CANDIDATES } from '../../shared/constants.js';
 import { mitigate } from '../sim/attack.js';
 import { HOVER_KEYS } from '../sim/content/enemies.js';
@@ -1977,7 +1977,7 @@ function bossCandidateOpts(m, ps, byUid, plan) {
     if (Array.isArray(ev.spawns)) spawns = ev.spawns;
     if (Array.isArray(ev.routes)) routes = ev.routes;
   }
-  const hp = bossPoolHp(m.gd, bossId, alive.length);
+  const hp = bossHpFor(m, bossId, alive.length);
   return {
     seed: faRehearsalSeed(m, ps),
     kind,

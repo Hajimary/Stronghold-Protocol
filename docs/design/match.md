@@ -545,6 +545,13 @@ players later pair, their most recent plan wins. The next round consumes the pla
 and restarts share the same edited spawns. Bosses, parts, bounties and hunts keep their standard handling.
 Saving does not restart the current battle or send a player notification.
 
+**Next boss HP (§37.490).** When R+1 is the Final Assault or Hidden Core, the wave editor shows the leader
+and a default pool estimate based on the current survivors. An administrator can save one fixed total for
+the whole room or restore automatic scaling at fight start. The two actions are independent of escort plans,
+including room-wide saves and resets. A fixed total survives changes in pairings and applies to all fields,
+AI rehearsals and restarts of that boss round. It expires when skipped or superseded by the next round.
+The Hidden Core retains its usual eligibility rules and its own optional total.
+
 **Enemy catalogue (§37.486).** The server offers the season's standalone enemies, including small leaders
 and enemies outside the difficulty's random pool. Large hit areas, summon-only units and boss parts are
 excluded on both inspection and save. The picker filters by rank, name and ID. On introductory maps

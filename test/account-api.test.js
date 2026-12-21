@@ -195,6 +195,17 @@ test('bounty drafts route only authenticated admin requests to the current match
   room.match = null;
 });
 
+test('only an authenticated administrator can send a room boss total to the selected match host', async t => {
+  const { request, owner, cookie, playerId, room, calls, body, edit } = await liveEditorFixture(t);
+  const change = { section: 'wave', phase: 'PREP', round: 13, revision: 8,
+    op: { kind: 'wave', action: 'bossHp', scope: 'room', hp: 12345678 } };
+  assert.equal((await request('admin/match', { ...body, ...change }, cookie)).status, 403);
+  assert.equal((await edit({ ...change, roomId: 'previous' })).status, 409);
+  assert.equal((await edit(change)).error, 'STALE_PIECE');
+  assert.deepEqual(calls, [[playerId, { actor: owner.name, ...change }]]);
+  room.match = null;
+});
+
 test('live editor checks role, origin, instance, human seat and session on the room queue', async (t) => {
   const { request, owner, lobby, admin, cookie, playerId, room, calls, body, edit } = await liveEditorFixture(t);
   assert.equal((await request('admin/match', body)).status, 401);

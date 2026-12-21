@@ -157,6 +157,15 @@
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(19em, 31%); gap: 1em;
   flex: 1; min-height: 0; min-width: 0; margin: 0; padding: 0; border: 0;
 }
+.aw-with-boss { grid-template-rows: auto minmax(0, 1fr); }
+.aw-boss {
+  grid-column: 1 / -1; display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: .65em 1em;
+  background: rgba(38,124,110,.09); border-left: 3px solid var(--mint-400); padding: .65em .85em;
+}
+.aw-boss-info { display: grid; flex: 1 1 17em; gap: .25em; font-variant-numeric: tabular-nums; }
+.aw-boss-info [role=status]:empty { display: none; }
+.aw-boss label { display: flex; align-items: center; gap: .65em; min-width: 0; }
+.admin-wave .aw-boss input[type=number] { width: 11em; color: var(--mint-400); }
 .aw-header, .aw-foot { gap: .6em; }
 .aw-header { border-bottom: 1px solid var(--line); padding-bottom: .65em; }
 .aw-foot { border-top: 1px solid var(--line); padding-top: .65em; }
