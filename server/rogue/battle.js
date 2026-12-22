@@ -27,11 +27,11 @@ export function standalone(gd, key, enemy) {
   return !partKeys.get(gd).has(key);
 }
 
-// Several different forms (e.g. 空植体) share both an ID and level. Derive a stable, ASCII-only
+// Several different forms (e.g. 空值体) share both an ID and level. Derive a stable, ASCII-only
 // identity from the source ID and name, unaffected by catalog sorting or either half's other rows.
 function independentRecord(row, native, version) {
   const key = ROGUE_PREFIX + row.key.slice(6).replace(/[^a-zA-Z0-9_]/g, '_')
-    + '_' + createHash('sha256').update(row.name).digest('hex').slice(0, 10);
+    + '_' + createHash('sha256').update(row.sourceName).digest('hex').slice(0, 10);
   const e = row.stats ? row : native;
   const { stats, rank, level, applyWay, handbookIndex } = e;
   // A scripted giant or attachment gets a standalone, ordinary body. Never run its native
@@ -40,7 +40,7 @@ function independentRecord(row, native, version) {
     key, name: row.name, sourceKey: row.key, sourceVersion: version, rank, level, applyWay, handbookIndex,
     stats: row.stats ?? attackStats(native),
     isFlyEnemy: stats.motion === 'FLY', be: row.power,
-    spine: e.prefabKey || e.spine || row.key, iconId: e.iconKey || e.iconId || row.key,
+    spine: e.spine || e.prefabKey || row.key, iconId: e.iconKey || e.iconId || row.key,
   };
 }
 
@@ -54,7 +54,7 @@ export function rogueBattleEnemies(gd) {
   const { scenes, variants, damage } = loadRogueRosterSync();
   const rows = [];
   const records = new Map();
-  for (const row of buildRogueCodex({ scenes, variants, damage }, gd.raw)) {
+  for (const row of buildRogueCodex({ scenes, variants, damage }, gd.raw, undefined, { includeLegacy: true })) {
     if (!row.themes.length) continue;
     const native = gd.raw.enemies[row.key];
     let e = native;
@@ -63,6 +63,7 @@ export function rogueBattleEnemies(gd) {
       if (records.has(e.key) || Object.hasOwn(gd.raw.enemies, e.key)) throw new Error('Duplicate battle key ' + e.key);
       records.set(e.key, e);
     }
+    if (row.legacy) continue;
     const { key: enemyKey, rank } = e;
     const fly = e.isFlyEnemy ?? (e.stats.motion === 'FLY');
     rows.push({ enemyKey, sourceKey: row.key, name: row.name, rank, themes: row.themes,

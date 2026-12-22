@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { DIFFICULTY_NAMES } from '../../../shared/constants.js';
 import { PLUGIN_ACTION_UNITS } from '../../../shared/plugins/limits.js';
+import { rogueName } from '../../../shared/rogueWave.js';
 import { t, N_ } from '../../../shared/i18n.js';
 import { accountError, accountRequest } from '../account.js';
 import { ROGUE_THEMES } from '../screens/rogueCodex.js';
@@ -103,7 +104,7 @@ function EnemyPicker({ wave, select, cancel }) {
   const [rank, setRank] = useState('all');
   const [theme, setTheme] = useState('');
   const showThemes = wave.enemies.some(e => e.themes?.length);
-  const search = searchText(q);
+  const search = rogueName(searchText(q));
   const name = compactName(search) || search;
   const rows = wave.enemies.filter(e => (rank === 'all' || rank === (e.leader ? 'leader' : e.elite ? 'elite' : 'normal'))
     && (!theme || (theme === 'season' ? !e.imported : e.themes?.includes(theme)))

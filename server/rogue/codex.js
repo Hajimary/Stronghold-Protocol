@@ -2,6 +2,8 @@
 // match's data set. In particular, a minimum for the handbook never changes what an encounter spawns.
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { rogueName } from '../../shared/rogueWave.js';
+import { formKey } from './art.js';
 
 const sources = ['roster', 'damage', 'details'].map(name => new URL('./' + name + '.json', import.meta.url));
 function parseArchive([roster, damage, details]) {
@@ -65,15 +67,24 @@ function provenance(entry, scenes, details) {
   };
 }
 
-export function buildRogueCodex({ scenes, variants, damage, details }, { enemies, factions }, iconFor = () => null) {
+export function buildRogueCodex({ scenes, variants, damage, details }, { enemies, factions }, iconFor = () => null,
+  { includeLegacy = false } = {}) {
   const groups = new Map();
+  const oldNames = new Map();
   const factors = factions?.generation?.beFactors;
   function include(entry, imported) {
-    const name = entry.name.trim();
+    const sourceName = entry.name.trim();
+    const name = rogueName(sourceName);
     const id = imported ? entry.id : entry.key;
     const power = codexPower(entry.stats, factors, enemies[id]?.beFactor ?? 1);
     const info = imported && details ? provenance(entry, scenes, details) : null;
     const candidate = { entry, imported, power, level: entry.level ?? 0, info };
+    // Keep the former winner under its old key even when a spelling correction merges
+    // it into a different record. Only the private battle lookup needs this projection.
+    if (includeLegacy && imported && sourceName !== name) {
+      const prior = oldNames.get(sourceName);
+      if (!prior || compare(candidate, prior) < 0) oldNames.set(sourceName, candidate);
+    }
     if (!groups.has(name)) groups.set(name, { name, best: candidate, themes: new Set(), nativeKeys: [], pages: new Map() });
     const group = groups.get(name);
     if (compare(candidate, group.best) < 0) group.best = candidate;
@@ -89,13 +100,20 @@ export function buildRogueCodex({ scenes, variants, damage, details }, { enemies
   for (const e of native) if (!e.tokenOnly) include(e, false);
   for (const v of variants) if (v.hasModel) include(v, true);
   // Summons can compete for an already visible name, but cannot create a handbook entry.
-  for (const e of native) if (e.tokenOnly && groups.has(e.name.trim())) include(e, false);
+  for (const e of native) if (e.tokenOnly && groups.has(rogueName(e.name.trim()))) include(e, false);
 
   // Native records are already present (and localized) in the browser. Project just the chosen
   // imported stats and one representative stage. No other variants or raw references.
-  return [...groups.values()].map(({ name, best, themes, nativeKeys, pages }) => {
+  const selected = [...groups.values()];
+  for (const [sourceName, best] of oldNames) {
+    const group = groups.get(rogueName(sourceName));
+    if (group.best !== best) selected.push({ ...group, best, legacy: true });
+  }
+  return selected.map(({ name, best, themes, nativeKeys, pages, legacy }) => {
     const { entry, imported, power, info } = best;
     const row = { name, themes: [...themes].sort(), nativeKeys, power };
+    if (includeLegacy) row.sourceName = entry.name.trim();
+    if (legacy) row.legacy = true;
     if (!imported) {
       // A native winner has no expedition stage. Only link an exact ID or an unambiguous namesake.
       const unique = new Set(pages.values());
@@ -104,6 +122,7 @@ export function buildRogueCodex({ scenes, variants, damage, details }, { enemies
     }
     const { id, rank, handbookIndex, prefabKey, iconKey, applyWay, stats, level } = entry;
     const result = { ...row, key: id, rank, handbookIndex, prefabKey, iconKey, applyWay, level,
+      ...(formKey(id, prefabKey) !== prefabKey ? { spine: id } : {}),
       stats: damage ? attackStats(entry, damage[id] ?? damage[prefabKey]) : stats,
       icon: iconKey ? iconFor(iconKey) : null };
     if (!info) return result;

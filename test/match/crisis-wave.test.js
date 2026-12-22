@@ -231,6 +231,13 @@ test('all five optional themes open once from R7, without leaders or records fro
     assert.ok(enemies.length > v.enemies.length);
     assert.equal(new Set(enemies.map(e => e.enemyKey)).size, enemies.length);
     assert.equal(new Set(enemies.map(e => e.name)).size, enemies.length);
+    if (theme === '6') {
+      assert.equal(enemies.filter(e => e.name === '空值体').length, 1);
+      assert.ok(!enemies.some(e => e.name.startsWith('空植体')));
+      const duck = enemies.find(e => e.name === '空值体（鸭）');
+      assert.equal(m.gd.enemy(duck.enemyKey).name, duck.name);
+      assert.ok(save(m, { ...rowFor(v, duck), enemyKey: 'enemy_is_2133_shdopl_b_5a76a431b1' }).error);
+    }
     const excluded = new Set(Object.values(m.gd.raw.enemies)
       .filter(e => e.acTypes?.length && e.acTypes.every(type => !m.crisis.allowedTypes.includes(type))).map(e => e.name.trim()));
     assert.ok(enemies.every(e => !excluded.has(e.name)));

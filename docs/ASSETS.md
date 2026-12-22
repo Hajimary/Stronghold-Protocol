@@ -34,8 +34,10 @@ optional decoration disappears. The UI never guesses `/assets/ui/` paths for mis
 ## Optional local enemy art for the five Integrated Strategies themes
 
 The host may supply its own enemy art under `public/assets` (the server's `/app/public/assets` in Docker).
-An icon uses `enemy/icon/<iconKey>.png`. A model uses `spine/enemy/<prefabKey>/` with a Spine 3.8 binary
-`.skel`, an `.atlas` of the same stem and all its PNG pages in that folder. Use the prefab key as the
+An icon uses `enemy/icon/<iconKey>.png` (use the prefab key when the source has no icon key).
+A host-rendered `<iconKey>.preview.png` may fill a missing portrait. An exact icon takes priority.
+A model uses `spine/enemy/<prefabKey>/` with a Spine 3.8 binary `.skel` or Spine 3.8 `.json`,
+an `.atlas` of the same stem and all its PNG pages in that folder. Use the prefab key as the
 stem when there is more than one skeleton. Atlas page names are simple filenames, with no directory or URL.
 Any declared page size must match the PNG dimensions. Linked, incomplete or incompatible sets are skipped.
 Icons and models are independent. A missing page does not hide a valid icon.
@@ -46,6 +48,22 @@ It parses clips and registers `enemies[prefabKey].spine` and `enemies[iconKey].i
 `/data/assets.json`. A model shares one content hash across its skeleton, atlas and pages.
 With the hash index disabled the view uses plain URLs. This optional layer neither fetches art nor
 writes the manifest or changes the simulation's enemies. Art stays out of Git.
+
+**Offline import (§37.497).** Extract the supplied ZIP using GB18030 for unflagged Chinese filenames.
+Run `node tools/import-rogue-art.mjs /path/to/csv /path/to/new-output` in a checkout with dependencies.
+The first argument contains `enemy_assets/models` and `enemy_assets/avatars`. The optional
+`错误排序补全/enemy_assets` contains `models_prts` and form-labelled fallback avatars. The importer
+resolves the main folders by the roster's prefab keys, retaining the actual atlas stems. It gives
+extensionless JSON skeletons their proper suffix and normalizes atlas size and premultiplication.
+Use the dedicated icons before page-wide defaults. Conflicting skeletons or validation errors stop
+the import before publication. The tool copies only supplied art. Independently rendered fallback
+portraits can be added afterwards. Merge the resulting `assets/` into the host's existing directory
+before restart, keeping all of its original files. Keep source CSVs, page text and caches outside public/.
+
+The December export covers 598 model folders. The six PRTS corrections share their skeletons with the
+main export. Its 593 supplied icons can be supplemented by seven previews rendered from those models.
+The neutral, sun and eclipse forms of 沉沦之人 share their files and use N, A and B clips respectively.
+The server binds numbered aliases only when a corresponding base model exists and no exact model wins.
 
 ## Optional Bellone walk (§37.471)
 

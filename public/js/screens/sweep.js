@@ -34,6 +34,7 @@ import { useStore, loadPref, savePref } from '../store.js';
 import { loadoutStore } from '../ui/loadoutSync.js';
 import { openGuide, guidePages } from '../ui/guide.js';
 import { t, N_ } from '../../../shared/i18n.js';
+import { rogueName } from '../../../shared/rogueWave.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
 const TAB_PREF = 'sweep.tab';
@@ -454,7 +455,7 @@ function EnemyCodex({ open, m, onClose, rogue }) {
   }, [scope, theme, all, rogue.catalog]);
   const grid = useRef(null);
   useEffect(() => { if (grid.current) grid.current.scrollTop = 0; }, [scope, theme, rank, q]);
-  const needle = q.trim().toLowerCase();
+  const needle = rogueName(q.trim()).toLowerCase();
   const list = pool.filter((e) => (rank === 'all' || e.rank === rank)
     && (!needle || [e.name, e.handbookIndex, e.codexName, e.key, e.page, e.stage?.title, ...raceNames(e)].some((s) => s && String(s).toLowerCase().includes(needle))));
   const selected = rogue.catalog?.byNativeKey.get(sel)?.codexName || sel;

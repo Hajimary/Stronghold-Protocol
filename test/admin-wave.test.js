@@ -552,12 +552,14 @@ for (const version of versions) {
     const before = m.nextEnemiesFor(a);
     const view = read(m, a);
     const themed = view.wave.enemies.filter(e => e.themes?.length);
-    assert.equal(themed.length, 926);
-    assert.equal(new Set(themed.map(e => e.name.trim())).size, 926);
-    assert.equal(new Set(themed.map(e => e.enemyKey)).size, 926);
+    assert.equal(themed.length, 925);
+    assert.equal(new Set(themed.map(e => e.name.trim())).size, 925);
+    assert.equal(new Set(themed.map(e => e.enemyKey)).size, 925);
+    assert.ok(!themed.some(e => e.name.startsWith('空植体')));
+    assert.ok(themed.some(e => e.name === '空值体（鸭）' && e.sourceKey === 'enemy_2133_shdopl_3'));
     assert.equal(themed.filter(e => e.leader).length, 113);
     assert.deepEqual(['1', '3', '4', '5', '6'].map(id => themed.filter(e => e.themes.includes(id)).length),
-      [175, 245, 309, 400, 379]);
+      [175, 245, 309, 400, 378]);
     assert.ok(themed.every(e => m.gd.enemy(e.enemyKey) && view.wave.routes.some(l => !l.onlyEnemy && e.fly === l.fly)));
     assert.ok(!themed.some(e => e.name === '淤困之茧'));
     const boss = themed.find(e => e.name === '卡德霍，黑流之源');

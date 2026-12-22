@@ -369,6 +369,10 @@ test('S.W.E.E.P.: rogue codex filters and lowest-stat entries stay scoped to bot
         await shot(c, `sweep-rogue-${id}`);
 
         await rank('全部');
+        await search('空植体（鸭）');
+        await c.page.waitForFunction(() => document.querySelector('.sw-cd__name')?.textContent.includes('空值体（鸭）'));
+        assert.equal(await c.page.$$eval(cards, (els) => els.length), 1, id);
+        assert.equal(await c.page.$eval('.sw-cd__prts', el => decodeURIComponent(el.href)), 'https://prts.wiki/w/空值体');
         await c.page.select(theme, '5');
         await search('浆果虫');
         await c.page.waitForFunction(() => document.querySelector('.sw-cd__name')?.textContent.includes('浆果虫'));

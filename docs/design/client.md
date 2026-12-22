@@ -491,6 +491,12 @@ Reduced motion or disabled theme animations keep a still pose. Prefer the instal
 A numeric variant may preview its base or an explicit alias with a visible label. This lookup never
 changes the battle key. Missing or unreadable models leave the icon or name visible.
 
+**Shared enemy art (§37.497).** The handbook, moderator list and commander shop accept both 空植体
+and 空值体 in search. Preserve the names of the individual forms and use the mapped PRTS title for
+the link. A shared page need not imply a shared pose. 沉沦之人, 艾穆拉伊，祝日降临 and 托斯卡特尔，末日敕令
+use the same skeleton with distinct portraits and clips. The preview and field use the same selection.
+A portrait exported from a local pose may stand in until the dedicated file is installed.
+
 **S.W.E.E.P. animation independence (§35.113).** The report, enemy codex, their detail panels and their Modal veils
 show content immediately, with no opacity entry animation. Paused or disabled animations must leave the report,
 its loading/error state, all tiles and newly selected details visible. Ready-data notifications keep the mounted

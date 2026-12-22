@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { N_, t } from '../../../shared/i18n.js';
 import { PHASE } from '../../../shared/constants.js';
+import { rogueName } from '../../../shared/rogueWave.js';
 import { data } from '../data.js';
 import { net } from '../net.js';
 import { store, useStore, emptyMatch } from '../store.js';
@@ -175,8 +176,9 @@ function Shop({ pub, w, send, busy }) {
   const available = w.spendLimit - w.spent;
   const save = rows => send({ action: 'save', rows });
   const availableTypes = [...new Set(w.enemies.flatMap(e => e.types))];
+  const needle = rogueName(query.trim());
   const visible = w.enemies.filter(e => (canElite || e.rank !== 'ELITE') && (!filter || e.theme === filter || e.types.includes(filter))
-    && (!price || e.price === price) && e.name.includes(query.trim()));
+    && (!price || e.price === price) && e.name.includes(needle));
   return html`<div class="cr-intro">
     <span>${t('剩余资金')} <b>◆ ${available}</b> / ${w.spendLimit}</span>
     <span>${t('普通')} ${w.normalCount} × 1 + ${t('精英')} ${w.eliteCount} × 3</span>

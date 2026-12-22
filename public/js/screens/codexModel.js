@@ -15,7 +15,7 @@ function hasLocal(local, sl) {
 // Never derive file paths from an id. The light manifest lookup keeps the heavy asset store off
 // the lobby's initial import graph. spineEntry below validates the selected record before use.
 export function resolveCodexModel(m, e, local = data.get('local')) {
-  const ids = [e?.prefabKey, e?.spine, e?.sourceKey, e?.key].filter(k => typeof k === 'string' && k.startsWith('enemy_'));
+  const ids = [e?.spine, e?.prefabKey, e?.sourceKey, e?.key].filter(k => typeof k === 'string' && k.startsWith('enemy_'));
   const base = ids.map(k => k.replace(/_\d+$/, '')).filter(k => !ids.includes(k));
   for (const key of [...ids, ...base]) {
     const row = m?.enemies?.[key];
@@ -29,9 +29,9 @@ export function resolveCodexModel(m, e, local = data.get('local')) {
 }
 
 // A source-only server still lists plain paths for missing files. Avoid handing an incomplete
-// atlas to pixi-spine. A model hash already covers all pages, so production needs no probes.
+// atlas to pixi-spine. Model hashes and host imports already verify every page.
 async function filesPresent(entry, signal) {
-  if (!entry.skel.startsWith('/assets/') || splitHashedPath(entry.skel).hash) return true;
+  if (entry.filesVerified || !entry.skel.startsWith('/assets/') || splitHashedPath(entry.skel).hash) return true;
   for (const path of [entry.skel, entry.atlas, ...(entry.textures || [])]) {
     if (!path.startsWith('/assets/')) return false;
     const res = await fetch(path, { method: 'HEAD', signal });

@@ -1,4 +1,4 @@
-// Spine 3.8 binary skeleton (.skel) inspection in Node, using the same parser
+// Spine 3.8 binary (.skel) and JSON skeleton inspection in Node, using the same parser
 // the client ships (@pixi-spine/runtime-3.8, a dependency of pixi-spine).
 //
 // We only need metadata: animation names + durations, event names, the times
@@ -217,6 +217,70 @@ export function parseSkel(bytes, atlasRegions) {
   } finally {
     unguardSpineCounts();
   }
+  return skelInfo(data, missing);
+}
+
+// The 3.8 reader advances to each draw-order slot and consumes weighted vertices by
+// their declared bone counts. Validate both before entering those loops.
+function checkJsonTables(root) {
+  const slots = new Map(root.slots.map((slot, i) => [slot.name, i]));
+  for (const [name, anim] of Object.entries(root.animations)) {
+    if (!name || Object.hasOwn(Object.prototype, name)) throw new Error('invalid clip name');
+    for (const frame of anim.drawOrder ?? anim.draworder ?? []) {
+      let previous = -1;
+      for (const move of frame.offsets ?? []) {
+        const index = slots.get(move.slot);
+        if (index === undefined || index <= previous || !Number.isInteger(move.offset)
+          || index + move.offset < 0 || index + move.offset >= slots.size) throw new Error('invalid draw order');
+        previous = index;
+      }
+    }
+  }
+  for (const skin of root.skins) for (const slot of Object.values(skin.attachments ?? {})) {
+    for (const part of Object.values(slot)) {
+      if (part.vertices == null) continue;
+      const v = part.vertices;
+      const length = part.uvs?.length ?? part.vertexCount * 2;
+      if (!Array.isArray(v) || !Number.isInteger(length) || length < 0 || length > 2 * SPINE_CAP.vertices) {
+        throw new Error('invalid vertices');
+      }
+      if (v.length === length) continue;
+      let i = 0;
+      for (let n = 0; n < length; n += 2) {
+        const count = v[i++];
+        if (!Number.isInteger(count) || count < 1 || count > root.bones.length) throw new Error('invalid vertex weights');
+        i += count * 4;
+      }
+      if (i !== v.length) throw new Error('truncated vertex weights');
+    }
+  }
+}
+
+/** Read a Spine 3.8 JSON export with the same atlas checks and clip metadata as a binary.
+ * @param {string} text
+ * @param {Set<string>} [atlasRegions]
+ * @returns {SkelInfo}
+ */
+export function parseSkelJson(text, atlasRegions) {
+  const root = JSON.parse(text);
+  if (!/^3\.8\.\d+$/.test(root?.skeleton?.spine) || root.skeleton.spine === '3.8.75'
+    || !Array.isArray(root.bones) || !root.bones.length || root.bones.length > SPINE_CAP.bones
+    || !Array.isArray(root.slots) || !root.slots.length || root.slots.length > SPINE_CAP.slots
+    || !Array.isArray(root.skins) || !root.skins.length || !root.animations || typeof root.animations !== 'object'
+    || Array.isArray(root.animations)) throw new Error('invalid Spine 3.8 JSON');
+  checkJsonTables(root);
+  const r = loadRuntime();
+  const missing = new Set();
+  const reader = new r.SkeletonJson(makeLoader(r, atlasRegions, missing));
+  guardSpineCounts(r);
+  try {
+    return skelInfo(reader.readSkeletonData(root), missing);
+  } finally {
+    unguardSpineCounts();
+  }
+}
+
+function skelInfo(data, missing) {
   const animations = data.animations.map((a) => a.name);
   const durations = {};
   const hits = {};

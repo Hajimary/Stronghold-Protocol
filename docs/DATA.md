@@ -477,7 +477,12 @@ the season's list. Compare rounded effective BE as in §9 with the matching ID's
 The response uses keys for native rows and inline stats for imported winners. The full supplement is outside
 static mounts, simulation data, wave generation and the match content hash.
 
-Explicit deployments use the same 926 model-backed names. The next-wave editor offers all five themes.
+Stage-local 空植体 names are normalized to 空值体 before grouping, keeping each suffix and the separate
+二重身 entry (§37.497). The two bare spellings become one row at 6,960 BE. Unmodified source names
+still identify old battle keys. A former winner no longer offered in the list remains resolvable by key.
+The PRTS title identifies a source page independently of the display name, icon and model.
+
+Explicit deployments use the same 925 model-backed names. The next-wave editor offers all five themes.
 The 危机降临 shop filters by the chosen theme and eligible ranks. `server/rogue/battle.js` reuses a winning
 seasonal key when that enemy can run independently. Other winners use a stable `enemy_is_…` key derived
 from the source ID and name, including forms sharing a source ID. These independent units use the selected

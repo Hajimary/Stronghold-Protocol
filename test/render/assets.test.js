@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   avatarUrl, portraitUrl, enemyIconUrl, tokenAvatarUrl, bondIconUrl, bandIconUrl, itemIconUrl, skillIconUrl, uiUrl,
   profIconUrl, subProfIconUrl, spineEntry, hasBackSpine, unitPictureUrl, bgmEntry, sfxUrl, unitSfxUrl, baseCharId,
-  validSpine, RefLru, createAssets, unloadSpineData, spinePages, spineDataWeight, SPINE_WEIGHT_MIN, SPINE_IDLE_BYTES,
+  validSpine, RefLru, createAssets, loadSpineData, unloadSpineData, spinePages, spineDataWeight, SPINE_WEIGHT_MIN, SPINE_IDLE_BYTES,
   SPINE_IDLE_GRACE_MS, SPINE_EVICT_DELAY_MS, SPINE_QUIET_DELAY_MS,
 } from '../../public/js/assets.js';
 
@@ -545,6 +545,45 @@ describe('createAssets store', () => {
   });
 });
 
+describe('Spine enemy setup poses', () => {
+  function mockLoader(t) {
+    const prev = globalThis.PIXI;
+    t.after(() => { if (prev === undefined) delete globalThis.PIXI; else globalThis.PIXI = prev; });
+    return (id, spineData) => {
+      globalThis.PIXI = { spine: {}, Assets: { load: async () => ({ spineData }) } };
+      return loadSpineData({ skel: '/assets/~123456789abcdef0/spine/' + id + '/body.skel' });
+    };
+  }
+
+  test('only select a unique named enemy skin if there is no default', async t => {
+    const load = mockLoader(t);
+    const skin = { name: 'Wizard' };
+    const other = { name: 'other' };
+    const model = { skins: [skin], animations: [] };
+    assert.equal((await load('op/char_001', { ...model })).defaultSkin, undefined);
+    assert.equal((await load('enemy/unit', { ...model, defaultSkin: other })).defaultSkin, other);
+    assert.equal((await load('enemy/unit', { ...model, skins: [skin, other] })).defaultSkin, undefined);
+    assert.equal((await load('enemy/unit', model)).defaultSkin, skin);
+  });
+
+  test('restore the hidden setup attachment of the two-clip sword only', async t => {
+    const load = mockLoader(t);
+    const id = 'enemy/enemy_2130_dyswrd';
+    const timeline = () => ({ slotIndex: 1, attachmentNames: [null] });
+    const model = { slots: [{}, { attachmentName: 'C_SwordTail' }], animations: [
+      { name: 'Default', duration: 0, timelines: [timeline()] },
+      { name: 'Die_2', duration: 0.5, timelines: [timeline()] },
+    ] };
+    const key = i => model.animations[i].timelines[0].attachmentNames[0];
+    await load('enemy/other', model);
+    await load(id, { ...model, animations: [...model.animations, { name: 'Idle' }] });
+    assert.equal(key(0), null);
+    await load(id, model);
+    assert.equal(key(0), 'C_SwordTail');
+    assert.equal(key(1), null);
+  });
+});
+
 describe('spine unload frees the atlas page images too', () => {
   // pixi-spine's atlas parser loads every page with loader.load({ src }): the decoded ImageBitmap stays in
   // PIXI.Assets.loader.promiseCache unless the page URL itself is unloaded (evicted models leaked ~0.8 MB each)
@@ -562,6 +601,7 @@ describe('spine unload frees the atlas page images too', () => {
     assert.deepEqual(spinePages(SP('x')), ['/assets/spine/x.png']);
     assert.deepEqual(spinePages({ skel: '/s/a.skel', textures: ['/s/a.png', '/s/a2.png'] }), ['/s/a.png', '/s/a2.png']);
     assert.deepEqual(spinePages({ skel: '/s/b.skel' }), ['/s/b.png']);
+    assert.deepEqual(spinePages({ skel: '/s/b.json' }), ['/s/b.png']);
     for (const junk of [null, 1, {}, { textures: [null, 3] }]) assert.deepEqual(spinePages(junk), []);
   });
 

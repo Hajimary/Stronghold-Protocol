@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getVersionData } from '../server/data.js';
+import { rogueName } from '../shared/rogueWave.js';
 import { buildRogueCodex, codexPower, loadRogueRoster } from '../server/rogue/codex.js';
 import { rogueBattleEnemies, rogueEnemy } from '../server/rogue/battle.js';
 import { buildRogueDetails } from '../tools/build-rogue-enemies.mjs';
@@ -41,21 +42,21 @@ for (const [version, yokaiPower] of [['act3autochess@V3_1', 4000], ['act3autoche
     const gd = { raw: data };
     const deployed = new Map(rogueBattleEnemies(gd).map(e => [e.name, rogueEnemy(gd, e.enemyKey)]));
     assert.equal(rows.size, catalog.length);
-    assert.equal(rows.size, 1022);
+    assert.equal(rows.size, 1021);
     assert.equal(rows.get('妖怪MKII').power, yokaiPower);
     assert.equal(rows.get('卡德霍，黑流之源').stats.atk, 900);
     assert.deepEqual(rows.get('冰爆源石虫').themes, ['1', '3', '4', '5', '6']);
     assert.deepEqual(['1', '3', '4', '5', '6'].map((k) => catalog.filter((r) => r.themes.includes(k)).length),
-      [175, 245, 309, 400, 379]);
+      [175, 245, 309, 400, 378]);
 
     const visible = variants.filter((v) => v.hasModel);
-    const pool = Map.groupBy(visible, (v) => v.name.trim());
+    const pool = Map.groupBy(visible, (v) => v.name.trim().replace(/^空植体/, '空值体'));
     const local = Map.groupBy(native, (e) => e.name.trim());
     assert.equal(rows.has('淤困之茧'), false);
     assert.equal(rows.get('雪怪小队破冰者').key, 'enemy_1069_icebrk_2');
     assert.equal(rows.get('雪怪小队破冰者').stats, undefined);
     const power = ({ id, stats: s }) => Math.round((s.maxHp + 5 * s.atk + 3 * s.def + 3 * s.res) / (data.enemies[id]?.beFactor ?? 1));
-    assert.equal(pool.size, 926);
+    assert.equal(pool.size, 925);
     for (const v of variants) if (!v.hasModel) assert.ok(!rows.has(v.name.trim()), v.name);
     for (const [name, group] of pool) {
       const row = rows.get(name);
@@ -80,7 +81,7 @@ for (const [version, yokaiPower] of [['act3autochess@V3_1', 4000], ['act3autoche
         assert.deepEqual(row.stage, { code: scenes[stage.scene].code, title: scenes[stage.scene].title });
       } else assert.equal(data.enemies[row.key].be, row.power);
     }
-    assert.equal([...rows.values()].filter(r => r.page).length, 926);
+    assert.equal([...rows.values()].filter(r => r.page).length, 925);
     assert.equal(rows.get('坎诺特').page, '坎诺特(黑流树海)');
     assert.equal(rows.get('萨卡兹悖谬裂变学徒').page, '萨卡兹悖谬裂变学徒(虚像)');
     assert.equal(rows.get('W').page, 'W(敌方)');
@@ -105,6 +106,38 @@ for (const [version, yokaiPower] of [['act3autochess@V3_1', 4000], ['act3autoche
     assert.equal(JSON.stringify([data.enemies, data.factions, data.waves, roster]), before);
   });
 }
+
+test('corrected forms use the six verified PRTS pages without renaming unrelated enemies or changing old keys', () => {
+  const raw = getVersionData('act3autochess@V3_1_1');
+  const catalog = buildRogueCodex(roster, raw);
+  const byName = new Map(catalog.map(row => [row.name, row]));
+  assert.ok(catalog.every(row => !row.name.startsWith('空植体') && !('sourceName' in row || 'legacy' in row)));
+  const forms = catalog.filter(row => row.name.startsWith('空值体'));
+  assert.equal(forms.length, 18);
+  for (const [page, names] of [
+    ['身形', ['身形sp', '身形s1']],
+    ['痛楚化身', ['痛楚化身2', '痛楚化身3']],
+    ['“中点”', ['“中点”A', '“中点”B', '“中点”C']],
+    ['萨卡兹迷宫归乡者', ['温迪戈大盾']],
+    ['空值体', [...forms.map(row => row.name), '二重身']],
+    ['沉沦之人', ['艾穆拉伊，祝日降临', '托斯卡特尔，末日敕令']],
+  ]) {
+    for (const name of names) assert.equal(byName.get(name).page, page, name);
+  }
+  assert.equal(rogueName('空植体（鸭）'), '空值体（鸭）');
+  assert.equal(rogueName('二重身'), '二重身');
+  assert.equal(byName.get('空值体').key, 'enemy_2133_shdopl');
+  assert.equal(byName.get('空值体').power, 6960);
+  assert.equal(byName.get('空值体').applyWay, 'MELEE');
+  const gd = { raw };
+  const pool = new Map(rogueBattleEnemies(gd).map(e => [e.name, e.enemyKey]));
+  assert.equal(pool.get('空值体（鸭）'), 'enemy_is_2133_shdopl_3_e6323724c6');
+  assert.equal(pool.get('空值体（原型机）'), 'enemy_is_2133_shdopl_3_cbbd37f4d5');
+  const legacy = rogueEnemy(gd, 'enemy_is_2133_shdopl_b_5a76a431b1');
+  assert.equal(legacy.name, '空值体');
+  assert.equal(legacy.applyWay, 'NONE');
+  assert.ok(![...pool.values()].includes(legacy.key));
+});
 
 test('a hidden minimum cannot leak a theme, a power tie keeps the native row, and lower power wins across IDs', () => {
   const stats = (maxHp, atk) => ({ maxHp, atk, def: 0, res: 0 });

@@ -24,6 +24,7 @@ async function openEditor(t, bossHealth = null) {
     scale: { scaleRound: round, hpMul: 1, atkMul: 1, defMul: 1, resMul: 1, speedMul: 1, aspdAdd: 0 },
     enemies: [{ name: '假想敌：铳', enemyKey: 'enemy_gun', leader: true, fly: false },
       { name: '源石虫', enemyKey: 'enemy_slug', themes: ['1', '3'], fly: false },
+      { name: '空值体（鸭）', enemyKey: 'enemy_is_duck', sourceKey: 'enemy_2133_shdopl_3', themes: ['6'], imported: true, fly: false },
       { name: '扎罗，“狼之主” ', enemyKey: 'enemy_is_wolf', sourceKey: 'enemy_wolf', themes: ['3'], imported: true, leader: true, fly: false }] };
   const edits = [];
   await page.setRequestInterception(true);
@@ -85,6 +86,8 @@ test('admin next wave: one focus frame, name and ID filtering, rank and selectio
   };
   assert.deepEqual(await query('假想敌:铳'), ['假想敌：铳']);
   assert.deepEqual(await query('扎罗 狼之主'), ['扎罗，“狼之主”']);
+  assert.deepEqual(await query('空植体（鸭）'), ['空值体（鸭）']);
+  assert.deepEqual(await query('空值体'), ['空值体（鸭）']);
   assert.deepEqual(await query('  ENEMY_SLUG '), ['源石虫']);
   const themes = '.aw-picker select[aria-label="敌人分类"]';
   assert.equal((await page.$$eval(themes + ' option', list => list.map(o => o.value))).length, 7);

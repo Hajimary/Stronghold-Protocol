@@ -4,13 +4,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseAtlas } from '../../tools/assets/atlas.mjs';
 import { validate, pngSize } from '../../tools/assets/formats.mjs';
-import { parseSkel } from '../../tools/assets/skel.mjs';
+import { parseSkel, parseSkelJson } from '../../tools/assets/skel.mjs';
 import { resolveRoles } from '../../tools/assets/anim-roles.mjs';
 import { loadRogueRoster } from '../rogue/codex.js';
 
 const MODELS = 'assets/spine/enemy';
 const ICONS = 'assets/enemy/icon';
-const limits = { atlas: 1024 * 1024, png: 16 * 1024 * 1024, skel: 8 * 1024 * 1024 };
+const limits = { atlas: 1024 * 1024, png: 16 * 1024 * 1024, skel: 8 * 1024 * 1024, json: 8 * 1024 * 1024 };
 
 // A directory, including any component below public/, must be a real directory, never a link.
 async function children(root, rel) {
@@ -34,12 +34,13 @@ async function readFile(dir, name, kind) {
 async function readModel(root, id) {
   const rel = MODELS + '/' + id;
   const entries = await children(root, rel);
-  const skeletons = entries.filter(d => d.isFile() && /^[a-z0-9_-]+\.skel$/.test(d.name));
+  const skeletons = entries.filter(d => d.isFile() && /^[a-z0-9_-]+\.(?:skel|json)$/.test(d.name));
   // A model need not share its directory's name, but the client resolves the atlas from the skeleton.
-  const file = skeletons.find(d => d.name === id + '.skel') || (skeletons.length === 1 && skeletons[0]);
+  const file = skeletons.find(d => d.name === id + '.skel') || skeletons.find(d => d.name === id + '.json')
+    || (skeletons.length === 1 && skeletons[0]);
   if (!file) throw new Error('missing or ambiguous skeleton');
   const dir = path.join(root, rel);
-  const atlas = file.name.replace(/\.skel$/, '.atlas');
+  const atlas = file.name.replace(/\.(?:skel|json)$/, '.atlas');
   const { pages } = parseAtlas((await readFile(dir, atlas, 'atlas')).toString('utf8'));
   const textures = [];
   const regions = new Set();
@@ -53,18 +54,20 @@ async function readModel(root, id) {
     for (const region of p.regions) regions.add(region.trim());
   }
   if (new Set(textures).size !== textures.length) throw new Error('duplicate atlas page');
-  const sk = parseSkel(await readFile(dir, file.name, 'skel'), regions);
+  const sk = file.name.endsWith('.json')
+    ? parseSkelJson((await readFile(dir, file.name, 'json')).toString('utf8'), regions)
+    : parseSkel(await readFile(dir, file.name, 'skel'), regions);
   if (!/^3\.8\./.test(sk.version) || !sk.animations.length || sk.missingRegions.length) throw new Error('incompatible skeleton or atlas');
   const anims = resolveRoles(sk.animations, { durations: sk.durations, numberedSkills: true });
   return {
-    skel: '/' + rel + '/' + file.name, atlas: '/' + rel + '/' + atlas, textures,
+    skel: '/' + rel + '/' + file.name, atlas: '/' + rel + '/' + atlas, textures, filesVerified: true,
     pma: pages.every(p => p.fields.pma === 'true'), anims,
     animations: sk.durations, hits: sk.hits, events: sk.events, bounds: sk.bounds,
   };
 }
 
-async function readIcon(root, id) {
-  const file = id + '.png';
+async function readIcon(root, id, preview) {
+  const file = id + (preview ? '.preview.png' : '.png');
   await readFile(path.join(root, ICONS), file, 'png');
   return '/' + ICONS + '/' + file;
 }
@@ -74,7 +77,10 @@ export async function enemyArtCandidates(root) {
   const [models, icons] = await Promise.all([children(root, MODELS), children(root, ICONS)]);
   const files = [];
   for (const d of models) if (d.isDirectory() && /^enemy_\d+_[a-z0-9_]+$/i.test(d.name)) files.push({ id: d.name, kind: 'spine' });
-  for (const d of icons) if (d.isFile() && /^enemy_\d+_[a-z0-9_]+\.png$/i.test(d.name)) files.push({ id: d.name.slice(0, -4), kind: 'icon' });
+  for (const d of icons) {
+    const match = /^(enemy_\d+_[a-z0-9_]+)(\.preview)?\.png$/i.exec(d.name);
+    if (d.isFile() && match) files.push({ id: match[1], kind: 'icon', ...(match[2] ? { preview: true } : {}) });
+  }
   return files.length ? files : null;
 }
 
@@ -85,17 +91,31 @@ export async function readEnemyArt(root, files, enemies, log) {
   const allowed = { spine: new Set(), icon: new Set() };
   for (const v of (await loadRogueRoster()).variants) if (v.hasModel) {
     allowed.spine.add(v.prefabKey);
-    if (v.iconKey) allowed.icon.add(v.iconKey);
+    allowed.icon.add(v.iconKey || v.prefabKey);
   }
   const result = [];
-  // Keep memory and disk use bounded even when a host has installed every model.
-  for (const { id, kind } of candidates) {
-    if (!allowed[kind].has(id)) continue;
+  // A locally rendered portrait is only used if no valid dedicated portrait exists.
+  candidates.sort((a, b) => Number(!!a.preview) - Number(!!b.preview));
+  async function inspect({ id, kind, preview }) {
+    if (!allowed[kind].has(id)) return null;
     try {
-      const value = kind === 'icon' ? await readIcon(root, id) : await readModel(root, id);
-      result.push({ id, kind, value });
+      const value = kind === 'icon' ? await readIcon(root, id, preview) : await readModel(root, id);
+      return { id, kind, value };
     } catch (e) {
       log.warn?.(`[assets] skipped optional ${kind} for ${id} (${e.code || e.message})`);
+      return null;
+    }
+  }
+  // Overlap file reads without loading the whole roster into memory. Preserve the priority
+  // order even if a preview's read finishes before its matching dedicated portrait.
+  const icons = new Set();
+  const batch = 6;
+  for (let i = 0; i < candidates.length; i += batch) {
+    const checked = await Promise.all(candidates.slice(i, i + batch).map(inspect));
+    for (const item of checked) {
+      if (!item || (item.kind === 'icon' && icons.has(item.id))) continue;
+      result.push(item);
+      if (item.kind === 'icon') icons.add(item.id);
     }
   }
   return result;

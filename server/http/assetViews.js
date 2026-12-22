@@ -25,6 +25,8 @@ import { MINER, UNITED } from '../../shared/united.js';
 import { hash16 } from './assetIndex.js';
 import { noopLog } from './config.js';
 import { enemyArtCandidates, readEnemyArt } from './optionalEnemyArt.js';
+import { bindEnemyAliases, bindEnemyForms } from '../rogue/art.js';
+import { loadRogueRoster } from '../rogue/codex.js';
 import { mergeLocalChars } from '../plugins/artReferences.js';
 export { mergeLocalChars } from '../plugins/artReferences.js';
 
@@ -45,15 +47,16 @@ export function relOf(url) {
   return segs.join('/');
 }
 
-/** Is `o` a Spine object of data/assets.json (`{ skel: '/….skel', atlas, textures? }`)? */
-const isSpine = (o) => isObj(o) && typeof o.skel === 'string' && o.skel.startsWith('/') && /\.skel$/.test(o.skel);
+/** Both binary and JSON skeletons resolve their atlas and textures relative to one hashed URL. */
+const skeletonExt = /\.(?:skel|json)$/;
+const isSpine = (o) => isObj(o) && typeof o.skel === 'string' && o.skel.startsWith('/') && skeletonExt.test(o.skel);
 
 /** The URLs of a Spine object: skeleton, atlas, pages (the `<skel name>.png` when it lists none). */
 function spineUrls(o) {
   const out = [o.skel];
   if (typeof o.atlas === 'string' && o.atlas) out.push(o.atlas);
   const pages = Array.isArray(o.textures) ? o.textures.filter((u) => typeof u === 'string' && u) : [];
-  out.push(...(pages.length ? pages : [o.skel.replace(/\.skel$/, '.png')]));
+  out.push(...(pages.length ? pages : [o.skel.replace(skeletonExt, '.png')]));
   return out;
 }
 
@@ -207,9 +210,17 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
         log.warn?.(`[assets] optional enemy art unavailable (${e.message})`);
         return [];
       });
+      const added = new Set();
       for (const { id, kind, value } of enemyArt) {
         const entry = doc.enemies[id] ??= {};
-        if (!entry[kind]) { entry[kind] = value; customArt = true; }
+        if (entry[kind]) continue;
+        entry[kind] = value;
+        if (kind === 'spine') added.add(id);
+        customArt = true;
+      }
+      if (added.size) {
+        bindEnemyForms(doc.enemies, added);
+        bindEnemyAliases(doc.enemies, (await loadRogueRoster()).variants);
       }
     }
     if (!indexed && !localStat && !customArt) return null;

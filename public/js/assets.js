@@ -714,6 +714,22 @@ export async function loadSpineData(entry, opts) {
   const res = await PIXI.Assets.load(entry.skel);
   const data = res && (res.spineData || res);
   if (!data || !Array.isArray(data.animations)) throw new Error(`bad spine data: ${entry.skel}`);
+  // A named skin can be the only set of attachments (术师组长, Wizard). Set it before
+  // either a handbook or a battle actor copies the setup pose from this shared data.
+  if (entry.skel.includes('/spine/enemy/') && !data.defaultSkin && data.skins?.length === 1) {
+    data.defaultSkin = data.skins[0];
+  }
+  // This two-clip 敛傲 export explicitly detaches its only visible setup slot in
+  // Default. Restore just that key. Leave Die_2 and any future full model untouched.
+  if (entry.skel.includes('/spine/enemy/enemy_2130_dyswrd/') && data.animations.length === 2
+    && data.animations.some(a => a.name === 'Die_2' && a.duration === 0.5)) {
+    const pose = data.animations.find(a => a.name === 'Default' && a.duration === 0);
+    for (const t of pose?.timelines ?? []) {
+      const slot = data.slots?.[t.slotIndex];
+      if (slot?.attachmentName === 'C_SwordTail' && t.attachmentNames?.length === 1
+        && t.attachmentNames[0] === null) t.attachmentNames[0] = slot.attachmentName;
+    }
+  }
   return data;
 }
 
@@ -733,7 +749,7 @@ export function forgetPendingSpine(entry, keep) {
   if (!skel || !cache || typeof cache !== 'object') return 0;
   const done = (u) => { try { return !!PIXI.Assets.cache?.has?.(u); } catch { return true; } };
   if (done(skel)) return 0;
-  const atlas = (typeof entry.atlas === 'string' && entry.atlas) || skel.replace(/\.skel$/, '.atlas');
+  const atlas = (typeof entry.atlas === 'string' && entry.atlas) || skel.replace(/\.(?:skel|json)$/, '.atlas');
   const urls = (done(atlas) ? [skel] : [skel, atlas, ...spinePages(entry)]).filter((u) => !(keep && keep.has(u)));
   let n = 0;
   // the loader keys its cache by the resolved URL: the manifest path itself, or that path made absolute
@@ -786,7 +802,7 @@ export function spinePages(entry) {
   const list = Array.isArray(entry.textures) ? entry.textures.filter((u) => str(u)) : [];
   if (list.length) return list;
   const skel = str(entry.skel);
-  return skel ? [skel.replace(/\.skel$/, '.png')] : [];
+  return skel ? [skel.replace(/\.(?:skel|json)$/, '.png')] : [];
 }
 
 /**
@@ -812,7 +828,7 @@ export function unloadSpineData(entry, _value, keep) {
   const PIXI = globalThis.PIXI;
   const skel = entry && entry.skel;
   if (!skel || !PIXI?.Assets?.unload) return undefined;
-  const atlas = (typeof entry.atlas === 'string' && entry.atlas) || skel.replace(/\.skel$/, '.atlas');
+  const atlas = (typeof entry.atlas === 'string' && entry.atlas) || skel.replace(/\.(?:skel|json)$/, '.atlas');
   const loader = PIXI.Assets.loader;
   const pending = [];
   const unload = (url, direct) => {
