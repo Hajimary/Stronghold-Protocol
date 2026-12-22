@@ -1,0 +1,52 @@
+/* The guard channel lives above the current screen, below modal dialogs. */
+.team-voice {
+  --tv-h: max(30px,.45rem);
+  position: absolute; z-index: 35; left: 50%; top: calc(var(--sa-t,0px) + .38rem);
+  transform: translateX(-50%); display: flex; align-items: center; gap: 1px;
+  font: 600 max(12px,calc(.17 * var(--t,1rem)))/1.3 var(--font, sans-serif); color: #f2eaff;
+  background: #2b223c; border: 1px solid #af90dd; border-radius: .08rem;
+  box-shadow: 0 2px 9px #09071342;
+}
+.team-voice button {
+  display: flex; align-items: center; justify-content: center; gap: .055rem; height: var(--tv-h);
+  padding-inline: max(6px,.1rem); background: #201930; border-radius: .06rem;
+  border: 0; color: inherit; font: inherit; white-space: nowrap; cursor: pointer;
+}
+.team-voice button:hover, .team-voice button[aria-expanded="true"] { background: #51406a; }
+.team-voice button:disabled { opacity: .5; cursor: default; }
+.team-voice .icon { width: max(16px,.24rem); height: max(16px,.24rem); flex: none; }
+.team-voice .tv-menu { border-left: 1px solid #806aa4; }
+.tv-talk { touch-action: none; user-select: none; -webkit-touch-callout: none; }
+.tv-talk kbd { color: #dec4ff; font: inherit; }
+.team-voice[data-mic="waiting"] .tv-talk { color: #fed290; }
+.team-voice[data-mic="on"] .tv-talk, .team-voice[data-mic="on"] .tv-talk kbd { color: #122723; background: #86ffd7; }
+.tv-panel, .tv-speakers {
+  position: absolute; top: calc(100% + .08rem); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: min(75vw, max(230px,3.6rem));
+}
+.tv-panel { padding: .12rem; border: 1px solid #9876c5; background: #181225f7; border-radius: .08rem; }
+.tv-panel > div { display: flex; align-items: center; gap: .08rem; padding: .05rem; }
+.tv-panel button { background: #403057; margin-left: auto; }
+.tv-panel button[aria-pressed="true"] { color: #ffbfaa; }
+.tv-panel p { color: #c8bddc; padding: .08rem; font-weight: normal; }
+.tv-panel span, .tv-speakers span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.tv-speakers { pointer-events: none; }
+.tv-speakers span { display: block; padding: .045rem .12rem; background: #101925df; border-radius: .05rem; }
+.tv-speakers .icon { margin-right: .08rem; vertical-align: middle; }
+.tv-speakers, .tv-panel [data-speaking="true"] { color: #86ffd7; }
+.cr-screen ~ .team-voice { top: calc(var(--sa-t,0px) + .37rem); }
+.gm ~ .team-voice {
+  top: calc(var(--sa-t,0px) + 1.13rem); left: calc(var(--sa-l,0px) + .22rem);
+  transform: none; --tv-h: max(26px,.52rem);
+}
+.gm ~ .team-voice :is(.tv-panel,.tv-speakers) { left: 0; transform: none; }
+.gm ~ .team-voice .tv-talk span { display: none; }
+.gm ~ .team-voice .tv-talk kbd { max-width: .44rem; text-overflow: ellipsis; overflow: hidden; }
+@media (max-width: 960px), (max-height: 510px) {
+  .team-voice { --tv-h: 28px; }
+  .tv-talk span, .gm ~ .team-voice .tv-talk kbd { display: none; }
+  .cr-screen ~ .team-voice { top: calc(var(--sa-t,0px) + .12rem); }
+  .cr-screen .cr-who { max-width: 19%; }
+  .gm ~ .team-voice { left: calc(var(--sa-l,0px) + .05rem); }
+  .gm ~ .team-voice button { padding-inline: 5px; }
+}

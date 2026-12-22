@@ -3,6 +3,7 @@
 
 import { BOND_LAYER_CAP, ROOM_DIFFICULTIES, NAME_MAX_LEN, ROOM_CODE_LEN, MAX_SEATS, EMOTES, GEO, CRISIS_MAX_POINTS, REHEARSAL_MAX_CANDIDATES } from './constants.js';
 import { crisisFreeSlots } from './crisisSchedule.js';
+import { isVoiceAudio } from './teamVoice.js';
 import { isDroppableChess } from './standIn.js';
 import { diySlotIds, validateDiyPicks } from './diy.js';
 import { cultivatedStats, isPotential, isCultivate, POTENTIAL_DEFAULT, CULTIVATE_DEFAULT, hasPotentialData } from './potential.js';
@@ -560,6 +561,8 @@ export const C2S = {
   'p2p.enable': { enabled: isBool },
   'p2p.signal': { epoch: isId, to: isId, description: isPeerDescription, candidate: isPeerCandidate, $optional: ['description', 'candidate'] },
   'p2p.ready': { epoch: isId, ready: isBool, seq: (v) => Number.isSafeInteger(v) && v >= 0 },
+  'voice.listen': { matchId: isId, enabled: isBool },
+  'voice.frame': { matchId: isId, audio: isVoiceAudio },
   'room.leave': {},
   'room.ready': { ready: isBool },
   // Queue a co-op party. An initial proposal omits until. A response names the displayed vote so
@@ -744,6 +747,7 @@ export const C2S = {
 export const S2C = [
   'welcome', 'ok', 'error', 'pong',
   'p2p.config', 'p2p.signal', 'p2p.frame',
+  'voice.frame', // { matchId, from: playerId, audio } to listening human guards in this match only
   'room.state', 'room.closed',
   'm.public', 'm.private', 'm.field', 'm.toast', 'm.ticker', 'm.emote', 'm.result',
   'm.crisis',

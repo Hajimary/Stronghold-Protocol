@@ -17,6 +17,7 @@ import { bountyText, bountyCard } from '../choices.js';
 import { bandProgressView } from '../bandProgress.js';
 import { commandBondOverrides, commandView, commandDraftView } from '../bandCommands.js';
 import { commandDisplayEffects } from '../../../shared/commandDisplay.js';
+import { privateCrisisBallot } from '../crisis.js';
 
 export class PlayerViews {
   /**
@@ -134,9 +135,11 @@ export class PlayerViews {
     for (const { r, c, piece } of boardOrder(this.board)) board.push(this.pieceView(piece, [r, c]));
     // a boss round's prep: the partner's board on its half of the boss field (Match.bossMateView, item 51)
     const bossMate = typeof this.m.bossMateView === 'function' ? this.m.bossMateView(this) : null;
+    const crisisBallot = privateCrisisBallot(this.m, this);
     return {
       t: 'm.private',
       playerId: this.playerId,
+      ...(crisisBallot ? { crisisBallot } : {}),
       ...(Number.isInteger(this.aiTakeoverRound) ? { aiTakeoverRound: this.aiTakeoverRound } : {}),
       seat: this.seat,
       alive: this.alive,

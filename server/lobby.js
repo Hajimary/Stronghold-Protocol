@@ -255,6 +255,7 @@ import { getData as defaultGetData, lookup } from './data.js';
 import { Match as DefaultMatch } from './match/Match.js';
 import { KITTED_CHARS } from './sim/content/kits/index.js';
 import { PeerRelay } from './peerRelay.js';
+import { relayTeamVoice, syncTeamVoice } from './teamVoice.js';
 
 const VANILLA_KITTED = new Set(KITTED_CHARS);
 import { isContentHash } from '../shared/plugins/identity.js';
@@ -823,6 +824,10 @@ export class Lobby {
    */
   onMessage(session, msg) {
     if (this.adminObservers.has(session)) return this.adminObservers.handle(session, msg);
+    if (msg?.t === 'voice.listen' || msg?.t === 'voice.frame') {
+      relayTeamVoice(this, session, msg);
+      return OK;
+    }
     // Transport handshakes/leases belong to the live socket, independently of a plugin match's IPC queue.
     // In particular, an old queued enable must never opt a replacement socket into peer delivery.
     if (msg?.t === 'p2p.enable' || msg?.t === 'p2p.signal' || msg?.t === 'p2p.ready') return this.handleMessage(session, msg);
@@ -2398,8 +2403,10 @@ export class Lobby {
     const data = this.broadcastRoom(room, msg, encoded);
     if (data == null) return;
     this.adminObservers.broadcast(room, ctx.match, msg, data);
-    if (msg.t === 'm.public') ctx.lastPublic = data;
-    else if (msg.t === 'm.result') ctx.sharedResult = data;
+    if (msg.t === 'm.public') {
+      ctx.lastPublic = data;
+      if (room.difficulty === 'CRISIS') syncTeamVoice(ctx, msg);
+    } else if (msg.t === 'm.result') ctx.sharedResult = data;
   }
 
   /**

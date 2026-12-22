@@ -50,8 +50,8 @@ describe('rebindable shortcuts (设置 → 快捷键)', { skip: !ENABLED && 'set
       await page.waitForFunction(() => !document.querySelector('.modal__box')?.getAnimations().some((a) => a.playState === 'running'));
       await page.$eval('.set-keys', (el) => el.scrollIntoView({ block: 'start' }));
       await page.screenshot({ path: `${OUT}/hotkeys-desktop.png` });
-      assert.deepEqual(await page.$$eval('.set-key[data-action]', (els) => els.map((el) => el.textContent.trim())), ['W', 'R', 'F', 'D', 'Q', 'X', 'Space'],
-        'the defaults include W to buy');
+      assert.deepEqual(await page.$$eval('.set-key[data-action]', (els) => els.map((el) => el.textContent.trim())), ['W', 'R', 'F', 'D', 'Q', 'X', 'Space', 'V'],
+        'the defaults include W to buy and V for push-to-talk');
 
       // Swap retreat onto X (sell's key): sell takes the old Q, and the line under the list says so.
       await page.click('.set-key[data-action="retreat"]');
@@ -66,6 +66,12 @@ describe('rebindable shortcuts (设置 → 快捷键)', { skip: !ENABLED && 'set
       assert.equal(await keyOf(page, 'sell'), 'X');
       assert.match(await note(page), /已恢复默认快捷键/);
       assert.equal(await page.$eval('.set-keys__reset', (el) => el.disabled), true, '恢复默认 is off at the defaults');
+
+      await page.click('.set-key[data-action="pushToTalk"]');
+      await page.waitForSelector('.set-key.is-waiting[data-action="pushToTalk"]');
+      await page.keyboard.press('KeyT');
+      await keyIs(page, 'pushToTalk', 'T');
+      assert.match(await note(page), /「按住说话（危机降临）」已改为 T/);
 
       // keyboard only: Enter on the focused key waits; Esc ends the wait and the dialog stays open
       await page.focus('.set-key[data-action="retreat"]');
@@ -111,8 +117,10 @@ describe('rebindable shortcuts (设置 → 快捷键)', { skip: !ENABLED && 'set
       await page.click('[data-settings-tab="controls"]');
       await page.waitForSelector('.modal .set-keys', { visible: true });
       assert.equal(await keyOf(page, 'retreat'), 'W');
+      assert.equal(await keyOf(page, 'pushToTalk'), 'T');
       await page.click('.set-keys__reset');
       await keyIs(page, 'retreat', 'Q');
+      assert.equal(await keyOf(page, 'pushToTalk'), 'V');
       assert.deepEqual(problems, []);
     } finally { await page.close(); }
   });
@@ -136,7 +144,7 @@ describe('rebindable shortcuts (设置 → 快捷键)', { skip: !ENABLED && 'set
         return { scroll: body.scrollWidth, client: body.clientWidth, left: b.left, right: b.right, rows: rows.map((r) => [r.left, r.right, r.width]) };
       });
       assert.ok(box.scroll <= box.client, `no horizontal scroll in the dialog (${box.scroll} > ${box.client})`);
-      assert.equal(box.rows.length, 8, 'seven shortcuts and the fixed Esc');
+      assert.equal(box.rows.length, 9, 'eight shortcuts and the fixed Esc');
       for (const [l, r, w] of box.rows) assert.ok(l >= box.left - 0.5 && r <= box.right + 0.5 && w > 0, `a row inside the dialog: ${l}–${r}`);
       assert.equal(new Set(box.rows.map(([l]) => Math.round(l))).size, 1, 'one column at phone width');
       await page.$eval('.set-keys__more', (el) => el.scrollIntoView({ block: 'start' }));

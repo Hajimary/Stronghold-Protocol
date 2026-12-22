@@ -94,10 +94,24 @@
 .cr-history > div > div { display: flex; flex-wrap: wrap; gap: .04rem .09rem; margin-top: .03rem; max-height: 5em; overflow: auto; }
 .cr-history span { font-size: .92em; line-height: 1.35; padding: .03rem .08rem; background: #3c334f; }
 .cr-history .is-last { background: #d3beff; color: #21152c; }
+.cr-ballots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: .1rem; font-size: max(11px,.94em); }
+.cr-ballot {
+  display: flex; gap: .07rem; align-items: center; padding: .07rem .12rem;
+  background: #211c33; color: #cec6de; border-left: 2px solid #78678e;
+}
+.cr-ballot[data-voted=true] { background: #203047; border-color: #94cef1; }
+.cr-ballot b { flex: none; color: #b8e6ff; }
+.cr-voter, .cr-ballot strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cr-voter { max-width: 43%; }
+.cr-ballot strong { flex-shrink: .5; }
+.cr-ballot[data-voted=true] strong { color: #fff; }
 .cr-screen .cr-pick[data-banned] { background: #452336; color: #ffa8a8; text-decoration: line-through; opacity: .85; }
 .cr-columns .cr-picks { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .cr-columns .cr-pick { min-height: max(48px, .86rem); }
 .cr-columns .cr-pick:not([data-banned]):disabled { opacity: .74; }
+.cr-columns .cr-pick[data-votes]:disabled { opacity: 1; }
+.cr-columns .cr-pick[data-votes]::after { display: none; }
+.cr-pick .cr-vote-count { margin-left: auto; padding: .03rem .09rem; color: #15223a; background: #b8e6ff; white-space: nowrap; border-radius: 3px; font-size: .92em; }
 .cr-ban-note { color: #d2cae1; font-size: .92em; }
 .cr-lock { background: #482e31; color: #ffd3a4; padding: .08rem .12rem; line-height: 1.35; }
 .cr-editor { overflow-y: auto; overscroll-behavior: contain; }
@@ -158,6 +172,10 @@
 .cr-trail circle { fill: #ffce73; stroke: #301e2a; stroke-width: .05; }
 
 @media (max-width: 960px), (max-height: 510px) {
+  .cr-ballot { display: grid; grid-template-columns: max-content minmax(0,1fr); row-gap: .03rem; line-height: 1.2; }
+  .cr-voter { max-width: none; }
+  .cr-ballot span[aria-hidden] { display: none; }
+  .cr-ballot strong { grid-column: 1 / -1; }
   .cr-columns .cr-picks { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .cr-columns .cr-pick { min-height: 36px; }
   .cr-history > div { padding: .04rem .07rem; }

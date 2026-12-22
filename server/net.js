@@ -4,7 +4,7 @@
 //   * Session objects (playerId, secret reconnect token, name, bound socket, connection state) and the
 //     SessionRegistry that resolves reconnect tokens and expires sessions after the reconnect window (10 min; the
 //     lobby may extend it per session via `session.resumeWindowMs` — a solo run: 24 h, see server/lobby.js).
-//   * Per-connection pipeline: token-bucket rate limit (40 msg/s) → JSON decode → schema validation
+//   * Per-connection pipeline: rate limit (40 msg/s, voice packets separately) and JSON decode → schema validation
 //     (shared/protocol.js) → `hello`/`ping` handling → dispatch to the lobby handler → `ok`/`error`
 //     reply echoing the request id (`rid`). Intents whose answer is a large state resend (`g.watch` →
 //     m.field) also draw from a second, much smaller bucket (2/s, burst 6), so one socket cannot turn
@@ -45,6 +45,7 @@ import { prepareStateFrame, negotiateStateDelta, resetStateDelta, setStateDeltaR
 import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import { C2S, validateC2S } from '../shared/protocol.js';
+import { VOICE_RATE, VOICE_SAMPLES } from '../shared/teamVoice.js';
 import { ERR, ERR_TEXT, NAME_MAX_LEN, PROTOCOL_VERSION } from '../shared/constants.js';
 
 /** Tunables (all overridable through the Network / SessionRegistry constructors). */
@@ -517,6 +518,8 @@ class Connection {
     /** @type {Session | null} */
     this.session = null;
     this.bucket = new TokenBucket(opts.ratePerSec, opts.rateBurst, now);
+    // A short burst tolerates jitter. Talking cannot consume the player's game command budget.
+    this.voice = new TokenBucket(VOICE_RATE / VOICE_SAMPLES, 5, now);
     this.heavy = new TokenBucket(opts.heavyPerSec, opts.heavyBurst, now);
     this.dropWindowAt = now;
     this.drops = 0;
@@ -531,8 +534,8 @@ class Connection {
   }
 }
 
-/** Frames larger than this are not parsed just to echo a rid on a RATE error (CPU guard). */
-const PEEK_RID_MAX_BYTES = 2048;
+/** Only small text frames can be parsed before rate limiting (voice routing and RATE reply rid). */
+const PEEK_MAX_BYTES = 2048;
 
 /** Owns every live socket; turns frames into validated messages for the handler. */
 export class Network {
@@ -625,20 +628,26 @@ export class Network {
     conn.alive = true;
     if (conn.session && conn.session.ws === conn.ws) conn.session.lastSeen = now;
 
-    if (!conn.bucket.take(now)) {
+    const small = !isBinary && data.length <= PEEK_MAX_BYTES;
+    let msg = small ? decodeFrame(data) : undefined;
+    const voice = conn.session && msg?.t === 'voice.frame';
+    if (!(voice ? conn.voice : conn.bucket).take(now)) {
       if (now - conn.dropWindowAt >= 1000) { conn.dropWindowAt = now; conn.drops = 0; }
       if (++conn.drops > this.opts.abuseDropsPerSec) {
         this.log.warn(`[net] closing flooding socket ${conn.ip}`);
         conn.close(CLOSE.POLICY, 'rate limit');
         return;
       }
-      this.reply(conn, errorMsg(ERR.RATE, peekRid(data, isBinary)));
+      // Audio is disposable. Do not surface jitter as an unhandled gameplay error.
+      if (!voice || validRid(msg.rid)) this.reply(conn, errorMsg(ERR.RATE, msg?.rid));
       return;
     }
 
     if (isBinary) { this.reply(conn, errorMsg(ERR.BAD_MSG, undefined, 'binary frame')); return; }
-    let msg;
-    try { msg = JSON.parse(data.toString('utf8')); } catch { this.reply(conn, errorMsg(ERR.BAD_MSG, undefined, 'invalid json')); return; }
+    if (!small) msg = decodeFrame(data);
+    if (msg === undefined) { this.reply(conn, errorMsg(ERR.BAD_MSG, undefined, 'invalid json')); return; }
+    // Oversized or padded packets must never use the gameplay bucket as an alternate audio path.
+    if (!small && msg?.t === 'voice.frame') { this.reply(conn, errorMsg(ERR.BAD_MSG, msg.rid, 'oversized voice frame')); return; }
     const rid = msg && typeof msg === 'object' ? msg.rid : undefined;
     // Own-property check first: validateC2S alone would accept inherited keys like "constructor".
     if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.t !== 'string' || !Object.hasOwn(C2S, msg.t)) {
@@ -887,13 +896,7 @@ export class Network {
   }
 }
 
-/** Best-effort rid extraction for rate-limited frames (so the client's pending request resolves). */
-function peekRid(data, isBinary) {
-  if (isBinary || !data || data.length > PEEK_RID_MAX_BYTES) return undefined;
-  try {
-    const m = JSON.parse(data.toString('utf8'));
-    return m && typeof m === 'object' ? m.rid : undefined;
-  } catch {
-    return undefined;
-  }
+function decodeFrame(data) {
+  try { return JSON.parse(data.toString('utf8')); }
+  catch { return undefined; }
 }

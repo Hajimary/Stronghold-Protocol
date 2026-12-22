@@ -50,11 +50,16 @@ export function initCrisis(m, seat, matchNo = 1) {
 
 export function openBans(m) {
   m.phase = PHASE.INFO_CHECK;
-  for (const ps of m.order) m.markPrivate(ps);
   openTurn(m);
 }
 
 const humanGuard = ps => !ps.left && !ps.isBot;
+
+// A new hand also removes the previous ballot from the defenders' private delta bases.
+function markBan(m) {
+  m.markPublic();
+  for (const ps of m.order) if (humanGuard(ps) && ps.connected) m.markPrivate(ps);
+}
 
 function voters(m) {
   const c = m.crisis;
@@ -73,7 +78,7 @@ function openTurn(m) {
   // All AI defenders act immediately. A missing human can still reconnect within the clock.
   if (banSide(c) === 'defense' && !m.order.some(humanGuard)) return finishTurn(m, turn);
   m.setDeadline(BAN_SECONDS, () => finishTurn(m, turn));
-  m.markPublic();
+  markBan(m);
 }
 
 // Count across both open categories. Candidate order is independent of message arrival,
@@ -110,7 +115,7 @@ function finishTurn(m, turn) {
 export function guardLeftBan(m, ps) {
   const c = m.crisis;
   if (c?.step !== 'ban' || m.phase !== PHASE.INFO_CHECK || m.ended || banSide(c) !== 'defense') return;
-  if (ps.left) c.votes.delete(ps.playerId);
+  if (ps.left && c.votes.delete(ps.playerId)) markBan(m);
   if ((!m.order.some(humanGuard) || c.votes.size) && voters(m).every(id => c.votes.has(id))) {
     finishTurn(m, c.turn);
   }
@@ -151,6 +156,16 @@ export function publicCrisis(m) {
   };
 }
 
+// Only the current hand's confirmed ballots. Keep dropped guards' votes here just as
+// finishTurn does, even while they are absent from the public list of online voters.
+export function privateCrisisBallot(m, ps) {
+  const c = m.crisis;
+  if (c?.step !== 'ban' || banSide(c) !== 'defense' || m.phase !== PHASE.INFO_CHECK || m.ended
+      || m.players.get(ps.playerId) !== ps || !humanGuard(ps) || !ps.connected) return null;
+  return { id: c.id, turn: c.turn,
+    votes: Array.from(c.votes, ([playerId, { kind, id }]) => ({ playerId, kind, id })) };
+}
+
 // Never broadcast the shopping list, available wallet or drafts to every watcher.
 export function sendCommander(m) {
   const c = m.crisis;
@@ -167,7 +182,7 @@ function ballot(m, id, op) {
   if (!pick) return fail(ERR.BAD_TARGET);
   c.votes.set(id, pick);
   if (eligible.every(pid => c.votes.has(pid))) finishTurn(m, c.turn);
-  else m.markPublic();
+  else markBan(m);
   return OK;
 }
 

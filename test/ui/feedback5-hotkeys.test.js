@@ -13,6 +13,7 @@ import {
   HOTKEY_ACTIONS, DEFAULT_HOTKEYS, isBindableCode, hotkeyLabel, sanitizeHotkeys, rebindHotkey, isDefaultHotkeys, hotkeyOf,
   actionForKey, captureHotkey, facingSwallows, facingEnter, shortcutFor, shortcutBlocked, prepShortcutsSuspended, sanitizeSettings, DEFAULT_SETTINGS,
 } from '../../public/js/ui/gameLogic.js';
+import { isPushToTalkKey } from '../../public/js/ui/gameLogic/shortcuts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
@@ -29,10 +30,10 @@ const RESERVED = ['Escape', 'Tab', 'Enter', 'NumpadEnter', 'ArrowUp', 'ArrowDown
 const rebound = { ...DEFAULT_HOTKEYS, retreat: 'KeyW', buy: 'KeyQ' };
 
 describe('the key map: defaults and labels', () => {
-  test('the defaults include W to buy (W / R / F / D / Q / X / Space), in the settings order', () => {
-    assert.deepEqual([...HOTKEY_ACTIONS], ['buy', 'refresh', 'freeze', 'levelUp', 'retreat', 'sell', 'ready']);
-    assert.deepEqual({ ...DEFAULT_HOTKEYS }, { buy: 'KeyW', refresh: 'KeyR', freeze: 'KeyF', levelUp: 'KeyD', retreat: 'KeyQ', sell: 'KeyX', ready: 'Space' });
-    assert.deepEqual(HOTKEY_ACTIONS.map((a) => hotkeyLabel(DEFAULT_HOTKEYS[a])), ['W', 'R', 'F', 'D', 'Q', 'X', 'Space']);
+  test('the defaults include W to buy and V for push-to-talk, in the settings order', () => {
+    assert.deepEqual([...HOTKEY_ACTIONS], ['buy', 'refresh', 'freeze', 'levelUp', 'retreat', 'sell', 'ready', 'pushToTalk']);
+    assert.deepEqual({ ...DEFAULT_HOTKEYS }, { buy: 'KeyW', refresh: 'KeyR', freeze: 'KeyF', levelUp: 'KeyD', retreat: 'KeyQ', sell: 'KeyX', ready: 'Space', pushToTalk: 'KeyV' });
+    assert.deepEqual(HOTKEY_ACTIONS.map((a) => hotkeyLabel(DEFAULT_HOTKEYS[a])), ['W', 'R', 'F', 'D', 'Q', 'X', 'Space', 'V']);
     assert.ok(Object.isFrozen(DEFAULT_HOTKEYS) && Object.isFrozen(HOTKEY_ACTIONS));
     assert.equal(DEFAULT_SETTINGS.keys, DEFAULT_HOTKEYS, 'the settings default is the same map');
     assert.deepEqual(sanitizeSettings(null).keys, { ...DEFAULT_HOTKEYS });
@@ -70,8 +71,19 @@ describe('the key map: sanitising (the settings store, localStorage sp.pref.sett
     delete legacy.buy;
     assert.deepEqual(sanitizeHotkeys(legacy), { ...legacy, buy: 'KeyW' }, 'free W is the default');
   });
+  test('legacy maps keep both V and W when migrating one or two missing bindings', () => {
+    for (const action of HOTKEY_ACTIONS.filter((a) => a !== 'pushToTalk')) {
+      const legacy = { ...DEFAULT_HOTKEYS, [action]: 'KeyV' };
+      delete legacy.pushToTalk;
+      assert.deepEqual(sanitizeSettings({ keys: legacy }).keys, { ...legacy, pushToTalk: DEFAULT_HOTKEYS[action] });
+    }
+    const old = { refresh: 'KeyR', freeze: 'KeyF', levelUp: 'KeyD', retreat: 'KeyW', sell: 'KeyV', ready: 'Space' };
+    const migrated = sanitizeSettings({ keys: old }).keys;
+    assert.deepEqual(migrated, { ...old, buy: 'KeyQ', pushToTalk: 'KeyX' });
+    assert.deepEqual(sanitizeHotkeys(migrated), migrated);
+  });
   test('a valid map is kept as saved; it survives the JSON round trip of the store', () => {
-    const mine = { buy: 'KeyB', refresh: 'KeyG', freeze: 'Digit2', levelUp: 'Comma', retreat: 'KeyW', sell: 'Delete', ready: 'KeyE' };
+    const mine = { buy: 'KeyB', refresh: 'KeyG', freeze: 'Digit2', levelUp: 'Comma', retreat: 'KeyW', sell: 'Delete', ready: 'KeyE', pushToTalk: 'KeyT' };
     assert.deepEqual(sanitizeHotkeys(mine), mine);
     const saved = JSON.parse(JSON.stringify(sanitizeSettings({ bgm: 0.3, keys: mine })));
     assert.deepEqual(sanitizeSettings(saved).keys, mine);
@@ -84,7 +96,7 @@ describe('the key map: sanitising (the settings store, localStorage sp.pref.sett
     for (const c of RESERVED) assert.deepEqual(sanitizeHotkeys({ refresh: c }), { ...DEFAULT_HOTKEYS }, c);
     // keys of the prototype are not saved keys
     assert.deepEqual(sanitizeHotkeys(Object.create({ refresh: 'KeyG' })), { ...DEFAULT_HOTKEYS });
-    assert.deepEqual(sanitizeHotkeys(JSON.parse('{"__proto__": {"refresh": "KeyG"}, "sell": "KeyV"}')), { ...DEFAULT_HOTKEYS, sell: 'KeyV' });
+    assert.deepEqual(sanitizeHotkeys(JSON.parse('{"__proto__": {"refresh": "KeyG"}, "sell": "KeyV"}')), { ...DEFAULT_HOTKEYS, sell: 'KeyV', pushToTalk: 'KeyX' });
   });
 
   test('bad data — not a map, or two actions on one key — gives the defaults', () => {
@@ -108,7 +120,7 @@ describe('the key map: rebinding and conflicts', () => {
   test('rebinding retreat to W swaps the new buy key onto Q', () => {
     const r = rebindHotkey(DEFAULT_HOTKEYS, 'retreat', 'KeyW');
     assert.deepEqual(r, { keys: rebound, changed: true, swapped: 'buy' });
-    assert.deepEqual({ ...DEFAULT_HOTKEYS }, { buy: 'KeyW', refresh: 'KeyR', freeze: 'KeyF', levelUp: 'KeyD', retreat: 'KeyQ', sell: 'KeyX', ready: 'Space' }, 'the defaults are untouched');
+    assert.deepEqual({ ...DEFAULT_HOTKEYS }, { buy: 'KeyW', refresh: 'KeyR', freeze: 'KeyF', levelUp: 'KeyD', retreat: 'KeyQ', sell: 'KeyX', ready: 'Space', pushToTalk: 'KeyV' }, 'the defaults are untouched');
   });
 
   test('a key another action holds is swapped: that action takes the old key', () => {
@@ -155,6 +167,24 @@ function oldShortcut(e) {
 }
 
 describe('the one lookup (actionForKey) and shortcutFor', () => {
+  test('push-to-talk belongs to the team voice listener only, including after a binding swap', () => {
+    const v = { key: 'v', code: 'KeyV' };
+    const w = { key: 'w', code: 'KeyW' };
+    assert.equal(isPushToTalkKey(v), true);
+    assert.equal(isPushToTalkKey({ key: 'V', code: 'KeyB' }), true, 'same keycap as captured on another layout');
+    assert.equal(isPushToTalkKey({ key: 'b', code: 'KeyV' }), false, 'no accidental second binding by position');
+    assert.equal(isPushToTalkKey({ key: 'м', code: 'KeyV' }), true, 'non-Latin layout by position');
+    assert.equal(isPushToTalkKey(null), false);
+    assert.equal(shortcutFor(v), null);
+    assert.equal(facingSwallows(v), false);
+    const { keys, swapped } = rebindHotkey(DEFAULT_HOTKEYS, 'pushToTalk', 'KeyW');
+    assert.equal(swapped, 'buy');
+    assert.equal(isPushToTalkKey(w, keys), true);
+    assert.equal(isPushToTalkKey(v, keys), false);
+    assert.equal(shortcutFor(w, keys), null);
+    assert.equal(shortcutFor(v, keys), 'buy');
+    assert.equal(facingSwallows(w, keys), false);
+  });
   test('the defaults extend the legacy matcher with W to buy on QWERTY, AZERTY, Dvorak and Russian presses', () => {
     const qwerty = [...LETTERS.map((c) => ({ code: c, key: c.slice(3).toLowerCase() })), ...DIGITS.map((c) => ({ code: c, key: c.slice(5) })), { code: 'Space', key: ' ' }];
     // AZERTY: A↔Q, Z↔W, M on the ; key; Dvorak: the US positions typing Dvorak letters; Russian: Cyrillic letters by position
@@ -373,7 +403,7 @@ describe('every handler and key hint reads the map', () => {
       return null;
     };
     const priv = { ready: false, alive: true, temp: [], funds: 0 };
-    assert.deepEqual(HOTKEY_ACTIONS.map(hotkeyLabelOf), ['W', 'R', 'F', 'D', 'Q', 'X', 'Space']);
+    assert.deepEqual(HOTKEY_ACTIONS.map(hotkeyLabelOf), ['W', 'R', 'F', 'D', 'Q', 'X', 'Space', 'V']);
     assert.equal(kbdOf(ReadyToggle({ priv, onToggle() {} })), 'Space');
     updateSettings({ keys: rebindHotkey(settingsStore.get().keys, 'ready', 'KeyE').keys });
     updateSettings({ keys: rebindHotkey(settingsStore.get().keys, 'retreat', 'KeyW').keys });

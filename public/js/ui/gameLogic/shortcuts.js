@@ -7,10 +7,10 @@ import { isObj } from './shared.js';
 // ---- the key map ------------------------------------------------------------------------------------------------
 
 /** The rebindable shortcuts in the settings' order (the ready key also pauses / resumes a solo battle). Esc is fixed. */
-export const HOTKEY_ACTIONS = Object.freeze(['buy', 'refresh', 'freeze', 'levelUp', 'retreat', 'sell', 'ready']);
+export const HOTKEY_ACTIONS = Object.freeze(['buy', 'refresh', 'freeze', 'levelUp', 'retreat', 'sell', 'ready', 'pushToTalk']);
 
 /** Default key of each action (a KeyboardEvent.code), including W to buy the hovered shop card. */
-export const DEFAULT_HOTKEYS = Object.freeze({ buy: 'KeyW', refresh: 'KeyR', freeze: 'KeyF', levelUp: 'KeyD', retreat: 'KeyQ', sell: 'KeyX', ready: 'Space' });
+export const DEFAULT_HOTKEYS = Object.freeze({ buy: 'KeyW', refresh: 'KeyR', freeze: 'KeyF', levelUp: 'KeyD', retreat: 'KeyQ', sell: 'KeyX', ready: 'Space', pushToTalk: 'KeyV' });
 
 // The keys a shortcut may use → the `key` value each types on a US layout (lower case): letters, digits, Space, the
 // punctuation keys, and six named keys whose `key` equals their `code`. Everything else stays with the interface: Esc
@@ -51,19 +51,22 @@ export function hotkeyLabel(code) {
 
 /**
  * Sanitize a persisted key map: each action keeps a saved key that may be a shortcut, else gets its default; a map in
- * which two saved actions would share a key is bad data — the defaults instead. Legacy maps receive an unused buy key.
+ * which two saved actions would share a key is bad data — the defaults instead. Legacy maps receive unused keys.
  * @param {any} raw
- * @returns {Record<'buy'|'refresh'|'freeze'|'levelUp'|'retreat'|'sell'|'ready', string>}
+ * @returns {Record<keyof typeof DEFAULT_HOTKEYS, string>}
  */
 export function sanitizeHotkeys(raw) {
   const r = isObj(raw) && !Array.isArray(raw) ? raw : {};
   const out = {};
   for (const a of HOTKEY_ACTIONS) out[a] = Object.hasOwn(r, a) && isBindableCode(r[a]) ? r[a] : DEFAULT_HOTKEYS[a];
-  // Older profiles have no buy binding. If W is already assigned, preserve their keys and give buy
-  // the first free default key; explicit conflicting bindings still fall back to the defaults.
-  if (!Object.hasOwn(r, 'buy')) {
-    const used = new Set(HOTKEY_ACTIONS.filter((a) => a !== 'buy').map((a) => out[a]));
-    out.buy = Object.values(DEFAULT_HOTKEYS).find((code) => !used.has(code));
+  // Older profiles may already use W and/or V. Keep every saved binding and migrate in release order.
+  const missing = ['buy', 'pushToTalk'].filter((a) => !Object.hasOwn(r, a));
+  if (missing.length) {
+    const used = new Set(HOTKEY_ACTIONS.filter((a) => !missing.includes(a)).map((a) => out[a]));
+    for (const a of missing) {
+      if (used.has(out[a])) out[a] = Object.values(DEFAULT_HOTKEYS).find((code) => !used.has(code));
+      used.add(out[a]);
+    }
   }
   return new Set(Object.values(out)).size === HOTKEY_ACTIONS.length ? out : { ...DEFAULT_HOTKEYS };
 }
@@ -104,7 +107,7 @@ export function hotkeyOf(e) {
 }
 
 /**
- * The one lookup of every shortcut handler: the action a key press triggers under the key map — the action bound to the
+ * The lookup for game actions: the action a key press triggers under the key map — the action bound to the
  * character typed, else the one bound to the physical key (as the fixed keys of 0.1.4 matched `code === 'KeyR' ||
  * key === 'r'`: a Russian layout or an IME still works by position). No modifier or focus checks (shortcutFor).
  * @param {{ key?: string, code?: string }} e
@@ -113,8 +116,14 @@ export function hotkeyOf(e) {
  */
 export function actionForKey(e, keys = DEFAULT_HOTKEYS) {
   const map = keys === DEFAULT_HOTKEYS ? keys : sanitizeHotkeys(keys);
-  const find = (code) => (code ? HOTKEY_ACTIONS.find((a) => map[a] === code) ?? null : null);
+  const find = (code) => (code ? HOTKEY_ACTIONS.find((a) => a !== 'pushToTalk' && map[a] === code) ?? null : null);
   return find(CODE_OF.get(keyValue(e))) ?? find(typeof e?.code === 'string' ? e.code : null);
+}
+
+/** Only the team voice listener handles this binding. Match the key as captured, including non-US layouts. */
+export function isPushToTalkKey(e, keys = DEFAULT_HOTKEYS) {
+  const map = keys === DEFAULT_HOTKEYS ? keys : sanitizeHotkeys(keys);
+  return hotkeyOf(e) === map.pushToTalk;
 }
 
 // keys that only modify another (pressed alone while the settings wait for a key: ignored)

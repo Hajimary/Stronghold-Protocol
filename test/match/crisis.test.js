@@ -210,24 +210,79 @@ test('ties and timeout picks use only a per-turn stream and preserve the remaini
   assert.deepEqual(runs[0], runs[1]);
 });
 
+test('only seated human guards see current confirmed votes, including on resync, and each new hand clears them', t => {
+  const h = start(versions[1]);
+  const { m, sched } = h;
+  t.after(() => m.dispose());
+  const { id, options: { bosses, types, core } } = m.crisis;
+  const guards = m.publicView().crisis.voters;
+  const ballot = pid => h.lastTo(pid, 'm.private').crisisBallot;
+  for (const pid of guards) assert.deepEqual(ballot(pid), { id, turn: 1, votes: [] });
+  const boss = ban(1, 'bosses', bosses[0]);
+  const type = ban(1, 'types', types[0]);
+  assert.ok(send(m, 'p_1', boss).ok);
+  const first = ballot('p_3');
+  assert.ok(send(m, 'p_0', boss).ok);
+  assert.ok(send(m, 'p_2', type).ok);
+  assert.ok(send(m, 'p_2', boss).error);
+  const votes = [
+    { playerId: 'p_1', kind: 'bosses', id: bosses[0] },
+    { playerId: 'p_0', kind: 'bosses', id: bosses[0] },
+    { playerId: 'p_2', kind: 'types', id: types[0] },
+  ];
+  for (const pid of guards) assert.deepEqual(ballot(pid), { id, turn: 1, votes });
+  m.addSpectator('observer');
+  m.onDisconnect(enemy);
+  m.onReconnect(enemy);
+  h.flushAll();
+  for (const pid of [enemy, 'observer']) {
+    assert.ok(send(m, pid, boss).error);
+    assert.equal(h.lastTo(pid, 'm.private'), null);
+    assert.equal(h.lastTo(pid, 'm.crisis'), null);
+    assert.equal(h.lastTo(pid, 'm.public').crisis.turn, 1);
+  }
+  for (const msg of [...h.bc, ...h.sent.filter(([pid]) => !guards.includes(pid)).map(([, msg]) => msg)]) {
+    assert.equal(msg.crisisBallot, undefined);
+    assert.equal(msg.crisis?.votes, undefined);
+    assert.equal(msg.crisis?.crisisBallot, undefined);
+  }
+  assert.ok(send(m, 'p_3', boss).ok);
+  assert.deepEqual(m.crisis.history, [{ kind: 'bosses', id: bosses[0] }]);
+  for (const pid of guards) assert.equal(ballot(pid), undefined);
+  assert.ok(send(m, enemy, ban(2, 'core', core[0])).ok);
+  for (const pid of guards) assert.deepEqual(ballot(pid), { id, turn: 3, votes: [] });
+  assert.ok(send(m, 'p_0', ban(3, 'types', types[0])).ok);
+  sched.advance(20000);
+  for (const pid of guards) assert.equal(ballot(pid), undefined);
+  assert.deepEqual(first, { id, turn: 1, votes: votes.slice(0, 1) }); // Do not mutate old delta bases.
+  assert.deepEqual(h.logs.error, []);
+  assert.deepEqual(h.badFrames, []);
+});
+
 test('a dropped voter keeps a cast ballot, a departed one abstains, and the last pending disconnect unlocks the next turn', t => {
   const h = start(versions[0], { humans: 3, bots: 1 });
   const { m, sched } = h;
   t.after(() => m.dispose());
   const { bosses, core, types } = m.crisis.options;
   const pick = ban(1, 'types', types[0]);
+  const cast = [{ playerId: 'p_0', kind: 'types', id: types[0] }];
   assert.ok(send(m, 'ai_0', pick).error);
   assert.ok(send(m, 'p_0', pick).ok);
+  assert.equal(m.players.get('ai_0').privateView().crisisBallot, undefined);
   m.onDisconnect('p_0');
   assert.deepEqual(m.publicView().crisis.voters, ['p_1', 'p_2']);
+  assert.deepEqual(h.lastTo('p_2', 'm.private').crisisBallot.votes, cast);
   m.onReconnect('p_0');
+  assert.deepEqual(h.lastTo('p_0', 'm.private').crisisBallot.votes, cast);
   const snapshot = h.lastTo('p_0', 'm.public').crisis;
   assert.deepEqual(snapshot.submitted, ['p_0']);
   assert.equal(snapshot.turn, 1);
   assert.ok(send(m, 'p_0', ban(1, 'bosses', bosses[1])).error);
   assert.ok(send(m, 'p_1', ban(1, 'bosses', bosses[0])).ok);
+  assert.equal(h.lastTo('p_2', 'm.private').crisisBallot.votes.length, 2);
   m.onLeave('p_1');
   assert.deepEqual(m.publicView().crisis.submitted, ['p_0']);
+  assert.deepEqual(h.lastTo('p_2', 'm.private').crisisBallot.votes, cast);
   m.onDisconnect('p_2');
   assert.equal(m.crisis.turn, 2);
   assert.deepEqual(m.crisis.bans.types, [types[0]]);

@@ -3,6 +3,7 @@ import { describe, test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer } from '../server/index.js';
 import { ERR } from '../shared/constants.js';
+import { VOICE_SAMPLES } from '../shared/teamVoice.js';
 import { DEFAULT_VERSION } from '../shared/versions.js';
 import { connectAs } from './helpers/wsClient.js';
 
@@ -95,6 +96,55 @@ describe('危机降临 (real lobby and version host)', () => {
     const pub = await host.waitFor('m.public', p => p.crisis?.turn === 2, 30000);
     assert.deepEqual(pub.players.map(p => [p.seat, p.isBot]), [[1, true]]);
     assert.equal(pub.crisis.playerId, host.id);
+  });
+
+  test('team voice is private to subscribed guard sockets during the live ban vote', async () => {
+    const [host, a, b, c, d, viewer] = await Promise.all(['Commander', 'A', 'B', 'C', 'D', 'Viewer'].map(n => connect(n)));
+    await request(host, crisis);
+    const { code, content } = await host.waitFor('room.state');
+    for (const guard of [a, b, c, d]) await request(guard, { t: 'room.join', code });
+    await request(viewer, { t: 'room.spectate', code });
+    for (const person of [host, a, b, c, d, viewer]) await request(person, { t: 'room.contentReady', cs: content.cs });
+    for (const person of [a, b, c, d]) await request(person, { t: 'room.ready', ready: true });
+    await request(host, { t: 'room.start' });
+    const { crisis: { id: matchId, options } } = await a.waitFor('m.public', p => p.crisis?.turn === 1, 30000);
+    const listen = (client, enabled = true) => request(client, { t: 'voice.listen', matchId, enabled });
+    const audio = Buffer.alloc(VOICE_SAMPLES, 123).toString('base64');
+    const voice = { t: 'voice.frame', matchId, audio };
+    const frames = client => client.log.filter(m => m.t === 'voice.frame');
+    // A pong fences earlier writes on this socket. Check non-delivery without timing sleeps.
+    const flush = async client => assert.equal((await client.request({ t: 'ping', c: 1 })).t, 'pong');
+    const speak = async (client, extra) => {
+      client.send({ ...voice, ...extra, rid: null });
+      await flush(client);
+    };
+    await Promise.all([host, viewer, a, b, c].map(client => listen(client)));
+    await speak(viewer);
+    await speak(host);
+    await speak(d); // not listening yet
+    await speak(a, { matchId: matchId + '-old' });
+    await listen(d);
+    await speak(a, { from: host.id, to: viewer.id });
+    await Promise.all([host, viewer, a, b, c, d].map(flush));
+    for (const peer of [b, c, d]) assert.deepEqual(frames(peer), [{ ...voice, from: a.id }]);
+    for (const other of [host, viewer, a]) assert.deepEqual(frames(other), []);
+
+    const back = await connect('B', b.token);
+    await back.waitFor('m.public', p => p.crisis?.id === matchId);
+    await listen(c, false);
+    await request(d, { t: 'room.leave' });
+    await speak(a);
+    await speak(back);
+    await speak(c);
+    await speak(d);
+    await listen(back);
+    await speak(back);
+    await speak(a);
+    await request(a, { t: 'g.crisis', op: { action: 'ban', matchId, turn: 1, kind: 'types', id: options.types[0] } });
+    await Promise.all([host, viewer, a, back, c, d].map(flush));
+    assert.deepEqual(frames(a), [{ ...voice, from: b.id }]);
+    assert.deepEqual(frames(back), [{ ...voice, from: a.id }]);
+    assert.deepEqual([host, viewer, c, d].map(s => frames(s).length), [0, 0, 1, 1]);
   });
 
   test('private game: the host is P5, only guards play boards, reconnection and host migration', async () => {

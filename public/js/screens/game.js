@@ -151,6 +151,7 @@ import { BandDraftScreen } from './bandDraft.js';
 import { DiyCheckScreen } from './diyCheck.js';
 import { ResultScreen } from './settle.js';
 import { CrisisScreen } from './crisis.js';
+import { TeamVoice } from '../ui/teamVoice.js';
 import { ProtocolBoot, preloadBootArt, bootArtReady, BOOT_LEAVE_MS } from '../ui/protocolBoot.js';
 import { RegulationBoot, regBootFamily, BOOT_LOADING_MS, BOOT_FLY_MS } from '../ui/regulationBoot.js';
 import { net } from '../net.js';
@@ -257,6 +258,8 @@ export function GameScreen() {
   let body;
   const result = hasResult || mode === 'result';
   const commander = pub.crisis?.playerId === me;
+  const voice = pub.crisis?.id && !result && !ended && !commander
+    && pub.players.some(p => p.playerId === me && !p.isBot && p.connected);
   if (pub.crisis && ((commander && (result || !isCombatPhase(pub.phase))) || (!result && pub.crisis.step !== 'play'))) {
     body = html`<${CrisisScreen} key=${pub.crisis.id} me=${me} pub=${pub} result=${result} />`;
   } else if (result) body = html`<${ResultScreen} />`;
@@ -265,6 +268,7 @@ export function GameScreen() {
   else if (mode === 'draft' || held) body = html`<${BandDraftScreen} held=${held} />`;
   else body = html`<${MatchScreen} />`;
   return html`${body}
+    ${voice && html`<${TeamVoice} key=${pub.crisis.id + '/' + me} matchId=${pub.crisis.id} me=${me} players=${pub.players} />`}
     ${voteRoom && (hasResult || mode === 'result') ? html`<${VersionVote} room=${voteRoom} class="vervote--float" />` : null}
     ${(away || autoplay) && !hasResult && mode !== 'result' && !ended ? html`<${AwayOverlay} />` : null}
     ${ended && !hasResult && mode !== 'result' ? html`<${MatchEnded} />` : null}

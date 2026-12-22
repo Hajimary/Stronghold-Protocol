@@ -579,6 +579,8 @@ export class Net {
       return;
     }
     if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.t !== 'string') return;
+    // Audio is ephemeral. Keep it out of catch-all event consumers and request handling.
+    if (msg.t === 'voice.frame') return this._emit(msg.t, msg);
     // State-delta transport (shared/stateDelta.js): a negotiated server may compress the two big views into `m.state`
     // frames. They are decoded here and continue as the ordinary m.public / m.private messages every listener already
     // handles, so nothing above this line notices the difference. A frame that cannot be applied (a gap, a lost or

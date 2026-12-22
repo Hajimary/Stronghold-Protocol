@@ -1658,7 +1658,7 @@ as `public/assets/audio/bgm/united-stand.mp3` on the game server.
 
 `scheduleKnightBounties` 用房间种子、回合和座位派生独立随机序列。每份合同独立抽取界面经过的整秒数，再按实际倍速转回战斗时间。倒计时 45 秒时可抽到第 1 至 19 秒，允许同秒出场。若自定义回合没有可选的整秒，则开战时出场。每份合同只借用宿主路线。预览和重演均从原合同重新生成，不改变合同顺序与常规波次的随机序列。直接与临时精锐指令都跳过策略骑士，装备限制仍检查两档博士投影。
 
-## 危机降临（§37.494、§37.496、§37.498、§37.499、§37.500）
+## 危机降临（§37.494、§37.496、§37.498、§37.499、§37.500、§37.502）
 
 Only the two third-season co-op versions offer the room difficulty `CRISIS`. The lobby keeps five seats. The
 private-room host takes the last seat and can add AI defenders manually. At least one defender is required.
@@ -1667,9 +1667,15 @@ and leaves empty seats vacant. The worker receives one to four defenders with th
 `mode_multi_abyss` and the commander identity separately. The commander uses a field viewer for combat. They
 have no shop stock, operators, LP, AI vote or share in a final pair. This mode runs battles on the server.
 
+* `voice.listen` and `voice.frame` are lobby messages for live human guards, including eliminated guards
+  still seated. Subscriptions belong to one WebSocket and match. No voice data enters a match worker,
+  game state or replay. See [network protocol](design/network.md) for packet limits.
 * `m.public.crisis` gives the match ID, commander, step, connectivity and readiness. During the opening
   `ban` step publish the current `turn` (1–20), `side`, options, eligible voters, submitter IDs and resolved
-  picks. Keep individual choices private. A `g.crisis` ballot carries an `op` with `matchId`, `action: 'ban'`,
+  picks. During a defender turn, only online human guards receive `m.private.crisisBallot` with
+  `{ id, turn, votes: [{ playerId, kind, id }] }`. Display it only for the matching match and turn.
+  Committed votes survive a temporary disconnect and are removed on permanent departure.
+  A `g.crisis` ballot carries an `op` with `matchId`, `action: 'ban'`,
   `turn`, `kind` and `id`. On odd turns online human defenders each vote once for a boss or training type
   (`bosses`, `types`). On even turns the commander bans a covenant (`core`, `addon`). Both categories
   remain available until each has five bans. Reject duplicates, late ballots and out-of-turn picks.

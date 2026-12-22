@@ -28,22 +28,33 @@ function option(kind, id) {
 }
 const label = (kind, id) => option(kind, id)?.name || id;
 
-function Pick({ kind, id, onClick, disabled, active, banned }) {
+function Pick({ kind, id, onClick, disabled, active, banned, votes }) {
   const rec = option(kind, id);
   return html`<button type="button" class="cr-pick" data-banned=${banned || null} disabled=${disabled} onClick=${onClick}
-    aria-pressed=${active} title=${rec?.desc || label(kind, id)}>
+    aria-pressed=${active} data-votes=${votes || null} title=${rec?.desc || label(kind, id)}>
     ${kind === 'bosses' ? html`<${UnitThumb} kind="enemy" id=${rec?.enemyKey} size="sm" />`
       : kind === 'types' ? html`<${Img} ...${factionIconProps(data.get('assets'), rec?.icon, 'cr-icon')} />`
         : html`<${BondGlyph} bondId=${id} class="cr-icon" />`}
-    <span>${label(kind, id)}</span></button>`;
+    <span>${label(kind, id)}</span>
+    ${votes > 0 && html`<b class="cr-vote-count">${t('{n} 票', { n: votes })}</b>`}</button>`;
 }
 
-function Ban({ c, me, attack, send, busy }) {
+function Ban({ pub, me, attack, send, busy }) {
+  const c = pub.crisis;
+  const priv = useStore(s => s.match.private);
   const [pick, setPick] = useState(null);
   const enemyTurn = c.side === 'attack';
   const kinds = enemyTurn ? ['core', 'addon'] : ['bosses', 'types'];
   const own = attack === enemyTurn && c.voters.includes(me);
-  const submitted = c.submitted.includes(me);
+  // Public updates can be throttled past a private update. Never show another hand's votes.
+  const ballot = own && !enemyTurn && priv?.playerId === me && priv.crisisBallot?.id === c.id
+    && priv.crisisBallot.turn === c.turn ? priv.crisisBallot : null;
+  const votes = ballot?.votes ?? [];
+  const voteOf = playerId => votes.find(v => v.playerId === playerId);
+  const voters = ballot && pub.players.filter(p => c.voters.includes(p.playerId) || voteOf(p.playerId));
+  const mine = voteOf(me);
+  const selected = mine || pick;
+  const submitted = !!mine || c.submitted.includes(me);
   const canVote = own && !submitted;
   const latest = c.history.at(-1);
   return html`<div class="cr-intro cr-turn" data-side=${c.side} data-turn=${c.turn}>
@@ -51,7 +62,7 @@ function Ban({ c, me, attack, send, busy }) {
     <strong role="status">${enemyTurn ? t('敌方禁用盟约') : t('卫戍方禁用敌人')}</strong>
     <span>${canVote ? (enemyTurn ? t('请禁用一项') : t('请选择一项投票'))
       : submitted ? t('已提交，等待其他玩家') : t('等待对方选择')}</span>
-    ${!enemyTurn && html`<b>${t('已投票')} ${c.submitted.length} / ${c.voters.length}</b>`}
+    ${!enemyTurn && html`<b>${t('已投票')} ${ballot ? votes.length : c.submitted.length} / ${voters?.length ?? c.voters.length}</b>`}
     ${own && html`<button class="cr-go" disabled=${busy || !canVote || !pick}
       onClick=${() => send({ action: 'ban', turn: c.turn, ...pick })}>
       ${enemyTurn ? t('确认禁用') : t('提交投票')}</button>`}</div>
@@ -59,12 +70,23 @@ function Ban({ c, me, attack, send, busy }) {
       <b>${t(LABEL[kind])} ${c.bans[kind].length}/5</b>
       <div>${c.bans[kind].map(id => html`<span key=${id} class=${latest?.kind === kind && latest.id === id ? 'is-last' : ''}>${label(kind, id)}</span>`)}</div>
     </div>`)}</div>
+    ${ballot && html`<div class="cr-ballots" aria-live="polite">${voters.map(p => {
+      const vote = voteOf(p.playerId);
+      const choice = vote ? label(vote.kind, vote.id) : t('未投票');
+      const name = p.connected ? p.name : p.name + ' · ' + t('离线');
+      return html`<div class="cr-ballot" key=${p.playerId} data-player-id=${p.playerId} data-voted=${!!vote}
+        title=${name + ' → ' + choice}>
+        <b>${p.playerId === me ? t('你') : '#' + (p.seat + 1)}</b><span class="cr-voter">${name}</span>
+        <span aria-hidden="true">→</span><strong>${choice}</strong>
+      </div>`;
+    })}</div>`}
     <div class="cr-columns">${kinds.map(kind => {
       const banned = c.bans[kind];
       return html`<section class="cr-card" key=${kind}><h3>${t(LABEL[kind])}<b>${banned.length} / 5</b></h3>
         <div class="cr-picks">${c.options[kind].map(id => {
-          const active = pick?.kind === kind && pick.id === id;
+          const active = selected?.kind === kind && selected.id === id;
           return html`<${Pick} key=${id} kind=${kind} id=${id} active=${active} banned=${banned.includes(id)}
+            votes=${votes.filter(v => v.kind === kind && v.id === id).length}
             disabled=${busy || !canVote || banned.length >= 5 || banned.includes(id)}
             onClick=${() => setPick(active ? null : { kind, id })} />`;
         })}</div></section>`;
@@ -264,7 +286,7 @@ export function CrisisScreen({ pub, me, result }) {
       ${!result && html`<button onClick=${() => setExit(true)}>${t('离开模拟')}</button>`}</header>
     ${result ? html`<div class="cr-wrap"><h2>${!res ? t('回合结算') : res.victory ? t('卫戍方获胜') : t('敌方获胜')}</h2>
       <${Defenders} pub=${pub} /><button class="cr-go" onClick=${() => store.set({ match: emptyMatch() })}>${t('返回同盟')}</button></div>`
-      : c.step === 'ban' ? html`<${Ban} key=${c.turn} c=${c} me=${me} attack=${attack} busy=${busy} send=${send} />`
+      : c.step === 'ban' ? html`<${Ban} key=${c.turn} pub=${pub} me=${me} attack=${attack} busy=${busy} send=${send} />`
         : shop ? html`<${Shop} key=${w.round} pub=${pub} w=${w} send=${send} busy=${busy} />`
           : html`<${Brief} pub=${pub} attack=${attack} busy=${busy} send=${send} />`}
     <${ExitModal} open=${exit} onClose=${() => setExit(false)} solo=${false} />
