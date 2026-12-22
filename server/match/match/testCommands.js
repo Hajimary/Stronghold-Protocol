@@ -47,6 +47,7 @@ import { ERR, PHASE, layerGainRoom } from '../../../shared/constants.js';
 import { BELLONE } from '../../../shared/bellone.js';
 import { UNITED } from '../../../shared/united.js';
 import { reservedChess } from '../pool.js';
+import { syncPrepCommandDraft } from '../bandCommands.js';
 import { parseTestArgs, isTestCommand, TEST_LOG_CAP, TEST_RATE_COUNT, TEST_RATE_WINDOW_MS } from '../../../shared/testMode.js';
 import { OK, fail } from './common.js';
 
@@ -383,8 +384,11 @@ export class MatchTestCommands {
     // The hunt, private roster and combat mode are fixed at draft close, even in test rooms.
     if ([BELLONE, UNITED, LAST_KNIGHT].includes(id) || [BELLONE, UNITED, LAST_KNIGHT].includes(ps.bandId)
       || this.bandTaken(id, ps.playerId)) return fail(ERR.BAD_TARGET);
+    const hadMedic = this.teamMedicGranted();
     ps.bandId = id;
-    if (this.gd.band(id)?.skills) ps.recompute();
+    if (this.gd.band(id)?.skills || ps.command) ps.recompute();
+    syncPrepCommandDraft(ps);
+    this.refreshTeamMedic(hadMedic);
     if (this.draft) this.draft.picks[ps.playerId] = id;
     if (resetLp) ps.lp = this.gd.startLp(id);
     ps.dirty();

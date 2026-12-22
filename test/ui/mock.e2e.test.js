@@ -546,6 +546,43 @@ describe('in-match UI (mock harness, headless Chrome)', { skip: !ENABLED && 'set
     await page.close();
   });
 
+  test('Followers: a private command draft received while scouting is visible and belongs to the player', async () => {
+    const { page, problems } = await open('phase=PREP&version=regulation', { render: 'fallback' });
+    try {
+      await page.click('.team__row:not(.is-self) .team__btn');
+      await page.waitForSelector('.gm__watching');
+      await page.evaluate(() => globalThis.__MOCK__.mutate(({ priv }) => {
+        priv.bandId = 'band_random';
+        priv.commandDraft = { id: 'command.9', choiceId: 'skill_change_2', cards: [
+          { effectId: 'aceffect_band_92', cost: 0, desc: '纸片替身' },
+          { effectId: 'aceffect_band_61', cost: 0, desc: '外勤医疗' },
+        ] };
+      }));
+      await page.waitForSelector('.command-draft button', { visible: true, timeout: 4000 });
+      assert.equal(await page.$$eval('.command-draft button', buttons => buttons.length), 2);
+      assert.ok(await page.$('.gm__watching'), 'the draft does not change the watched field');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('KeyR');
+      await page.click('.command-draft__card:nth-child(2) button');
+      await page.waitForFunction(() => globalThis.__MOCK__.S().requests.some(([t]) => t === 'g.commandChoice'));
+      const actions = await page.evaluate(() => globalThis.__MOCK__.S().requests
+        .filter(([t]) => ['g.commandChoice', 'g.refresh', 'g.ready'].includes(t)));
+      assert.deepEqual(actions, [['g.commandChoice', { choiceId: 'command.9', idx: 1 }]]);
+
+      // A stale private frame must not expose choices to a spectator or in combat.
+      await page.evaluate(() => {
+        const { store } = globalThis.__MOCK__;
+        store.patch('room', { spectators: [{ playerId: store.get().me.playerId }] });
+      });
+      await page.waitForSelector('.command-draft', { hidden: true });
+      await page.evaluate(() => globalThis.__MOCK__.store.patch('room', { spectators: [] }));
+      await page.waitForSelector('.command-draft', { visible: true });
+      await page.evaluate(() => globalThis.__MOCK__.mutate(({ pub }) => { pub.phase = 'COMBAT'; }));
+      await page.waitForSelector('.command-draft', { hidden: true });
+      assert.deepEqual(problems.filter(p => p.startsWith('pageerror:')), []);
+    } finally { await page.close(); }
+  });
+
   test('教鞭: PREP cards confirm twice, use its timer, reset on a new ID; old replies cannot clear a new busy pick', async () => {
     const { page, problems } = await open('phase=PREP', { render: 'fallback' });
     await page.click('.gm__gear');

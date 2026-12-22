@@ -178,6 +178,13 @@ stays. `[ASSUMED]` exact server weights are unavailable. `commandDraft` exposes 
 queued draft; `g.commandChoice {choiceId,idx}` takes a card. Ready waits for these choices, while bots and the prep
 deadline resolve them deterministically.
 
+The opening strategy's `gain_band_skill_from_pool_in_prep` is checked once per PREP independently of the live
+command's hooks. The pending choice belongs to the player even while scouting. A test-room switch into 追随者们
+during PREP unsets Ready when it deals a choice. Switching out suspends only that choice. Returning in the same
+round restores the original cards and id if unpicked. Reconnects and previews never reroll it. [ASSUMED] A
+drafted Touch grants one medic per field while any living holder retains that command. An opening Touch grant
+still lasts the entire match. Changes to this grant refresh every living player's preparation view (§37.501).
+
 ### 1.2 机变 (SP draft)
 Family = weighted pick from `choices.schedule[modeId].rounds[r].families`; cards: co-op 6 shared (each player takes 1,
 random order, 30 s first / 16 s others, timeout ⇒ a random remaining card), solo 3; solo and single-human drafts are

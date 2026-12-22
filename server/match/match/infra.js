@@ -129,8 +129,18 @@ export class MatchInfra {
   }
   humans() { return this.order.filter((p) => !p.isBot && !p.left); }
 
-  /** [ASSUMED] Touch's initial, match-long team grant survives its holder's elimination/quit; focus alone grants none. */
-  teamMedicGranted() { return this.order.some(p => (this.gd.band(p.bandId)?.effectRef ?? p.bandId) === 'band_amedic'); }
+  /** [ASSUMED] Opening Touch lasts the whole match. A drafted command grants the medic only while held by a live player. */
+  teamMedicGranted() {
+    const skills = this.gd.band('band_amedic')?.skills;
+    return this.order.some(p => (this.gd.band(p.bandId)?.effectRef ?? p.bandId) === 'band_amedic'
+      || (p.alive && p.command?.swapped && skills?.some(s => s.effectId === p.command.currentEffectId)));
+  }
+
+  refreshTeamMedic(previous) {
+    if (previous !== this.teamMedicGranted()) {
+      for (const p of this.alivePlayers()) this.markPrivate(p);
+    }
+  }
 
   /**
    * The boss-round group of a player (`bossWaves`: the per-match random pairs, planned in startRound

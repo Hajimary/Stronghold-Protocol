@@ -306,16 +306,42 @@ export function openSkillChangeDraft(player, choiceId, ctx = null) {
   return true;
 }
 
+// Followers belongs to the opening strategy, independent of the command currently in hand.
+// A mid-prep test-room change can hide and restore the same offer, never reroll it or remove a dice draft.
+export function syncPrepCommandDraft(ps) {
+  if (ps.m.phase !== PHASE.PREP || !ps.alive) return;
+  const band = ps.gd.band(ps.bandId);
+  const buff = band?.buffs?.find(b => b.key === 'gain_band_skill_from_pool_in_prep');
+  const offer = ps.prepCommandDraft;
+  if (offer?.draft && (!buff || offer.round !== ps.m.round)) {
+    ps.commandDrafts = ps.commandDrafts.filter(d => d.id !== offer.draft.id);
+    ps.dirty();
+  }
+  if (!buff) return;
+  if (offer?.round === ps.m.round) {
+    if (!offer.draft || ps.commandDrafts.some(d => d.id === offer.draft.id)) return;
+    ps.commandDrafts.push(offer.draft);
+    ps.dirty();
+  } else {
+    if (!openSkillChangeDraft(ps, paramsOf(buff).choice_event)) return;
+    ps.prepCommandDraft = { round: ps.m.round, draft: ps.commandDrafts.at(-1) };
+  }
+  if (ps.ready) ps.setReady(false);
+}
+
 export function pickCommandDraft(ps, id, idx) {
   const gate = ps._gate(); if (gate) return gate;
   const draft = ps.commandDrafts?.[0];
   if (!draft || draft.id !== id || !Number.isInteger(idx) || !draft.cards[idx]) return fail(ERR.BAD_TARGET);
   const skill = skillRows(ps).find(s => s.effectId === draft.cards[idx]);
   if (!skill) return fail(ERR.BAD_TARGET);
+  const hadMedic = ps.m.teamMedicGranted();
   activate(ps, skill, { fresh: true });
   ps.command.swapped = true;
   ps.commandDrafts.shift();
+  if (ps.prepCommandDraft?.draft?.id === id) ps.prepCommandDraft.draft = null;
   syncCommand(ps);
+  ps.m.refreshTeamMedic(hadMedic);
   ps.dirty();
   return OK;
 }

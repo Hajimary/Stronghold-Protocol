@@ -55,7 +55,7 @@ import { msg, dn } from '../../shared/i18n.js';
 import { onGiftTicker } from './botEmotes.js';
 import { previewContext } from './preview.js';
 import { deriveSeed } from '../sim/rng.js';
-import { commandMetaHandler, openSkillChangeDraft } from './bandCommands.js';
+import { commandMetaHandler, openSkillChangeDraft, syncPrepCommandDraft } from './bandCommands.js';
 
 export const HOOKS = Object.freeze([
   'onRoundStart', 'onIncome', 'onPrepStart', 'onPrepEnd', 'onGain', 'onSold', 'onRefresh', 'onPrice', 'onBuy',
@@ -259,6 +259,7 @@ export class EffectDispatcher {
         const key = `band:${ps.bandId}`;
         const h = commandMetaHandler(ps) ?? reg.get(key) ?? reg.get(`band:${this.m.gd.band(ps.bandId)?.effectRef}`);
         if (h) this._call(ps, key, h, hook, { kind: 'band', key, bandId: ps.bandId, band: this.m.gd.band(ps.bandId) }, ev);
+        if (hook === 'onPrepStart' && !this.preview) syncPrepCommandDraft(ps);
       }
       // 3. bonds
       for (const bondId of this.m.gd.bondIds) {

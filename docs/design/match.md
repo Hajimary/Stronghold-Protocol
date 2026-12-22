@@ -17,6 +17,11 @@ left out. A 变约 row (`auto_chess_effect_replace`) is left out unless its only
 and that bond is playable (歌蕾蒂娅). 追随者们' own per-round choice is left out. Picking a card starts that effect's
 cost and stock fresh; an in-place upgrade keeps the record. See META §1.1a.
 
+The opening 追随者们 strategy deals once each PREP, including after a command replacement. Its owner can choose
+while scouting. A test-room strategy change during PREP restores the same unresolved choice if the player returns
+to 追随者们 that round. A resolved choice stays spent. [ASSUMED] A drafted 外勤医疗 benefits the team while its
+living owner holds it. Opening Touch still grants the medic for the entire match (§37.501).
+
 ### 6.1 State machine (Match.js)
 
 ```

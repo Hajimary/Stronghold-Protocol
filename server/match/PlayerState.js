@@ -167,6 +167,7 @@ export class PlayerState {
     this.command = null;
     this.commandMarks = [];
     this.commandDrafts = [];
+    this.prepCommandDraft = null; // one offer per round, independent of the replaceable command
     this.commandDiscounts = [];
     this.funds = 0;
     this.pendingFunds = 0;

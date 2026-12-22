@@ -342,8 +342,10 @@ export class MatchPlatform {
         try { f.battle.forceEnd('left'); } catch (e) { this.reportError('quit forceEnd', e); }
       }
     }
+    const hadMedic = this.teamMedicGranted();
     ps.lp = 0;
     ps.eliminate(passedRound);
+    if (phase === PHASE.PREP) this.refreshTeamMedic(hadMedic);
     this.offersChanged();
     this.tickerText(msg('{name}博士中途退出了模拟', { name: ps.name }), FLOW_TICKER_PRIORITY);
     if (this.bossWaves && (phase === PHASE.ROUND_START || phase === PHASE.SP_DRAFT || phase === PHASE.PREP)) {

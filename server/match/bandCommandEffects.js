@@ -1,5 +1,5 @@
 // Preparation effects of 规程 commands. Official keys/blackboards select behaviour; no reused band ids.
-import { paramsOf, openSkillChangeDraft, reconcileCommandChests } from './bandCommands.js';
+import { paramsOf, reconcileCommandChests } from './bandCommands.js';
 import { pieceBonds as bondsOfPiece } from './bondsMeta.js';
 import { BELLONE } from '../../shared/bellone.js';
 
@@ -154,10 +154,6 @@ export const commandPassive = {
       // [ASSUMED] Normal equipment pool at exactly the current shop tier (official text).
       const id = ctx.rollItem({ tier: ps.shop.level });
       if (id) ctx.grantItem(id);
-    }
-    // The original strategy keeps opening its draft after a chosen command replaces the current row.
-    for (const b of ps.gd.band(ps.bandId).buffs || []) if (b.key === 'gain_band_skill_from_pool_in_prep') {
-      openSkillChangeDraft(ps, paramsOf(b).choice_event, ctx);
     }
   },
   onPrepEnd(ps, s, ctx) {
