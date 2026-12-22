@@ -58,7 +58,7 @@
 
 import { useEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
 import { roomDifficulties } from '../../../shared/versions.js';
-import { DIFFICULTY_NAMES, DIFFICULTY_COLORS, MAX_SEATS, spectatorSeatLimit } from '../../../shared/constants.js';
+import { DIFFICULTY_NAMES, DIFFICULTY_COLORS, MAX_SEATS, hasCrisisTeams, spectatorSeatLimit } from '../../../shared/constants.js';
 import {
   html, Button, Icon, MicroLabel, PingPill, AvatarFrame, DifficultyIcon, Tooltip, Spinner, confirmDialog, doctorNo, Modal,
   TextField,
@@ -122,7 +122,7 @@ export function roomFacts(room, myId) {
   // treats the host as ready — "已就绪 0/1" next to "准许进入模拟" would contradict itself.
   const isReady = (s) => !!s.ready || s.playerId === room?.hostId;
   const readyHumans = humans.filter(isReady).length;
-  const enoughSeats = room?.difficulty !== 'CRISIS' || (occupied.length === MAX_SEATS + 1 && !seats[MAX_SEATS]?.isBot);
+  const enoughSeats = room?.difficulty !== 'CRISIS' || hasCrisisTeams(seats);
   const othersReady = others.every((s) => s.ready && s.connected !== false);
   // a room with gameplay plugins (DESIGN §32.6) or another official version (§35.23): every player's page has loaded and
   // checked its content (the host's too); `modded` (非官方) is the plugins' alone
@@ -624,7 +624,7 @@ export function RoomScreen() {
   const coop = room.mode !== 'solo';
   const facts = roomFacts(room, me.playerId);
   const crisis = room.difficulty === 'CRISIS';
-  const needSeats = facts.enoughSeats ? '' : t('需 4 名卫戍队员和 1 名真人敌方指挥官');
+  const needSeats = facts.enoughSeats ? '' : t('至少需要 1 名卫戍队员，可邀请好友或添加 AI');
   const myReady = !!facts.mine?.ready;
   const matching = room.matchmaking;
   const startVote = matching?.vote;
@@ -882,7 +882,7 @@ export function RoomScreen() {
       </div>
       <div class="room-bar__right rs-foot__right">
         ${matching ? html`<${GoButton} label=${startVote?.yes.includes(me.playerId) ? t('已同意') : t('直接开始')}
-          loading=${busy === 'match-start'} disabled=${!online || !!busy || !facts.mine || !!startVote} onClick=${matchStart} />`
+          loading=${busy === 'match-start'} disabled=${!online || !!busy || !facts.mine || !facts.enoughSeats || !!startVote} onClick=${matchStart} />`
           : facts.isHost
           ? html`<${Tooltip} text=${facts.canStart ? null : needSeats || (vote ? t('切换版本投票进行中，请等投票结束') : !facts.contentReady ? (facts.versionRoom ? t('仍有博士未载入「{version}」的数据', { version: versionLabel(curVersion) }) : t('仍有博士未载入房间的插件内容')) : t('仍有博士未准备就绪'))}>
               <${GoButton} label=${t('开始模拟')} loading=${busy === 'start'} disabled=${!facts.canStart || !online || busy === 'start' || !!vote} onClick=${start} />

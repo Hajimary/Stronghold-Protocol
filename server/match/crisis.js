@@ -1,6 +1,6 @@
-// 危机降临. Only the four defenders have a PlayerState. The commander watches via the field
+// 危机降临. Only seated defenders have a PlayerState. The commander watches via the field
 // transport, with a separate authenticated command surface. No additional simulation authority.
-import { ERR, PHASE } from '../../shared/constants.js';
+import { ERR, MAX_SEATS, PHASE } from '../../shared/constants.js';
 import { createRng, deriveSeed } from '../sim/rng.js';
 import { OK, fail } from './match/common.js';
 import { editCrisisWave, crisisWaveView, finalizeCrisisWave, restoreCrisisWave } from './crisisWave.js';
@@ -15,7 +15,10 @@ export function initCrisis(m, seat, matchNo = 1) {
   if (!seat) return;
   const { gd } = m;
   if (m.mode !== 'coop' || m.modeId !== 'mode_multi_abyss' || gd.config.season !== 'act3autochess'
-      || !seat.playerId || seat.isBot || m.players.has(seat.playerId) || m.order.length !== 4) {
+      || !seat.playerId || seat.isBot || m.players.has(seat.playerId)
+      || !m.order.length || m.order.length > MAX_SEATS
+      || m.order.some((p, i) => !Number.isInteger(p.seat) || p.seat < 0 || p.seat >= MAX_SEATS
+        || (i > 0 && p.seat === m.order[i - 1].seat))) {
     throw new RangeError('Invalid crisis room');
   }
   const bonds = gd.bondIds.filter(b => gd.bond(b)?.weight > 0 && !gd.modeInactiveBonds.has(b));

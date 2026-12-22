@@ -12,7 +12,7 @@
 //     host changes it in the room — the event's 联合模拟 creates the room first (research 06 §3.2), the starting
 //     difficulty is not recorded [ASSUMED: 标准, the first one unlocked; the event room research 06 §3.2 describes shows
 //     ♜ 标准模拟 in its footer pill]. The game's own lobby always sends the remembered one.
-//   * 危机降临: P5 is the host in a private room, a random human for a matchmade game. Only the four guards
+//   * 危机降临: P5 is the host in a private room, a random human for a matchmade game. Only the 1–4 guards
 //     (including optional AI teammates) are combat players. The commander keeps normal lobby membership.
 //   * Host-only: room.setDifficulty, room.setAiPicksLast, room.setSoloUnlimited, room.addBot, room.removeBot, room.kick,
 //     room.start.
@@ -248,7 +248,7 @@ import { aiTakeover, resetAiTakeover, reconcileAiTakeover, afterReconcile } from
 import { AdminObservers } from './adminObservers.js';
 import { cancelSearch, searchState, setSearch, voteToStart, searchAfterLeave } from './matchmaking.js';
 import { randomBytes, randomInt } from 'node:crypto';
-import { DIFFICULTIES, ROOM_DIFFICULTIES, ERR, MAX_SEATS, MAX_SPECTATORS, ROOM_CODE_LEN, acceptedSpectatorSeats, modeIdFor } from '../shared/constants.js';
+import { DIFFICULTIES, ROOM_DIFFICULTIES, ERR, MAX_SEATS, MAX_SPECTATORS, ROOM_CODE_LEN, acceptedSpectatorSeats, hasCrisisTeams, modeIdFor } from '../shared/constants.js';
 import { checkLoadout, checkLoadoutOps, cultivationCharIds, checkNotOwned, checkDiyPicks, charPotentialChanges, checkSkinSelection, operatorCharIds } from '../shared/protocol.js';
 import { encode, isErrCode, sendRaw, sendSession } from './net.js';
 import { getData as defaultGetData, lookup } from './data.js';
@@ -1820,18 +1820,13 @@ export class Lobby {
     if (room.mode === 'solo') return fail(ERR.ROOM_FULL, 'solo rooms cannot have AI teammates');
     const idx = room.freeSeat();
     if (idx < 0 || idx >= MAX_SEATS) return fail(ERR.ROOM_FULL);
-    this.insertBot(room, idx);
-    this.broadcastState(room);
-    return OK;
-  }
-
-  /** Also used to fill the vacant guard seats after a unanimous early matchmaking start. */
-  insertBot(room, idx) {
     const used = new Set(room.seats.filter((s) => s && s.isBot).map((s) => s.name));
     const name = BOT_NAMES.find((n) => !used.has(n)) || `AI·${idx + 1}`;
     let playerId;
     do playerId = 'ai_' + randomBytes(4).toString('hex'); while (room.seatOf(playerId));
     room.seats[idx] = { seat: idx, playerId, name, isBot: true, ready: true, connected: true, left: false };
+    this.broadcastState(room);
+    return OK;
   }
 
   removeBot(session, { seat }) {
@@ -1899,16 +1894,8 @@ export class Lobby {
     if (matched && room.difficulty === 'CRISIS') {
       // Only the server's matchmaking start can draw the opposing side. A player request never passes this flag.
       room.assignCommander(humans[randomInt(humans.length)].playerId);
-      const filled = [];
-      for (let i = 0; i < MAX_SEATS; i++) if (!room.seats[i]) {
-        this.insertBot(room, i);
-        filled.push(i);
-      }
       const result = this.startMatch(room, key);
-      if (result.error) {
-        for (const i of filled) room.seats[i] = null;
-        room.assignCommander();
-      }
+      if (result.error) room.assignCommander();
       return result;
     }
     return this.startMatch(room, key);
@@ -2249,7 +2236,7 @@ export class Lobby {
   startMatch(room, key = null) {
     if (room.test && !this.testEnabled) return fail(ERR.TEST_DISABLED);
     const enemy = room.difficulty === 'CRISIS' ? room.seats[MAX_SEATS] : null;
-    if (room.difficulty === 'CRISIS' && (!enemy || enemy.isBot || !enemy.connected || room.freeSeat() >= 0)) return fail(ERR.NOT_READY);
+    if (room.difficulty === 'CRISIS' && !hasCrisisTeams(room.seats)) return fail(ERR.NOT_READY);
     // another official version's match runs in that version's match host — never here, where every module singleton
     // holds 第二期下半's data (header "Official versions"); a test that gave its own MatchClass runs it in place
     const versioned = room.version !== DEFAULT_VERSION;

@@ -1,4 +1,4 @@
-// Real seconds on the commander's shared timeline. The four fields replay the same
+// Real seconds on the commander's shared timeline. All active fields replay the same
 // purchases, regardless of gate, batch, flight or species. No scripted spawns here.
 export const CRISIS_SPAWN_GAP = 2;
 

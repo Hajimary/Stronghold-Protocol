@@ -108,6 +108,71 @@ for (const version of versions) {
   });
 }
 
+test('crisis still requires a guard and rejects duplicate or out-of-range guard seats', () => {
+  assert.throws(() => start(versions[0], { seats: [] }), /seats required/);
+  for (const indices of [[0, 0], [-1], [4], [0, 1, 2, 3, 4]]) {
+    const seats = indices.map((seat, i) => ({ seat, playerId: 'guard_' + i, name: 'Guard', isBot: false, connected: true }));
+    assert.throws(() => start(versions[0], { seats }), /Invalid crisis room/);
+  }
+});
+
+test('one human guard and a commander resolve 20 ballots, ready and settle one real field without bots', t => {
+  const guard = 'p_3';
+  const seats = [{ seat: 3, playerId: guard, name: 'Guard', isBot: false, connected: true }];
+  const h = start(versions[0], { seats, fake: false, captureFrames: false });
+  const { m, sched } = h;
+  t.after(() => m.dispose());
+  assert.deepEqual(m.publicView().players.map(p => [p.playerId, p.seat, p.isBot]), [[guard, 3, false]]);
+  const { bosses, types, core, addon } = m.crisis.options;
+  const opened = sched.now();
+  for (let i = 0; i < 10; i++) {
+    const turn = 2 * i + 1;
+    assert.deepEqual(m.publicView().crisis.voters, [guard]);
+    assert.ok(send(m, guard, i < 5 ? ban(turn, 'bosses', bosses[i]) : ban(turn, 'types', types[i - 5])).ok);
+    assert.deepEqual(m.publicView().crisis.voters, [enemy]);
+    assert.ok(send(m, enemy, i < 5 ? ban(turn + 1, 'core', core[i]) : ban(turn + 1, 'addon', addon[i - 5])).ok);
+  }
+  assert.equal(sched.now(), opened);
+  assert.equal(m.crisis.history.length, 20);
+  assert.equal(m.crisis.step, 'play');
+
+  h.toPrep(1);
+  const deadline = m.deadline;
+  const lp = h.ps(guard).lp;
+  assert.equal(deadline - sched.now(), 80000);
+  assert.ok(m.handle(guard, { t: 'g.ready', ready: true }).ok);
+  sched.advance(1);
+  assert.equal(m.phase, PHASE.PREP);
+  assert.ok(send(m, enemy, { action: 'ready', round: 1, ready: true }).ok);
+  h.runToPhase(PHASE.COMBAT, 1);
+  assert.ok(sched.now() < deadline);
+  assert.deepEqual(m.fields.map(f => f.players), [[guard]]);
+  h.runToPhase(PHASE.SETTLE, 1);
+  const loss = lp - h.ps(guard).lp;
+  assert.ok(loss > 0); // Empty board, no second defender to rescue the leaks.
+  assert.equal(m.uniteResultView, null);
+  h.toPrep(2);
+  assert.equal(h.lastTo(enemy, 'm.crisis').lossBonus, loss);
+  assert.deepEqual(h.logs.error, []);
+  assert.deepEqual(h.badFrames, []);
+});
+
+test('one AI guard auto-bans and fights the last leader alone', t => {
+  const h = start(versions[1], { humans: 0, bots: 1, script: () => ({ bossDps: 1e9 }) });
+  const { m } = h;
+  t.after(() => m.dispose());
+  assert.equal(m.crisis.turn, 2);
+  assert.deepEqual(m.publicView().crisis.voters, [enemy]);
+  h.runToPhase(PHASE.PREP, 14);
+  assert.equal(m.crisis.history.length, 20);
+  assert.deepEqual(m.publicView().bossPairs, [['ai_0']]);
+  const result = h.runToEnd();
+  assert.deepEqual(result.players.map(p => p.playerId), ['ai_0']);
+  assert.equal(h.lastTo(enemy, 'm.result').crisis.defenderVictory, true);
+  assert.deepEqual(h.logs.error, []);
+  assert.deepEqual(h.badFrames, []);
+});
+
 test('ties and timeout picks use only a per-turn stream and preserve the remaining category quotas', t => {
   const runs = [];
   for (const order of [[0, 1, 2, 3], [3, 2, 1, 0]]) {

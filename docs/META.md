@@ -1651,11 +1651,12 @@ as `public/assets/audio/bgm/united-stand.mp3` on the game server.
 
 `scheduleKnightBounties` 用房间种子、回合和座位派生独立随机序列。每份合同独立抽取界面经过的整秒数，再按实际倍速转回战斗时间。倒计时 45 秒时可抽到第 1 至 19 秒，允许同秒出场。若自定义回合没有可选的整秒，则开战时出场。每份合同只借用宿主路线。预览和重演均从原合同重新生成，不改变合同顺序与常规波次的随机序列。直接与临时精锐指令都跳过策略骑士，装备限制仍检查两档博士投影。
 
-## 危机降临（§37.494、§37.496、§37.498、§37.499）
+## 危机降临（§37.494、§37.496、§37.498、§37.499、§37.500）
 
 Only the two third-season co-op versions offer the room difficulty `CRISIS`. The lobby keeps five seats. The
-private-room host takes the last seat. A matchmade start draws a human uniformly and fills vacant guard seats
-with bots. All other constraints of whole-party matching still apply. The worker receives four defenders,
+private-room host takes the last seat and can add AI defenders manually. At least one defender is required.
+Matchmaking starts at five humans or by unanimous vote with two to four. It draws a human commander uniformly
+and leaves empty seats vacant. The worker receives one to four defenders with their original seat indices,
 `mode_multi_abyss` and the commander identity separately. The commander uses a field viewer for combat. They
 have no shop stock, operators, LP, AI vote or share in a final pair. This mode runs battles on the server.
 

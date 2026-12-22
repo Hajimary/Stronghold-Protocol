@@ -84,7 +84,7 @@ function Brief({ pub, attack, busy, send }) {
     <section class="cr-card"><h3>${t('已禁用')}</h3>
       ${Object.entries(c.bans).map(([kind, ids]) => html`<p key=${kind}><b>${t(LABEL[kind])}</b> ${ids.map(id => label(kind, id)).join(' / ')}</p>`)}
     </section>
-    <p>${t('整备 80 秒，作战上限 120 秒。四个战场共用一份编队，剩余资金自动补怪。')}</p>
+    <p>${t('整备 80 秒，作战上限 120 秒。所有战场共用一份编队，剩余资金自动补怪。')}</p>
     <p>${t('扣血和漏杀悬赏按本局规则结算，奖励计入下回合。')}</p>
     <${Defenders} pub=${pub} /></div>`;
 }

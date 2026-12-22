@@ -1,4 +1,4 @@
-// 危机降临 uses five authenticated room seats and the real version worker, but only four guard boards.
+// 危机降临 reserves P5 for the commander. Only occupied guard seats become boards in the real worker.
 import { describe, test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer } from '../server/index.js';
@@ -39,9 +39,8 @@ describe('危机降临 (real lobby and version host)', () => {
     assert.equal(room.seats.length, 5);
     await request(host, { t: 'room.contentReady', cs: room.content.cs });
     assert.equal(room.seats[4].playerId, host.id);
-    for (let i = 0; i < 3; i++) await request(host, { t: 'room.addBot' });
     await request(host, { t: 'room.start' }, ERR.NOT_READY);
-    await request(host, { t: 'room.addBot' });
+    for (let i = 0; i < 4; i++) await request(host, { t: 'room.addBot' });
     await request(host, { t: 'room.addBot' }, ERR.ROOM_FULL);
     const full = await host.waitFor('room.state', s => s.seats.every(Boolean));
     assert.equal(full.seats[4].playerId, host.id);
@@ -60,6 +59,42 @@ describe('危机降临 (real lobby and version host)', () => {
     assert.equal(earlier.difficulty, 'ABYSS');
     assert.equal(earlier.seats.length, 4);
     assert.equal(earlier.seats[2].playerId, host.id);
+  });
+
+  for (const version of [UPPER, LOWER]) test(version + ' private 1v1 starts only once the guard is ready, with three empty seats', async () => {
+    const host = await connect('Host');
+    const guard = await connect('Guard');
+    await request(host, { ...crisis, version });
+    const room = await host.waitFor('room.state');
+    await request(host, { t: 'room.contentReady', cs: room.content.cs });
+    await request(guard, { t: 'room.join', code: room.code });
+    await request(guard, { t: 'room.contentReady', cs: room.content.cs });
+    await request(host, { t: 'room.start' }, ERR.NOT_READY);
+    await request(guard, { t: 'room.ready', ready: true });
+    await request(host, { t: 'room.start' });
+    const state = await host.waitFor('room.state', s => s.inMatch);
+    assert.deepEqual(state.seats.map(s => s?.playerId ?? null), [guard.id, null, null, null, host.id]);
+    const pub = await guard.waitFor('m.public', p => p.crisis?.turn === 1, 30000);
+    assert.deepEqual(pub.players.map(p => p.playerId), [guard.id]);
+    assert.deepEqual(pub.crisis.voters, [guard.id]);
+    const { id: matchId, options } = pub.crisis;
+    await request(guard, { t: 'g.crisis', op: { matchId, action: 'ban', turn: 1, kind: 'types', id: options.types[0] } });
+    const next = await host.waitFor('m.public', p => p.crisis?.turn === 2);
+    assert.deepEqual(next.crisis.voters, [host.id]);
+  });
+
+  test('a host can start with only the AI they added, even with a gap at P1', async () => {
+    const host = await connect('Host');
+    await request(host, crisis);
+    const room = await host.waitFor('room.state');
+    await request(host, { t: 'room.contentReady', cs: room.content.cs });
+    await request(host, { t: 'room.addBot' });
+    await request(host, { t: 'room.addBot' });
+    await request(host, { t: 'room.removeBot', seat: 0 });
+    await request(host, { t: 'room.start' });
+    const pub = await host.waitFor('m.public', p => p.crisis?.turn === 2, 30000);
+    assert.deepEqual(pub.players.map(p => [p.seat, p.isBot]), [[1, true]]);
+    assert.equal(pub.crisis.playerId, host.id);
   });
 
   test('private game: the host is P5, only guards play boards, reconnection and host migration', async () => {
@@ -126,7 +161,7 @@ describe('危机降临 (real lobby and version host)', () => {
     await guard.waitFor('room.state', s => !s.inMatch && s.hostId === guard.id && s.seats[4]?.playerId === guard.id, 5000);
   });
 
-  for (const count of [2, 5]) test(`matchmaking: ${count} humans, one human commander, four defenders`, async () => {
+  for (const count of [2, 3, 4, 5]) test(`matchmaking: ${count} humans, one random commander, no automatic AI`, async () => {
     const people = [];
     for (let i = 0; i < count; i++) {
       const c = await connect('Player' + i);
@@ -135,20 +170,24 @@ describe('危机降临 (real lobby and version host)', () => {
       const room = await c.waitFor('room.state');
       await request(c, { t: 'room.contentReady', cs: room.content.cs });
       await request(c, { t: 'room.matchmaking', enabled: true });
+      if (i === 0) await request(c, { t: 'room.matchStart', agree: true }, ERR.NOT_READY);
       if (i === 3) await people[0].waitFor('room.state', s => s.matchmaking && s.seats.filter(Boolean).length === 4 && !s.inMatch);
     }
     const [host, guest] = people;
     if (count < 5) {
       await request(host, { t: 'room.matchStart', agree: true });
       const vote = await guest.waitFor('room.state', s => s.matchmaking?.vote);
-      await request(guest, { t: 'room.matchStart', agree: true, until: vote.matchmaking.vote.until });
+      for (const person of people.slice(1)) {
+        await request(person, { t: 'room.matchStart', agree: true, until: vote.matchmaking.vote.until });
+      }
     }
     const state = await host.waitFor('room.state', s => s.inMatch);
     const pub = await host.waitFor('m.public', () => true, 30000);
     assert.ok(people.some(person => person.id === pub.crisis.playerId));
     assert.equal(pub.crisis.playerId, state.seats[4].playerId);
-    assert.equal(state.seats.filter(s => s.isBot).length, 5 - count);
-    assert.deepEqual(pub.players.map(p => p.playerId), state.seats.slice(0, 4).map(s => s.playerId));
-    assert.equal(new Set(state.seats.map(s => s.playerId)).size, 5);
+    assert.equal(state.seats.filter(s => s?.isBot).length, 0);
+    assert.equal(state.seats.filter(Boolean).length, count);
+    assert.deepEqual(pub.players.map(p => p.playerId), state.seats.slice(0, 4).filter(Boolean).map(s => s.playerId));
+    assert.deepEqual(new Set(state.seats.filter(Boolean).map(s => s.playerId)), new Set(people.map(p => p.id)));
   });
 });

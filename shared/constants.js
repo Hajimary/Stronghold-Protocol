@@ -20,6 +20,15 @@ export const PLUGIN_API = Object.freeze({ current: 2, min: 1 });
 
 export const MAX_SEATS = 4;
 /**
+ * 危机降临 reserves P5 for a human commander. A single occupied guard seat is enough.
+ * @param {readonly ({ isBot: boolean, connected: boolean } | null)[]} seats
+ */
+export function hasCrisisTeams(seats) {
+  const commander = seats[MAX_SEATS];
+  return !!commander?.connected && !commander.isBot && seats.some((s, i) => i < MAX_SEATS && !!s);
+}
+
+/**
  * Spectator seats of a co-op room (community report #26, owner's decision 2026-10-04) — a remake feature: the official
  * room has 1–4 players and no spectator seat (there only eliminated players and 联防 bystanders watch, research 09 §3.1).
  * A spectator never counts as a player, may not act, and watches like an eliminated player (server/lobby.js spectate,

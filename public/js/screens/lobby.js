@@ -157,7 +157,7 @@ const MODE_CARDS = [
 export function difficultyInfo(roomMode, difficulty) {
   if (roomMode === 'coop' && difficulty === 'CRISIS') {
     const abyss = difficultyInfo('coop', 'ABYSS');
-    return { ...abyss, code: 'AC-MP-5', hidden: false, desc: t('四名卫戍队员迎战一名敌方指挥官'),
+    return { ...abyss, code: 'AC-MP-5', hidden: false, desc: t('1～4 名卫戍队员迎战 1 名敌方指挥官'),
       effects: [t('双方先禁用盟约或敌人'), t('每回合布置 80 秒，作战 120 秒')] };
   }
   const fallback = MODE_TEXT[roomMode === 'solo' ? 'single' : 'multi'][difficulty] || { code: '', desc: '', effects: [] };

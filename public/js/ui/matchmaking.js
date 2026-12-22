@@ -47,7 +47,7 @@ const secondsLeft = (until) => Math.min(15, Math.max(0, Math.ceil((until - serve
 export function MatchmakingStatus({ room, facts }) {
   const vote = room.matchmaking.vote;
   useTicker(vote ? 250 : 0);
-  if (!vote) return html`<span>${room.difficulty === 'CRISIS' ? t('匹配中 · 提前开始将随机分配敌方并补齐 AI') : t('匹配中 · 未满 4 人可全员同意直接开始')}</span>`;
+  if (!vote) return html`<span>${room.difficulty === 'CRISIS' ? t('匹配中 · 至少 2 人可投票开始，不补 AI') : t('匹配中 · 未满 4 人可全员同意直接开始')}</span>`;
   const seconds = secondsLeft(vote.until);
   return html`<span>${t('直接开始投票：{agreed}/{total}', { agreed: vote.yes.length, total: facts.humans.length })}
     <span class="rs-search__timer num" role="timer"><${Icon} name="hourglass" />${seconds}s</span></span>`;
@@ -82,7 +82,7 @@ function MatchStartPrompt({ name, until, crisis }) {
     title=${t('「{name}」提议直接开始', { name })}
     actions=${html`<${Button} disabled=${busy} onClick=${() => answer(false)} data-testid="match-decline">${t('拒绝')}<//>
       <${Button} variant="primary" disabled=${busy} onClick=${() => answer(true)} data-testid="match-agree">${t('同意')}<//>`}>
-    <p tabindex="-1" data-autofocus>${crisis ? t('全员同意后随机选出一名真人作为敌方，空位由 AI 补齐。拒绝或超时将继续匹配。') : t('全员同意后以当前阵容开始，不补 AI。拒绝或超时将继续匹配。')}</p>
+    <p tabindex="-1" data-autofocus>${crisis ? t('全员同意后随机选出一名玩家作为敌方，其余玩家为卫戍，不补 AI。拒绝或超时将继续匹配。') : t('全员同意后以当前阵容开始，不补 AI。拒绝或超时将继续匹配。')}</p>
     <div class="rs-search__timer num" role="timer"><${Icon} name="hourglass" />${seconds}s</div>
   <//>`;
 }

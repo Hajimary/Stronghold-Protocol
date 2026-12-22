@@ -20,6 +20,7 @@ const config = readJson('data/versions/act3autochess-v3_1/config.json');
 const { data } = await import('../../public/js/data.js');
 data.setContent({ id: 'regulation-lobby-test', values: { config } });
 const lobbyModule = await import('../../public/js/screens/lobby.js');
+const { roomFacts } = await import('../../public/js/screens/room.js');
 const { ProtocolSelect, RegulationProtocol, RegulationEntries, regRows, SIM_KIND_PREF } = lobbyModule;
 const { RegSimSwitch, RegSlab, RegModeGlyph, HOLO_SET } = await import('../../public/js/ui/regulationLobby.js');
 const { roomDifficulties } = await import('../../shared/versions.js');
@@ -83,7 +84,25 @@ test('危机降临 is available in third-season coop rooms only and keeps the �
   assert.deepEqual(byClass(view, 'rp-row').map(r => r.props['data-mode']), ['CRISIS', 'ABYSS', 'HARD', 'NORMAL', 'FUNNY']);
   assert.match(byTestId(view, 'reg-picker')[0].props.style, /--d-color:#b481ff/);
   assert.equal(textOf(byClass(view, 'rp-bar__name')[0]), '危机降临');
+  assert.match(lobbyModule.difficultyInfo('coop', 'CRISIS').desc, /1～4 名卫戍/);
   assert.equal(find(view, v => v.type?.name === 'RegHolo')[0].props.difficulty, 'ABYSS');
+});
+
+test('危机降临: the start button counts actual defenders, including a manually added AI, never spectators', () => {
+  const commander = { playerId: 'host', connected: true, isBot: false, content: 'ready' };
+  const guard = { playerId: 'guard', isBot: false, connected: true, ready: true, content: 'ready' };
+  const facts = (defender, enemy = commander) => roomFacts({
+    hostId: 'host', mode: 'coop', difficulty: 'CRISIS', version: 'act3autochess@V3_1_1',
+    seats: [null, null, null, defender, enemy], spectators: [{ playerId: 'viewer' }],
+  }, 'host');
+  assert.equal(facts(null).canStart, false);
+  assert.equal(facts(guard).canStart, true);
+  assert.equal(facts(guard).emptySeats, 3);
+  assert.equal(facts({ ...guard, ready: false }).canStart, false);
+  assert.equal(facts({ ...guard, connected: false }).canStart, false);
+  assert.equal(facts({ ...guard, isBot: true }).canStart, true);
+  assert.equal(facts(guard, null).enoughSeats, false);
+  assert.equal(facts(guard, { ...commander, isBot: true }).enoughSeats, false);
 });
 
 test('请选择模拟难度: the project Modal, the title, one radio per mode, the chosen banner with 「当前选择」, the rows above it grey', () => {

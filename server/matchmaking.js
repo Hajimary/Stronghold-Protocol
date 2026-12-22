@@ -1,6 +1,6 @@
 // Whole-party matchmaking lives in the lobby process. A team keeps its room until it
 // fits an older one. The queue contains Room objects, never reusable alliance codes.
-import { ERR } from '../shared/constants.js';
+import { ERR, hasCrisisTeams } from '../shared/constants.js';
 
 const VOTE_MS = 15_000;
 const OK = Object.freeze({ ok: true });
@@ -152,6 +152,8 @@ export function voteToStart(lobby, session, { agree, until }) {
   if (typeof agree !== 'boolean') return fail(ERR.BAD_MSG);
   const error = eligibility(lobby, room);
   if (error) return fail(error);
+  // A lone commander can keep searching, but cannot vote an empty defending side into a match.
+  if (room.difficulty === 'CRISIS' && !hasCrisisTeams(room.seats)) return fail(ERR.NOT_READY);
   const now = lobby.now();
   let vote = room.matchmaking.vote;
   if (vote && now >= vote.until) {
