@@ -486,8 +486,19 @@ Explicit deployments use the same 925 model-backed names. The next-wave editor o
 The 危机降临 shop filters by the chosen theme and eligible ranks. `server/rogue/battle.js` reuses a winning
 seasonal key when that enemy can run independently. Other winners use a stable `enemy_is_…` key derived
 from the source ID and name, including forms sharing a source ID. These independent units use the selected
-base stats, immunities, movement and regular attacks. They do not have stage-specific script effects or
-a shared boss health pool. A host missing art uses the ordinary fallback.
+base stats, immunities, movement and regular attacks. The verified 626 records also carry the matching
+skill and talent blackboards and a versioned opt-in for combat hooks. They have no shared boss health
+pool. A host missing art uses the ordinary fallback.
+
+Rebuild the server-only numeric and ability archive with
+`node tools/build-rogue-abilities.mjs <audit-root> <verified-resource-list.csv> [--check]`.
+The inputs are the user-supplied resource check, the enemy handbook and database and the same
+`roguelike/` scene tree as the five-theme audit (CN data commit
+`c9e02612fd2129653135c27b6e4409440caf14cf`). Match ID, level, corrected name and representative
+stage. Later levels and the stage patch talent keys individually. Of 555 descriptions, 523 are
+direct matches, two resolve spelling differences, five are shared-page references for 身形 and
+痛楚化身, and 25 use concise stage descriptions. A missing ability list stays empty. Only the
+projected descriptions and supported effects enter the public codex. No art is included.
 
 The first appearance of each extra key in the preview and the sanitized wave carries a `rogueRecord`.
 Each battle, including a replay or 联防, resolves only its own records. The browser caches these names

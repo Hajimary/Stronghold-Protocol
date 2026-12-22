@@ -1960,6 +1960,21 @@ export async function createFieldView(host, options = {}) {
             ...(Number(d.dur) > 0 ? { dur: Number(d.dur) } : {}), keepFacing: d.keepFacing === true,
           });
         }
+        // The handbook's disguise / phase switch uses a different skeleton, unlike
+        // an ordinary form clip. Keep the unit and its stats, rebuild just the view.
+        if (e[1] === 'rogueAppearance') {
+          const d = e[4], info = infos.get(d?.id);
+          if (info?.side === 'enemy' && info.defId?.startsWith('enemy_is_')
+              && /^enemy_[a-zA-Z0-9_]+$/.test(d.spine) && /^enemy_[a-zA-Z0-9_]+$/.test(d.avatar)
+              && (info.spine !== d.spine || info.avatar !== d.avatar) && !gone.has(d.id)) {
+            const view = views.get(d.id);
+            if (view) wiring.release(view);
+            dropView(d.id);
+            Object.assign(info, { spine: d.spine, avatar: d.avatar, form: null, x: e[2], y: e[3] });
+            battleView(d.id);
+          }
+          break;
+        }
         // an enemy's mode change — the `form` of a sim setForm fx (shared/protocol.js fxForm: 掠海漂移体 → 爬行模式, user
         // playtest #5 item 1; 转译基底's forms, a 逐火 ember and its revival, the leaders' 重生, 守墓石像 — user report after
         // 0.1.0) — switches the view's clip set (UnitView.setForm; a kind without a clip set of that skeleton changes

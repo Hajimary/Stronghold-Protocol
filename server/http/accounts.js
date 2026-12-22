@@ -11,7 +11,7 @@ const STATUS = {
   INVALID_ALIAS: 400, ALIAS_TAKEN: 409,
   DUPLICATE: 409, BANNED: 403, FORBIDDEN: 403, UNAUTHORIZED: 401, NOT_FOUND: 404,
   BUSY: 429, BAD_REQUEST: 400, TOO_LARGE: 413, METHOD: 405,
-  WRONG_PHASE: 409, STALE_MATCH: 409, STALE_PIECE: 409,
+  WRONG_PHASE: 409, STALE_MATCH: 409, STALE_CONFIG: 409, STALE_PIECE: 409,
   BAD_TARGET: 400, INVALID_EDIT: 400, EDIT_FAILED: 409,
 };
 function fail(code) { throw Object.assign(new Error(code), { code }); }
@@ -46,7 +46,7 @@ function cookie(req, res, token) {
     + (token ? TTL / 1000 : 0) + (secure ? '; Secure' : ''));
 }
 
-export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
+export function createAccountApi({ accounts, network, lobby, crisisBalance = null, now = Date.now }) {
   const sessions = new Map();
   const attempts = new Map();
   function revoke(match) {
@@ -85,12 +85,13 @@ export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
     if (++counter.count > 20 || sessions.size >= 20000) fail('BUSY');
   }
   async function dispatch(req, res, action) {
-    const read = ['session', 'admin/users', 'admin/rooms'].includes(action);
+    const read = ['session', 'admin/users', 'admin/rooms', 'admin/crisis'].includes(action);
     if (req.method !== (read ? 'GET' : 'POST')) fail('METHOD');
     // A wave edit can carry several spawn rows. Only an authenticated administrator
     // gets the larger budget. Re-read the session below after the body has arrived.
-    const largeEdit = action === 'admin/match' && sessionFor(req)?.user.admin;
-    const body = read ? null : await readBody(req, largeEdit ? 32768 : 4096);
+    const bytes = sessionFor(req)?.user.admin
+      ? (action === 'admin/crisis/save' ? 262144 : action === 'admin/match' ? 32768 : 4096) : 4096;
+    const body = read ? null : await readBody(req, bytes);
     const current = sessionFor(req);
     if (action === 'session') return sessionInfo(current?.user);
     if (action === 'logout') {
@@ -110,6 +111,10 @@ export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
     }
     if (!current) fail('UNAUTHORIZED');
     if (!current.user.admin) fail('FORBIDDEN');
+    if (action === 'admin/crisis' || action === 'admin/crisis/save') {
+      if (!crisisBalance) fail('NOT_FOUND');
+      return read ? crisisBalance.view() : crisisBalance.save(body);
+    }
     if (action === 'admin/alias') {
       if (Object.keys(body).length !== 1 || !Object.hasOwn(body, 'alias')) fail('BAD_REQUEST');
       accounts.setAlias(current.user.id, body.alias);
@@ -161,6 +166,7 @@ export function createAccountApi({ accounts, network, lobby, now = Date.now }) {
     sweep,
     sessionFor,
     aliasFor: accounts.aliasFor,
+    crisisSnapshot: crisisBalance?.snapshot,
     async handle(req, res, path) {
       try {
         const answer = await dispatch(req, res, path.slice(PREFIX.length));

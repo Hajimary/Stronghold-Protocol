@@ -35,6 +35,7 @@ export function initCrisis(m, seat, matchNo = 1) {
   m._spectator(seat.playerId);
   m.crisis = {
     id: `crisis-${m.roomCode}-${matchNo}`, playerId: seat.playerId, name: seat.name, connected: seat.connected !== false,
+    balance: seat.balance,
     step: 'ban', turn: 1, options, votes: new Map(), history: [],
     bans: { core: [], addon: [], bosses: [], types: [] }, allowedTypes: [], ready: false,
   };

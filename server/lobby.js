@@ -2290,7 +2290,8 @@ export class Lobby {
         roomCode: room.code,
         mode: room.mode,
         difficulty: enemy ? 'ABYSS' : room.difficulty,
-        ...(enemy ? { crisis: { playerId: enemy.playerId, name: enemy.name, seat: enemy.seat, connected: enemy.connected } } : {}),
+        ...(enemy ? { crisis: { playerId: enemy.playerId, name: enemy.name, seat: enemy.seat, connected: enemy.connected,
+          balance: this.network?.accounts?.crisisSnapshot?.() } } : {}),
         // a plugin mode the host chose (header "Gameplay plugins"), a laddered room's official mode (规程's solo), else the
         // official mode of the difficulty
         modeId: enemy ? modeIdFor('coop', 'ABYSS') : room.content?.modeId || room.modeId || modeIdFor(room.mode, room.difficulty),

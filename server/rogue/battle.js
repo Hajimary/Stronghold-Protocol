@@ -1,5 +1,6 @@
 // Only explicit purchases / admin edits may introduce handbook records into a battle. These records
 // have field-local keys, so a cheaper row cannot replace a native spawn of the very same enemy ID.
+import { rogueAbilityData, attachRogueChildren } from './abilities.js';
 import { createHash } from 'node:crypto';
 import { ROGUE_PREFIX } from '../../shared/rogueWave.js';
 import { versionById } from '../../shared/versions.js';
@@ -36,9 +37,11 @@ function independentRecord(row, native, version) {
   const { stats, rank, level, applyWay, handbookIndex } = e;
   // A scripted giant or attachment gets a standalone, ordinary body. Never run its native
   // boss / summon callbacks or share its life pool just because the handbook name matches.
+  const combatStats = row.stats ? { ...row.stats } : attackStats(native);
+  if (combatStats.blockCnt === 1) delete combatStats.blockCnt;
   return {
     key, name: row.name, sourceKey: row.key, sourceVersion: version, rank, level, applyWay, handbookIndex,
-    stats: row.stats ?? attackStats(native),
+    stats: combatStats, ...rogueAbilityData(row),
     isFlyEnemy: stats.motion === 'FLY', be: row.power,
     spine: e.spine || e.prefabKey || row.key, iconId: e.iconKey || e.iconId || row.key,
   };
@@ -51,10 +54,10 @@ export function rogueBattleEnemies(gd) {
   const hit = catalogs.get(gd);
   if (hit) return hit.rows;
   // The battle uses the same attack projection as the codex, without the display-only metadata.
-  const { scenes, variants, damage } = loadRogueRosterSync();
+  const archive = loadRogueRosterSync();
   const rows = [];
   const records = new Map();
-  for (const row of buildRogueCodex({ scenes, variants, damage }, gd.raw, undefined, { includeLegacy: true })) {
+  for (const row of buildRogueCodex(archive, gd.raw, undefined, { includeLegacy: true })) {
     if (!row.themes.length) continue;
     const native = gd.raw.enemies[row.key];
     let e = native;
@@ -66,9 +69,10 @@ export function rogueBattleEnemies(gd) {
     if (row.legacy) continue;
     const { key: enemyKey, rank } = e;
     const fly = e.isFlyEnemy ?? (e.stats.motion === 'FLY');
-    rows.push({ enemyKey, sourceKey: row.key, name: row.name, rank, themes: row.themes,
+    rows.push({ enemyKey, sourceKey: row.key, name: row.name, rank, themes: row.themes, iconKey: e.iconId ?? row.key,
       fly, elite: rank === 'ELITE', leader: rank === 'BOSS' });
   }
+  attachRogueChildren(rows, records, gd.raw.enemies);
   catalogs.set(gd, { rows, records });
   return rows;
 }

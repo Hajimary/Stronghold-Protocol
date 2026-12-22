@@ -2,7 +2,8 @@
 // validated lanes and modifiers, and keep the scripted boss and all personal additions.
 import { ERR, GEO, PHASE, gateOf } from '../../shared/constants.js';
 import { createCrisisMap, crisisPath } from '../../shared/crisisRoutes.js';
-import { PLUGIN_ACTION_UNITS, PLUGIN_SPAWN_ENTRIES, PLUGIN_SPAWN_TOTAL } from '../../shared/plugins/limits.js';
+import { CRISIS_SPAWN_GAP, crisisFreeSlots } from '../../shared/crisisSchedule.js';
+import { PLUGIN_ACTION_UNITS, PLUGIN_SPAWN_ENTRIES } from '../../shared/plugins/limits.js';
 import { rogueBattleEnemies, standalone } from '../rogue/battle.js';
 import { projectRows } from './waveRoutes.js';
 import { buildUniteWave, classOf, isFlyKey, previewInfo, roundMods } from './waves.js';
@@ -10,9 +11,10 @@ import { OK, fail } from './match/common.js';
 
 const MAX_ROWS = PLUGIN_SPAWN_ENTRIES - 4;
 const MAX_COUNT = PLUGIN_ACTION_UNITS;
-const MAX_UNITS = PLUGIN_SPAWN_TOTAL - 100;
 const THEMES = ['1', '3', '4', '5', '6'];
 const priceOf = rank => rank === 'NORMAL' ? 1 : rank === 'ELITE' ? 3 : 0;
+// Whole funds only. Multiply in hundredths so e.g. 100 × 0.29 credits all 29.
+const award = (amount, rate = 1) => Math.floor(amount * Math.round(rate * 100) / 100);
 
 // [ASSUMED] Equipment augments, independent of the official per-round effects. Each
 // level costs one point. The server charges only the delta, so a -1 returns a point.
@@ -42,25 +44,21 @@ export function startCrisisWave(m) {
     if (rank === 'NORMAL') normalCount += s.count;
     if (rank === 'ELITE') eliteCount += s.count;
   }
-  const base = normalCount * priceOf('NORMAL') + eliteCount * priceOf('ELITE');
+  const balance = c.balance ?? {};
+  const base = balance.budgets?.[m.round] ?? normalCount * priceOf('NORMAL') + eliteCount * priceOf('ELITE');
   // Only last round's resolved outcomes carry over. Its unspent balance is discarded.
   const previous = c.wave?.round === m.round - 1 ? c.wave : null;
-  const lossBonus = previous?.lossAward ?? 0;
-  const bountyBonus = previous?.bountyAward ?? 0;
+  const lossBonus = award(previous?.lossAward ?? 0, balance.lossRate);
+  const bountyBonus = award(previous?.bountyAward ?? 0, balance.bountyRate);
   const bonus = lossBonus + bountyBonus;
   const budget = base + bonus;
-  // Even if each manual row buys only one normal enemy, enough rows remain for
-  // the server to spend the rest in full batches. Each reserved row frees 49 slots.
-  // Even an artificial bonus over the body cap cannot unlock compact elite batches.
-  const spendLimit = eliteCount ? budget : Math.min(MAX_UNITS, budget);
-  const manualLimit = MAX_ROWS - Math.ceil(Math.max(0, spendLimit - MAX_ROWS) / (MAX_COUNT - 1));
   c.ready = false;
   c.points = (c.points || 0) + 1;
   c.upgrades ??= { hp: 0, atk: 0, def: 0, res: 0, aspd: 0, speed: 0 };
   m.gd.crisisScale = scale => scaleFor(scale, c.upgrades);
   c.wave = {
     source, boss, map: createCrisisMap(m.stage, boss), routes: lanes(source, boss), paths: [],
-    round: m.round, base, bonus, budget, spendLimit, manualLimit,
+    round: m.round, base, bonus, budget,
     breakdown: { normalCount, eliteCount, lossBonus, bountyBonus }, lossAward: 0, bountyAward: 0,
     timeLimit: m.gd.combatTimeLimitReal(m.round), spent: 0, rows: [], revision: 0,
   };
@@ -74,9 +72,9 @@ export function crisisWaveView(m) {
   const { round, base, bonus, budget, spent, rows, routes, timeLimit, enemies } = c.wave;
   return {
     round, base, bonus, budget, spent, ...c.wave.breakdown, timeLimit, rows, routes, map: c.wave.map,
-    spendLimit: c.wave.spendLimit, enemies: [...enemies.values()],
+    spendLimit: budget, enemies: [...enemies.values()],
     points: c.points, upgrades: { ...c.upgrades }, theme: c.theme ?? null,
-    maxRows: c.wave.manualLimit, maxCount: MAX_COUNT, maxUnits: MAX_UNITS,
+    maxRows: MAX_ROWS, maxCount: MAX_COUNT, maxUnits: Math.ceil(timeLimit / CRISIS_SPAWN_GAP),
     autoRows: c.wave.draft ? rows.length - c.wave.draft.rows.length : 0,
   };
 }
@@ -110,9 +108,10 @@ export function editCrisisWave(m, op) {
 
 export function finalizeCrisisWave(m) {
   const w = m.crisis?.wave;
-  if (!w || w.round !== m.round || w.draft || w.spent === w.spendLimit) return;
+  if (!w || w.round !== m.round || w.draft || w.spent === w.budget) return;
   const draft = { rows: w.rows, spent: w.spent, paths: w.paths };
-  if (!saveRows(w, w.rows.concat(autoRows(m)), true)) return;
+  const auto = autoRows(m);
+  if (!auto.length || !saveRows(w, w.rows.concat(auto))) return;
   w.draft = draft;
   refresh(m);
 }
@@ -175,7 +174,16 @@ function roster(m, theme = m.crisis.theme) {
       byName.set(name, { enemyKey, name, rank, price: priceOf(rank), fly, types, theme });
     }
   }
-  return new Map([...byName.values()].map(e => [e.enemyKey, e]));
+  // Apply one rule per canonical name, after merging the training and theme sources.
+  // Choosing a cheaper handbook body cannot reset a stock limit or unlock a banned one.
+  const shop = new Map();
+  for (const e of byName.values()) {
+    const rule = c.balance?.enemies?.[e.name];
+    if (rule?.limit === 0 || rule?.unlock > m.round) continue;
+    const iconKey = gd.enemy(e.enemyKey)?.iconId ?? e.enemyKey;
+    shop.set(e.enemyKey, { ...e, iconKey, price: rule?.price ?? e.price, limit: rule?.limit ?? null });
+  }
+  return shop;
 }
 
 // A template provides the motion, the first objective and any scripted crossing.
@@ -203,10 +211,10 @@ function lanes(wave, boss) {
 }
 
 const rowKeys = ['enemyKey', 'count', 'time', 'interval', 'routeIndex'];
-function saveRows(w, rows, complete = false) {
-  if (!Array.isArray(rows) || rows.length > (complete ? MAX_ROWS : w.manualLimit)) return false;
+function saveRows(w, rows) {
+  if (!Array.isArray(rows) || rows.length > MAX_ROWS) return false;
   let spent = 0;
-  let units = 0;
+  const bought = new Map();
   const copy = [], paths = [];
   for (const row of rows) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
@@ -218,21 +226,18 @@ function saveRows(w, rows, complete = false) {
     const lane = w.routes.find(r => r.routeIndex === routeIndex);
     if (!enemy || !lane || lane.fly !== enemy.fly
       || !Number.isSafeInteger(count) || count < 1 || count > MAX_COUNT
-      || !Number.isFinite(time) || time < 0 || !Number.isFinite(interval) || interval < 0
-      || interval > w.timeLimit || time + (count - 1) * interval >= w.timeLimit) return false;
+      || !Number.isFinite(interval) || interval > w.timeLimit) return false;
     spent += count * enemy.price;
-    units += count;
-    if (spent > w.spendLimit || units > MAX_UNITS) return false;
+    const total = (bought.get(enemyKey) ?? 0) + count;
+    if (spent > w.budget || (enemy.limit !== null && total > enemy.limit)) return false;
+    bought.set(enemyKey, total);
     const path = drawn && lane.target && crisisPath(w.map, enemy.fly, row.path, lane.target);
     if (drawn && !path) return false;
     paths.push(path || null);
     copy.push({ enemyKey, count, time, interval, routeIndex,
       ...(drawn ? { path: row.path.map(p => [p[0], p[1]]) } : {}) });
   }
-  // Even unusually high bounty totals can be spent in compact elite batches.
-  const balance = w.spendLimit - spent;
-  const minimum = w.breakdown.eliteCount ? Math.floor(balance / 3) + balance % 3 : balance;
-  if ((complete && balance !== 0) || units + minimum > MAX_UNITS) return false;
+  if (!crisisFreeSlots(copy, w.timeLimit)) return false;
   // Full replacement: removing a row refunds it. Bad drafts cannot partially debit the wallet.
   w.spent = spent;
   w.rows = copy;
@@ -308,45 +313,106 @@ function refresh(m) {
   }
 }
 
-// Spend any balance, including an empty or disconnected draft. Keep the manual
-// rows verbatim. [ASSUMED] Mirror host timings and lanes with legal substitutes,
-// then fill the remainder in batches. No extra RNG draws or automatic theme pick.
+// A configured price need not divide the wallet. Find the highest spend possible
+// under both stock and slot limits (e.g. 4+4 beats one at 6 with 8 funds).
+// Group equivalent prices before doing bounded change. At most 60 slots × 500 funds.
+function bestFill(stock, slots, funds) {
+  const supply = new Map();
+  for (const [enemy, count] of stock) {
+    if (count && enemy.price <= funds) supply.set(enemy.price, (supply.get(enemy.price) ?? 0) + count);
+  }
+  if (!slots || !supply.size) return [];
+  const cap = Math.min(funds, slots * Math.max(...supply.keys()));
+  const units = new Uint8Array(cap + 1).fill(slots + 1);
+  units[0] = 0;
+  const trace = [];
+  for (const [price, count] of supply) {
+    const used = new Uint8Array(cap + 1);
+    let left = Math.min(slots, count, Math.floor(cap / price));
+    // Binary groups let each item be considered at most once, scanning downward.
+    for (let step = 1; left; step *= 2) {
+      const n = Math.min(left, step);
+      const cost = n * price;
+      left -= n;
+      for (let f = cap; f >= cost; f--) {
+        if (units[f - cost] + n >= units[f]) continue;
+        units[f] = units[f - cost] + n;
+        used[f] = used[f - cost] + n;
+      }
+    }
+    trace.push({ price, used });
+    if (units[cap] <= slots) break;
+  }
+  let amount = cap;
+  while (units[amount] > slots) amount--;
+  const needed = new Map();
+  for (const { price, used } of trace.reverse()) {
+    needed.set(price, used[amount]);
+    amount -= price * used[amount];
+  }
+  const result = [];
+  for (const [enemy, count] of stock) {
+    const n = Math.min(count, needed.get(enemy.price) ?? 0);
+    for (let i = 0; i < n; i++) result.push({ enemy });
+    needed.set(enemy.price, (needed.get(enemy.price) ?? 0) - n);
+  }
+  return result;
+}
+
+// Keep every manual purchase at its chosen time, route and price. Prefer the
+// drawn wave, substituting legal units of the same rank when necessary. If a cap
+// or price strands funds, compare a fresh composition for the automatic part only.
 function autoRows(m) {
   const { gd, crisis: { wave: w } } = m;
-  const enemies = [...w.enemies.values()];
-  const rows = [];
-  let funds = w.spendLimit - w.spent;
-  const capacity = MAX_UNITS - w.rows.reduce((sum, row) => sum + row.count, 0);
-  const add = (e, count, lane, time, interval) => {
-    const start = Math.min(time, w.timeLimit / 2);
-    rows.push({ enemyKey: e.enemyKey, count, routeIndex: lane.routeIndex, time: start,
-      interval: count > 1 ? Math.min(interval, (w.timeLimit - start) / count) : 0 });
-    funds -= count * e.price;
-  };
-  if (funds <= capacity) {
-    for (const s of w.source.spawns) {
-      if (!funds || w.rows.length + rows.length + Math.ceil(funds / MAX_COUNT) >= MAX_ROWS) break;
-      if (locked(s)) continue;
-      const rank = gd.enemy(s.enemyKey)?.rank;
-      const e = w.enemies.get(s.enemyKey) ?? enemies.find(x => x.rank === rank && x.fly === s.preview.fly)
-        ?? enemies.find(x => x.rank === rank);
-      if (!e || e.price > funds) continue;
-      const lane = w.routes.find(r => r.routeIndex === s.routeIndex && r.fly === e.fly)
-        ?? w.routes.find(r => r.fly === e.fly && r.gate === s.preview.gate) ?? w.routes.find(r => r.fly === e.fly);
-      const count = Math.min(s.count, Math.floor(funds / e.price));
-      if (lane) add(e, count, lane, s.time / gd.combatTimeScale, s.interval / gd.combatTimeScale);
+  const slots = crisisFreeSlots(w.rows, w.timeLimit);
+  if (!slots?.length) return [];
+  const funds = w.budget - w.spent;
+  const available = [...w.enemies.values()].filter(e => e.price <= funds && w.routes.some(r => r.fly === e.fly));
+  const stock = new Map(available.map(e => [e, e.limit ?? slots.length]));
+  for (const row of w.rows) {
+    const e = w.enemies.get(row.enemyKey);
+    if (e.limit !== null && stock.has(e)) stock.set(e, stock.get(e) - row.count);
+  }
+  const left = new Map(stock);
+  let remaining = funds;
+  let plan = [];
+  for (const source of w.source.spawns) {
+    if (!remaining || plan.length === slots.length) break;
+    if (locked(source)) continue;
+    const rank = gd.enemy(source.enemyKey)?.rank;
+    const legal = e => left.get(e) > 0 && e.price <= remaining;
+    for (let i = 0; i < source.count && plan.length < slots.length; i++) {
+      const exact = w.enemies.get(source.enemyKey);
+      const enemy = legal(exact) ? exact : available.find(e => e.rank === rank && e.fly === source.preview.fly && legal(e))
+        ?? available.find(e => e.rank === rank && legal(e));
+      if (!enemy) break;
+      plan.push({ enemy, source, time: (source.time + i * source.interval) / gd.combatTimeScale });
+      left.set(enemy, left.get(enemy) - 1);
+      remaining -= enemy.price;
     }
   }
-  const batch = (price, units) => {
-    const e = enemies.find(x => x.price === price && w.routes.some(r => r.fly === x.fly));
-    if (!e) return;
-    const lanes = w.routes.filter(r => r.fly === e.fly);
-    for (let n = 0; n < units; n += MAX_COUNT) {
-      add(e, Math.min(units - n, MAX_COUNT), lanes[rows.length % lanes.length], 0, 1);
-    }
-  };
-  if (funds > capacity && w.breakdown.eliteCount) batch(3, Math.floor(funds / 3));
-  if (funds) batch(1, funds);
+  plan.sort((a, b) => a.time - b.time);
+  const spend = orders => orders.reduce((n, order) => n + order.enemy.price, 0);
+  const fill = bestFill(left, slots.length - plan.length, remaining);
+  const alternative = plan.length && spend(fill) < remaining ? bestFill(stock, slots.length, funds) : [];
+  plan = spend(alternative) > funds - remaining + spend(fill) ? alternative : plan.concat(fill);
+
+  // Preserve template timings where space permits, always reserving enough
+  // later slots. One row per unit already fits the 60-row wire limit.
+  const rows = [];
+  let cursor = 0;
+  for (const [i, { enemy, source, time: wanted }] of plan.entries()) {
+    const lanes = w.routes.filter(r => r.fly === enemy.fly);
+    const lane = lanes.find(r => r.routeIndex === source?.routeIndex)
+      ?? lanes.find(r => r.gate === source?.preview.gate) ?? lanes[i % lanes.length];
+    const last = slots.length - (plan.length - i);
+    while (cursor < last && slots[cursor] < wanted) cursor++;
+    const time = slots[cursor++];
+    const prev = rows.at(-1);
+    if (prev && prev.enemyKey === enemy.enemyKey && prev.routeIndex === lane.routeIndex && prev.count < MAX_COUNT
+      && prev.time + prev.count * CRISIS_SPAWN_GAP === time) prev.count++;
+    else rows.push({ enemyKey: enemy.enemyKey, count: 1, routeIndex: lane.routeIndex, time, interval: CRISIS_SPAWN_GAP });
+  }
   return rows;
 }
 

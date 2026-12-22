@@ -49,7 +49,7 @@ export function unitInfo(u) {
     // this record carries). The renderer stretches the attack clip over it (render/attackRate.js): without it a view started
     // from the operator's base-record guess and swung in slow motion until two attacks had been measured.
     atkInterval,
-    spine: d.spine ?? d.charId ?? u.defId,
+    spine: u.mem?.rogueAppearance?.spine ?? d.spine ?? d.charId ?? u.defId,
     ...(u.mem?.marchOrder ? { marchOrder: u.mem.marchOrder } : {}),
     // 皮肤 (docs/SKINS.md): the owning player's chosen skinId. `undefined` (not null) on purpose — JSON.stringify drops
     // it, so an install with no skins produces the exact same wire format as before and the §8.2 contract holds; the key
@@ -59,7 +59,7 @@ export function unitInfo(u) {
     // only, absent for a non-token.
     ownerCharId: u.kind === 'token' && u.ownerUnit
       ? (u.ownerUnit.def?.loadout?.diy?.charId || u.ownerUnit.def?.charId || undefined) : undefined,
-    avatar: d.avatar ?? d.charId ?? u.defId,
+    avatar: u.mem?.rogueAppearance?.avatar ?? d.avatar ?? d.charId ?? u.defId,
     ...(d.voice ? { voice: d.voice } : {}),
     x: r2(u.x),
     y: r2(u.y),

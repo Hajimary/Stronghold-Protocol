@@ -44,8 +44,19 @@
 .cr-screen .cr-filters > * { flex: 1 1 0; padding-inline: .05rem; }
 .cr-screen .cr-filters > :nth-child(2) { flex: 1.4; }
 .cr-screen .cr-filters > :last-child { flex: .78; }
+.cr-capacity[data-full] { color: #ffd3a4; }
+.cr-roster { flex: 1; min-height: 0; grid-template-columns: repeat(auto-fill,minmax(min(100%,max(164px,2.48rem)),1fr)); }
+.cr-rules { color: #c4bdd9; line-height: 1.45; }
 .cr-buy b { margin-left: auto; white-space: nowrap; color: #ffe59f; }
-.cr-screen .cr-buy { min-height: max(34px,.52rem); }
+.cr-screen .cr-buy { min-height: max(46px,.68rem); padding: .07rem .1rem; }
+.cr-portrait {
+  flex: none; width: max(32px,.54rem); aspect-ratio: 1; object-fit: contain;
+  display: grid; place-items: center; border: 1px solid #6f6780; background: #151220; color: #c9b6e3;
+}
+.cr-name { overflow-wrap: anywhere; line-height: 1.25; }
+.cr-name small { display: block; color: #c4bdd9; font-size: .86em; margin-top: .03rem; }
+.cr-buy[data-rank="ELITE"] .cr-portrait { border-color: #f0bb7e; }
+.cr-name .cr-limit, .cr-buy[data-rank="ELITE"] small { color: #ffd3a4; }
 .cr-group { border-top: 1px solid var(--cr-line); background: #272138; margin-bottom: .12rem; padding: .1rem; }
 .cr-group label { flex: 1; min-width: 0; color: #d3c9eb; font-size: .92em; }
 .cr-group input { color: white; }

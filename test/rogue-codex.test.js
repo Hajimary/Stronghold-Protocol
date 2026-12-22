@@ -75,7 +75,9 @@ for (const [version, yokaiPower] of [['act3autochess@V3_1', 4000], ['act3autoche
         assert.equal(blockCnt, 1);
         const record = deployed.get(name);
         assert.deepEqual(record.stats, { ...raw, rangeRadius, dmgType, dmgTypes }, name);
-        assert.ok(!('stage' in record || 'page' in record || 'tags' in record));
+        assert.ok(!('stage' in record || 'page' in record));
+        if (record.rogueTraits) assert.deepEqual(record.tags, row.tags);
+        else assert.ok(!('tags' in record));
         const stage = source.refs.find(r => r.spawn.startsWith('主波次'))
           ?? source.refs.find(r => r.spawn === '分支') ?? source.refs[0];
         assert.deepEqual(row.stage, { code: scenes[stage.scene].code, title: scenes[stage.scene].title });

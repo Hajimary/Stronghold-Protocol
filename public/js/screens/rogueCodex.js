@@ -20,7 +20,7 @@ export function projectCodex(rows, lookup) {
     const { name, nativeKeys, themes, power, key } = row;
     const native = nativeKeys.length ? lookup(nativeKeys.includes(key) ? key : nativeKeys[0]) : null;
     // Preserve a native description only for the exact same enemy ID, never a namesake's mechanics.
-    const notes = native?.key === key
+    const notes = native?.key === key && !row.abilities
       ? { desc: native.desc, descRaw: native.descRaw, abilities: native.abilities } : {};
     const e = row.stats ? { ...row, ...notes, name: native?.name || name,
       acTypes: native?.acTypes, acType: native?.acType, imported: true } : native;

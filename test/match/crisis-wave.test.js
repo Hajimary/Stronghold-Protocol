@@ -10,6 +10,7 @@ import { bossPoolHp } from '../../server/match/finalAssault.js';
 import { addCrisisLoss, crisisWaveView, editCrisisWave, finalizeCrisisWave, restoreCrisisWave, settleCrisisFunds, startCrisisWave } from '../../server/match/crisisWave.js';
 import { createRng } from '../../server/sim/rng.js';
 import { PHASE } from '../../shared/constants.js';
+import { crisisFreeSlots } from '../../shared/crisisSchedule.js';
 import { validateC2S } from '../../shared/protocol.js';
 import { makeBattle } from '../helpers/battleHarness.js';
 import { makeMatch } from './harness.js';
@@ -37,6 +38,11 @@ const adjust = (m, stat, delta) => edit(m, { action: 'adjust', stat, delta });
 function rowFor(v, e, count = 1) {
   const { routeIndex } = v.routes.find(r => r.fly === e.fly);
   return { enemyKey: e.enemyKey, count, routeIndex, time: 0.5, interval: 2 };
+}
+function assertPaced(rows) {
+  const times = rows.flatMap(r => Array.from({ length: r.count }, (_, i) => r.time + i * r.interval)).sort((a, b) => a - b);
+  assert.ok(times.length <= 60);
+  assert.ok(times.every((time, i) => time >= 0 && time < 120 && (!i || time - times[i - 1] >= 2 - 1e-10)));
 }
 function budget(gd, wave) {
   let sum = 0;
@@ -79,6 +85,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
       assert.equal(points, r);
       assert.ok(rows.length > 0);
       assert.equal(spent, v.base);
+      assertPaced(rows);
       assert.ok(rows.every(row => v.enemies.some(e => e.enemyKey === row.enemyKey)));
       if (r < 14) {
         const wave = normalWaveFor(m, m.order[0]);
@@ -101,7 +108,7 @@ test('the commander buys legal routes in real seconds. Invalid replacement is at
   const normal = v.enemies.find(e => !e.fly && e.rank === 'NORMAL');
   const elite = v.enemies.find(e => e.fly && e.rank === 'ELITE');
   const row = rowFor(v, normal, 2);
-  const fly = rowFor(v, elite);
+  const fly = { ...rowFor(v, elite), time: 4.5 };
   const original = structuredClone(m.wave);
   const before = waveModelKey(m);
   assert.ok(save(m, row, fly).ok);
@@ -142,8 +149,8 @@ test('a red gate and waypoints override the template per order, including the ac
     assert.deepEqual(lane.previewPoints, source.routes[lane.routeIndex].checkpoints);
   }
   const walk = rowFor(v, v.enemies.find(e => !e.fly && e.price === 1));
-  const upper = { ...walk, path: [[12, 10], [12, 3]] };
-  const fly = { ...rowFor(v, v.enemies.find(e => e.fly && e.price === 1)), path: [[9, 10], [9, 7], [9, 2]] };
+  const upper = { ...walk, time: 4.5, path: [[12, 10], [12, 3]] };
+  const fly = { ...rowFor(v, v.enemies.find(e => e.fly && e.price === 1)), time: 2.5, path: [[9, 10], [9, 7], [9, 2]] };
   assert.ok(save(m, upper, fly, walk).ok);
   const wave = normalWaveFor(m);
   assert.deepEqual(m.wave, source);
@@ -184,7 +191,7 @@ test('invalid waypoints cannot replace a valid formation or change its budget', 
     { path: [[9, 10], [12, 10]] }, // Dead end. Returning from this gate would repeat a tile.
     { path: [[9, 10], [9, 9], [9, 9]] }, { path: [[9, 10], [9, 2], [9, 3]] },
     { routeIndex: v.routes.find(r => r.fly).routeIndex },
-  ]) assert.ok(save(m, row, { ...row, ...patch }).error, JSON.stringify(patch));
+  ]) assert.ok(save(m, row, { ...row, time: 2.5, ...patch }).error, JSON.stringify(patch));
   assert.equal(waveModelKey(m), key);
   assert.equal(crisisWaveView(m).spent, 1);
   assert.deepEqual(crisisWaveView(m).rows, [row]);
@@ -201,7 +208,7 @@ test('zero elite conversions lock both training and theme elites even with LP an
   assert.ok(open.eliteCount > 0);
   const native = open.enemies.find(e => e.price === 3 && !e.theme);
   const imported = open.enemies.find(e => e.price === 3 && e.enemyKey.startsWith('enemy_is_'));
-  assert.ok(save(m, rowFor(open, native), rowFor(open, imported)).ok);
+  assert.ok(save(m, rowFor(open, native), { ...rowFor(open, imported), time: 2.5 }).ok);
   addCrisisLoss(m, 9);
   m.lastResults.set('p0', { leaked: [{ enemyKey: native.enemyKey, mods: { bountyCoins: 6 } }] });
   settleCrisisFunds(m, null, null);
@@ -469,7 +476,7 @@ test('all final encounter layouts support every sold path in solo and pair form,
   }
 });
 
-test('the maximum manual draft always leaves room for automatic reinforcements. Undo keeps R7 and its orders', () => {
+test('auto-fill uses only free times up to 60 units. Undo keeps R7 and its orders', () => {
   for (const bonus of [0, 131, 394, 507]) {
     const m = fixture();
     next(m, 6);
@@ -479,8 +486,8 @@ test('the maximum manual draft always leaves room for automatic reinforcements. 
     assert.ok(adjust(m, 'speed', 1).ok);
     const v = crisisWaveView(m);
     const e = v.enemies.find(x => x.price === 1 && x.enemyKey.startsWith('enemy_is_'));
-    const n = Math.min(v.budget - 1, v.maxRows);
-    const rows = Array.from({ length: n }, (_, i) => ({ ...rowFor(v, e), time: i / 2 }));
+    const n = Math.min(v.budget - 1, v.maxRows - 1);
+    const rows = Array.from({ length: n }, (_, i) => ({ ...rowFor(v, e), time: i * 2 }));
     assert.ok(save(m, ...rows).ok);
     const draft = crisisWaveView(m);
     assert.equal(draft.spent, n);
@@ -488,10 +495,12 @@ test('the maximum manual draft always leaves room for automatic reinforcements. 
     finalizeCrisisWave(m);
     const final = crisisWaveView(m);
     // If no elites converted, even a synthetic bonus cannot bypass the unit cap via elite purchases.
-    assert.equal(final.spent, final.eliteCount ? final.budget : Math.min(final.budget, final.maxUnits));
+    assert.equal(final.maxUnits, 60);
+    assert.equal(final.spent, n + (v.eliteCount && v.budget - n >= 3 ? 3 : 1));
     assert.deepEqual(final.rows.slice(0, n), rows);
     assert.equal(final.autoRows, final.rows.length - n);
     assert.ok(final.rows.length <= 60 && final.autoRows > 0);
+    assertPaced(final.rows);
     assert.ok(final.rows.reduce((s, r) => s + r.count, 0) <= final.maxUnits);
     assert.ok(final.rows.every(r => r.time + (r.count - 1) * r.interval < final.timeLimit));
     finalizeCrisisWave(m);
@@ -501,4 +510,136 @@ test('the maximum manual draft always leaves room for automatic reinforcements. 
     finalizeCrisisWave(m);
     assert.deepEqual(crisisWaveView(m), final);
   }
+});
+
+test('a single clock protects every gate and enemy type, including auto-fill between off-grid orders', () => {
+  const m = fixture();
+  m.crisis.balance = { budgets: { 1: 120 } };
+  const v = next(m, 1);
+  const walk = { ...rowFor(v, v.enemies.find(e => !e.fly), 2), time: 0, interval: 8, path: [[12, 10]] };
+  const fly = { ...rowFor(v, v.enemies.find(e => e.fly)), time: 4.5, path: [[9, 10]] };
+  assert.ok(save(m, { ...walk, interval: 1.99 }).error);
+  assert.ok(save(m, fly, walk).ok);
+  const before = crisisWaveView(m);
+  for (const time of [0, 1.99, 3, 6.5, 7, 8, 9.9]) {
+    assert.ok(save(m, walk, { ...fly, time }, fly).error, String(time));
+    assert.deepEqual(crisisWaveView(m), before);
+  }
+  assert.ok(save(m, walk, { ...fly, count: 3, time: 2, interval: 3 }).error); // last flyer at 8
+  finalizeCrisisWave(m);
+  const final = crisisWaveView(m);
+  assert.deepEqual(final.rows.slice(0, 2), [fly, walk]);
+  assertPaced(final.rows);
+  assert.equal(final.spent, 59);
+  assert.equal(crisisFreeSlots(final.rows, 120).length, 0);
+  restoreCrisisWave(m);
+  assert.deepEqual(crisisWaveView(m), before);
+  const full = Array.from({ length: 60 }, (_, i) => ({ ...fly, time: i * 2 }));
+  assert.ok(save(m, ...full).ok);
+  finalizeCrisisWave(m);
+  assert.deepEqual(crisisWaveView(m).rows, full);
+  assert.equal(crisisWaveView(m).spent, 60);
+  assert.equal(next(m, 2).bonus, 0);
+});
+
+test('shop rules charge the server price, limit the whole order, respect unlocks and scale only actual awards', () => {
+  const sample = next(fixture(), 1);
+  const [first, second, third] = sample.enemies;
+  const m = fixture();
+  m.crisis.balance = {
+    budgets: { 1: 20, 2: 0 }, lossRate: 0.29, bountyRate: 0.5,
+    enemies: { [first.name]: { price: 5, limit: 2 }, [second.name]: { unlock: 2 }, [third.name]: { limit: 0 } },
+  };
+  const v = next(m, 1);
+  const e = v.enemies.find(a => a.enemyKey === first.enemyKey);
+  assert.equal(e.price, 5);
+  assert.equal(e.limit, 2);
+  assert.ok(e.iconKey);
+  assert.ok(!v.enemies.some(a => a.name === second.name || a.name === third.name));
+  assert.equal(v.base, 20);
+  for (const locked of [second, third]) assert.ok(save(m, rowFor(v, locked)).error);
+  const row = rowFor(v, e);
+  assert.ok(save(m, row, { ...row, time: 2.5 }).ok);
+  assert.equal(crisisWaveView(m).spent, 10);
+  assert.ok(save(m, row, { ...row, count: 2, time: 2.5 }).error);
+  assert.ok(save(m, { ...row, price: 1 }).error);
+  assert.equal(crisisWaveView(m).spent, 10);
+  finalizeCrisisWave(m);
+  const final = crisisWaveView(m);
+  assert.equal(final.spent, 20);
+  assert.equal(final.rows.filter(r => r.enemyKey === e.enemyKey).reduce((n, r) => n + r.count, 0), 2);
+  assertPaced(final.rows);
+  addCrisisLoss(m, 1);
+  addCrisisLoss(m, 99);
+  m.lastResults.set('p0', { leaked: [{ enemyKey: e.enemyKey, mods: { bountyCoins: 7 } }] });
+  settleCrisisFunds(m, null, null);
+  const nextRound = next(m, 2);
+  assert.ok(nextRound.enemies.some(a => a.name === second.name));
+  assert.equal(nextRound.base, 0);
+  assert.equal(nextRound.lossBonus, 29);
+  assert.equal(nextRound.bountyBonus, 3);
+  assert.equal(nextRound.budget, 32);
+  assert.equal(nextRound.enemies.some(a => a.rank === 'ELITE'), false);
+  assert.ok(save(m, { ...row, count: 2 }).ok);
+});
+
+test('auto-fill finds affordable combinations and leaves unspendable change, even with all units disabled', () => {
+  const sample = next(fixture(), 1);
+  const [a, b] = sample.enemies;
+  for (const [base, limit, expected] of [[8, 2, 8], [9, 2, 8], [10, 2, 10], [14, 1, 10], [100, 0, 0]]) {
+    const m = fixture();
+    const enemies = Object.fromEntries(sample.enemies.map(e => [e.name, { limit: 0 }]));
+    enemies[a.name] = { price: 6, limit: Math.min(1, limit) };
+    enemies[b.name] = { price: 4, limit };
+    m.crisis.balance = { budgets: { 1: base }, enemies };
+    next(m, 1);
+    finalizeCrisisWave(m);
+    const v = crisisWaveView(m);
+    assert.equal(v.spent, expected);
+    assert.ok(v.rows.every(r => [a.enemyKey, b.enemyKey].includes(r.enemyKey)));
+    assertPaced(v.rows);
+    assert.equal(next(m, 2).bonus, 0);
+  }
+});
+
+test('a theme uses its actual icon, applies per-name pricing, total limits and the original elite lock', () => {
+  const reference = fixture();
+  next(reference, 6);
+  next(reference, 7);
+  assert.ok(edit(reference, { action: 'theme', theme: '6' }).ok);
+  const duck = crisisWaveView(reference).enemies.find(e => e.name === '空值体（鸭）');
+  for (const unlock of [7, 8]) {
+    const m = fixture();
+    m.crisis.balance = { budgets: { 7: 100 }, enemies: { [duck.name]: { price: 7, limit: 1, unlock } } };
+    next(m, 6);
+    next(m, 7);
+    assert.ok(edit(m, { action: 'theme', theme: '6' }).ok);
+    const v = crisisWaveView(m);
+    assert.equal(v.eliteCount, 0);
+    assert.ok(v.enemies.every(e => e.rank === 'NORMAL'));
+    const entry = v.enemies.find(e => e.name === duck.name);
+    const row = rowFor(v, duck);
+    if (unlock === 8) {
+      assert.ok(!entry);
+      assert.ok(save(m, row).error);
+    } else {
+      assert.equal(entry.iconKey, m.gd.enemy(duck.enemyKey).iconId);
+      assert.ok(!entry.iconKey.startsWith('enemy_is_'));
+      assert.ok(save(m, row).ok);
+      assert.equal(crisisWaveView(m).spent, 7);
+      assert.ok(save(m, row, { ...row, time: 2.5 }).error);
+    }
+    finalizeCrisisWave(m);
+    assertPaced(crisisWaveView(m).rows);
+    assert.equal(crisisWaveView(m).rows.filter(r => r.enemyKey === duck.enemyKey).length, unlock === 7 ? 1 : 0);
+  }
+});
+
+test('the last timeline slot precedes the timeout tick, including decimal arithmetic', () => {
+  const row = (count, time, interval) => ({ count, time, interval });
+  assert.equal(crisisFreeSlots([row(4, 0.3, 39.9)], 120), null);
+  assert.equal(crisisFreeSlots([row(1, 119.99, 2)], 120), null);
+  assert.ok(crisisFreeSlots([row(1, 119.9, 2)], 120));
+  assert.equal(crisisFreeSlots([row(1, 1.99, 2)], 120).length, 58);
+  assert.equal(crisisFreeSlots([row(1, 0, 0), row(1, 1.99, 0)], 120), null);
 });

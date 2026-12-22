@@ -103,3 +103,23 @@ test('an explicit wave supplies UI lookups for the right half without changing t
   ui.clearWaveEnemies();
   assert.equal(ui.lookup('enemies', extra.key), null);
 });
+
+test('the two halves show sourced handbook abilities separately from implemented combat hooks', async () => {
+  const { createRogueCodex } = await import('../server/http/rogueCodex.js');
+  const codex = createRogueCodex({ data: getVersionData, entry: versionById });
+  for (const id of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
+    const rows = JSON.parse((await codex(id)).body);
+    assert.equal(rows.filter(r => r.implementedEffects).length, 626);
+    assert.equal(rows.filter(r => r.abilities?.length).length, 555);
+    assert.ok(!rows.some(r => r.skills || r.talents || r.rogueChildren));
+    const { all } = projectCodex(rows, k => getVersionData(id).enemies[k]);
+    const find = name => all.find(r => r.codexName === name);
+    assert.ok(find('伤心的大锁').implementedEffects.join('').includes('屏障'));
+    assert.ok(find('“剧团喉舌”').abilities.some(v => v.text.includes('无敌')));
+    assert.ok(!find('“剧团喉舌”').implementedEffects.join('').includes('无敌'));
+    assert.equal(find('痛楚化身2').abilitySource, 'page');
+    assert.equal(find('“中点”A').abilitySource, 'stage');
+    assert.equal(find('全息影像').abilitySource, 'alias');
+    assert.ok(find('酒类爱好者').abilities.some(v => v.format === 'SILENCE'));
+  }
+});

@@ -2,6 +2,7 @@
 // Every client→server message is `{ t, rid?, ...fields }`. Unknown `t` or invalid fields ⇒ ERR.BAD_MSG.
 
 import { BOND_LAYER_CAP, ROOM_DIFFICULTIES, NAME_MAX_LEN, ROOM_CODE_LEN, MAX_SEATS, EMOTES, GEO, CRISIS_MAX_POINTS, REHEARSAL_MAX_CANDIDATES } from './constants.js';
+import { crisisFreeSlots } from './crisisSchedule.js';
 import { isDroppableChess } from './standIn.js';
 import { diySlotIds, validateDiyPicks } from './diy.js';
 import { cultivatedStats, isPotential, isCultivate, POTENTIAL_DEFAULT, CULTIVATE_DEFAULT, hasPotentialData } from './potential.js';
@@ -529,7 +530,8 @@ function crisisOperation(op) {
     case 'theme': return exact('round', 'theme') && ['1', '3', '4', '5', '6'].includes(op.theme);
     case 'adjust': return exact('round', 'stat', 'delta') && ['hp', 'atk', 'def', 'res', 'aspd', 'speed'].includes(op.stat)
       && (op.delta === 1 || op.delta === -1);
-    case 'save': return exact('round', 'rows') && isList(op.rows, 60, crisisRow);
+    case 'save': return exact('round', 'rows') && isList(op.rows, 60, crisisRow)
+      && crisisFreeSlots(op.rows, 120) !== null;
     default: return false;
   }
 }

@@ -88,9 +88,10 @@ test('危机降临: alternating bans, elite lock, route drawing, batch editing, 
       await page.waitForSelector('.cr-roster .cr-buy:enabled', { timeout: 60000 });
       assert.equal(await page.evaluate(() => globalThis.__SP__.store.get().match.crisis.eliteCount), 0);
       assert.ok(await page.$('.cr-lock'));
-      assert.ok(await page.$('.cr-filters option[value="3"]:disabled'));
+      assert.ok(await page.$('.cr-filters option[value="ELITE"]:disabled'));
       assert.ok(await page.$$eval('.cr-roster .cr-buy b', prices => prices.every(el => el.textContent === '◆ 1')));
-      await page.select('.cr-filters select:last-child', '1');
+      assert.ok(await page.$$eval('.cr-roster .cr-buy', buttons => buttons.every(el => el.querySelector('.cr-portrait'))));
+      await page.select('.cr-filters select:last-child', 'NORMAL');
       const buyGround = async () => {
         await page.waitForSelector('.cr-roster .cr-buy:enabled');
         const choices = await page.$$('.cr-roster .cr-buy:enabled');
@@ -156,9 +157,21 @@ test('危机降临: alternating bans, elite lock, route drawing, batch editing, 
       await page.waitForSelector('.cr-orders button:nth-child(2)[aria-pressed="true"]');
       const delay = '.cr-group label:nth-child(2) input';
       await page.waitForSelector(delay + ':enabled');
-      await page.click(delay, { clickCount: 3 });
-      await page.keyboard.type('38');
-      await page.keyboard.press('Tab');
+      assert.equal(await page.$eval(delay, el => el.valueAsNumber), 2);
+      assert.equal(await page.$eval('.cr-group label:nth-child(3) input', el => el.min), '2');
+      const setDelay = async value => {
+        await page.focus(delay);
+        await page.keyboard.down('Control');
+        await page.keyboard.press('a');
+        await page.keyboard.up('Control');
+        await page.keyboard.type(value);
+        await page.keyboard.press('Tab');
+      };
+      await setDelay('1');
+      await page.waitForFunction(() => document.body.innerText.includes('出场时间冲突'));
+      assert.equal(await page.$eval(delay, el => el.valueAsNumber), 2);
+      assert.equal(await page.evaluate(() => globalThis.__SP__.store.get().match.crisis.rows[1].time), 2);
+      await setDelay('38');
       await page.waitForFunction(() => globalThis.__SP__.store.get().match.crisis.rows[1]?.time === 38);
       await click('.cr-orders button:first-child');
       await page.waitForSelector('.cr-map[data-custom="true"] .cr-trail circle');
@@ -167,7 +180,7 @@ test('危机降临: alternating bans, elite lock, route drawing, batch editing, 
       await click('.cr-orders button:nth-child(2)');
       await page.waitForSelector('.cr-map:not([data-custom="true"])');
       assert.equal(await page.$eval(delay, el => el.valueAsNumber), 38);
-      await page.select('.cr-filters select:last-child', '0');
+      await page.select('.cr-filters select:last-child', '');
       await shot('shop');
       await page.setViewport({ width: 844, height: 390, deviceScaleFactor: 1 });
       await shot('compact');

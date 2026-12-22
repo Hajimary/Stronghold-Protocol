@@ -1651,7 +1651,7 @@ as `public/assets/audio/bgm/united-stand.mp3` on the game server.
 
 `scheduleKnightBounties` 用房间种子、回合和座位派生独立随机序列。每份合同独立抽取界面经过的整秒数，再按实际倍速转回战斗时间。倒计时 45 秒时可抽到第 1 至 19 秒，允许同秒出场。若自定义回合没有可选的整秒，则开战时出场。每份合同只借用宿主路线。预览和重演均从原合同重新生成，不改变合同顺序与常规波次的随机序列。直接与临时精锐指令都跳过策略骑士，装备限制仍检查两档博士投影。
 
-## 危机降临（§37.494、§37.496）
+## 危机降临（§37.494、§37.496、§37.498）
 
 Only the two third-season co-op versions offer the room difficulty `CRISIS`. The lobby keeps five seats. The
 private-room host takes the last seat. A matchmade start draws a human uniformly and fills vacant guard seats
@@ -1673,8 +1673,12 @@ have no shop stock, operators, LP, AI vote or share in a final pair. This mode r
 * `m.crisis` is a private, server-priced view at prep entry, on changes and on reconnect. The actions
   `save`, `theme`, `adjust` and `ready` require the current round. Validate whole replacements before
   charging. Rows carry an enemy key, count, route index, time and interval in real seconds. The last
-  spawn must precede 120 s. Convert to game seconds once. All fields share one composition, with existing
-  personal additions and explicit moderator overrides. Lock or timeout auto-fills the remainder. Unlock
+  spawn must precede the 120 s timeout by at least one simulation tick. The first purchase may appear at
+  time zero. All purchased enemies on one board share a two-second minimum spacing across rows, gates,
+  types and routes. Up to 60 can appear. Convert to game seconds once. All fields share one composition, with existing
+  personal additions and explicit moderator overrides. Scripted leaders, personal bounties and skill summons
+  follow their own timing. Lock or timeout auto-fills free slots under the same price, stock and unlock rules.
+  When exact spend is impossible, maximize legal spend and leave manual purchases unchanged. Unlock
   restores the prior manual rows. Layouts and unused money expire at the round boundary.
 * The commander's grid describes initial terrain and devices. An optional row `path` carries 1–48
   ordered integer [row, column] pairs starting at a red gate. The selected preset determines movement
@@ -1683,15 +1687,21 @@ have no shop stock, operators, LP, AI vote or share in a final pair. This mode r
   use flight passability. Compile the resolved path into a new route for that batch. Keep any scripted
   crossing and later steps in R14, mirroring the first leg for a solo projection when required.
   Individual device changes still use the combat pathfinder. Omitting `path` retains the preset.
-* Price each ordinary unit at 1 and elite at 3, including the actual drawn template used to establish the
-  base budget. Exclude the main leader and attachments. Credit actual LP debits capped at LP available,
+* The default budget counts ordinary units as 1 and elites as 3 from the drawn wave, even if the
+  administrator overrides shop prices. A fixed round budget takes priority. Exclude the main leader and attachments. Credit actual LP debits capped at LP available,
   and kill bounties still unpaid after any rescue, once to the next budget. One point per round can be
   banked or refunded. Levels add 10% HP, 5% ATK, 5 ASPD, 10% DEF, 5 RES or 5% movement speed on top of
   the Abyss curve. Apply leader HP to the shared pool once. From R7 one permanent theme opens normal
   and eligible elite rows. If the original paid wave has zero elites, exclude elites from training,
-  themes, saved orders and automatic fill regardless of bonus funds. In that case `spendLimit` is the
-  lesser of the budget and the existing 500-unit capacity. A training enemy shared by several types
-  can be bought through a surviving type.
+  themes, saved orders and automatic fill regardless of bonus funds. A training enemy shared by several
+  types can be bought through a surviving type.
+* The authenticated home editor reads `GET /api/account/admin/crisis` and replaces its configuration
+  via `POST /api/account/admin/crisis/save` with {revision, config}. Stale drafts receive 409. The lobby
+  copies the active config into the commander options at match creation, including version workers.
+  Both halves share name-based prices (1–500), inclusive unlock rounds (1–14), per-round limits (0–60,
+  zero disables), optional round budgets (0–500) and two reward rates (0–100 with two decimal places).
+  Sum each kind of reward, multiply by its rate and round down separately. Rates default to one.
+  Clearing a field restores its default. A later theme unlock or ban still applies.
 * R14 opens the `leader` step before generating its maps. [ASSUMED] The commander has 25 seconds to
   select one free leader with `bossId`. Timeout chooses the first eligible ID. The full 80 s prep follows.
   End after the final 120 s maximum, without overtime or a hidden round. Victory requires a dead leader

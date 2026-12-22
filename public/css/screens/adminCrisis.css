@@ -1,0 +1,88 @@
+/* The home-screen editor shares the administrator controls. The purple accent is
+   reserved for the fifth difficulty, including when the hub is showing another season. */
+.admin-crisis-open.btn { border-color: #9470cb; color: #ddc0ff; }
+.admin-crisis.modal__box {
+  --acx-accent: #dcbfff; --acx-line: #896aae77; --mstripe: var(--acx-accent); --bk-c: var(--acx-accent);
+  width: min(1080px, 95vw); height: min(760px, 93vh); max-height: 93vh;
+  background: linear-gradient(135deg, #211b32, #10101d 65%);
+}
+.admin-crisis > .modal__body { flex: 1; padding: .7em 1.4em; }
+.admin-crisis .modal__title { font-size: max(calc(.26 * var(--t)), 16px); }
+.admin-crisis .tabs__badge { font-size: .94em; }
+.admin-crisis .admin-row small { flex: 1 1 15em; font-size: .94em; color: var(--text-lo); text-align: end; }
+.admin-crisis .tabs__tab.is-active { color: var(--acx-accent); }
+.admin-crisis .tabs__tab.is-active::after { background-color: var(--acx-accent); }
+.admin-crisis .acx-save:enabled {
+  --btn-bg: var(--acx-accent); --btn-bd: var(--acx-accent); --btn-fg: #211632;
+  --btn-bg-hover: #eee0ff; --btn-bd-hover: #f5ecff; --btn-glow: #a87bde70;
+}
+.admin-crisis .acx-save:disabled { --btn-bg: #231d2e; --btn-bd: #52465e; --btn-fg: #a696b6; background-image: none; }
+.admin-crisis .modal__actions { align-items: center; padding: .7em 1.4em; font-size: max(calc(.16 * var(--t)), 14px); }
+.acx-status { margin-inline-end: auto; color: var(--acx-accent); overflow-wrap: anywhere; }
+.acx-content {
+  display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 135px;
+  border: none; margin: 0; padding: 0; gap: .6em;
+}
+.acx-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.acx-summary, .acx-rates label, .acx-rounds label, .acx-filter label:not(.field), .acx-name {
+  display: flex; align-items: center; gap: .6em;
+}
+.acx-summary { flex-wrap: wrap; margin: .6em 0; color: var(--text-lo); }
+.acx-summary b, .acx-funding label:focus-within { color: var(--acx-accent); }
+.acx-summary .num { margin-inline-start: auto; }
+.acx-rounds, .acx-rates { display: grid; gap: .5em; }
+.acx-rounds { grid-template-columns: repeat(7, minmax(0, 1fr)); margin-bottom: 1.3em; }
+.acx-rates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.acx-funding label { min-width: 0; padding: .85em; border: 1px solid var(--acx-line); background: #bb94ee09; }
+.acx-rounds label { flex-direction: column; justify-content: space-between; }
+.acx-rates label { justify-content: space-between; }
+.acx-rates .acx-input { flex: none; width: 6em; }
+.acx-input, .acx-filter select {
+  width: 100%; min-width: 0; height: max(34px, 2.2em); border: 1px solid var(--acx-line);
+  color: var(--text-hi); background: #100f1c; padding: 0 .35em; font: inherit; font-size: max(1em, 16px);
+}
+.acx-input { text-align: center; font-variant-numeric: tabular-nums; }
+.acx-input::placeholder { color: #b6afc7; }
+.acx-input:focus, .acx-filter select:focus { outline: 1px solid var(--acx-accent); }
+.acx-input:not(:placeholder-shown) { color: var(--acx-accent); border-color: #b390df; }
+.acx-input[aria-invalid="true"] { color: var(--red); border-color: var(--red); }
+.acx-filter { display: grid; align-items: center; grid-template-columns: 1.5fr 1fr .58fr auto; gap: .6em; }
+.acx-filter .field, .acx-filter .field__box { min-width: 0; }
+.acx-filter input[type=checkbox] { appearance: auto; cursor: pointer; width: 17px; height: 17px; accent-color: #ab73eb; }
+.acx-filter label, .acx-filter select { cursor: pointer; }
+.acx-line {
+  display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, minmax(4.5em, 13%)) 5.5em;
+  align-items: center; gap: .8em; padding: .4em .75em; border-bottom: 1px solid var(--line);
+}
+.acx-line[data-changed=true] { background: #9571d31c; box-shadow: inset 3px 0 var(--acx-accent); }
+.acx-line:hover:not(.acx-columns) { background: #c2a3fb26; }
+.acx-name .acx-icon {
+  flex: none; display: grid; place-items: center; width: 2.8em; height: 2.8em;
+  border: 1px solid var(--acx-line); background: #332b44; object-fit: contain; color: var(--acx-accent);
+}
+.acx-name div { min-width: 0; }
+.acx-name b { color: var(--text-hi); }
+.acx-name small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-lo); }
+.acx-columns { position: sticky; top: 0; z-index: 1; background: #302541; color: var(--acx-accent); text-align: center; }
+.acx-columns span:first-child { text-align: start; }
+.acx-scroll > p { margin: 1em; color: var(--text-lo); }
+.acx-scroll > .btn--block::after { inset: 0; transform: none; }
+@media (max-height: 550px), (max-width: 820px) {
+  .admin-crisis > .modal__head { padding-top: 8px; }
+  .admin-crisis > .modal__body, .admin-crisis > .modal__actions { padding: 6px 12px; gap: 6px; }
+  .admin-crisis .admin-row small { font-size: .89em; }
+  .acx-rounds label { gap: .25em; padding: .35em; }
+  .acx-filter, .acx-line, .acx-content { gap: .35em; }
+  .acx-line { padding: .3em .35em; }
+  .acx-line .btn { min-width: 0; padding: 0 .2em; }
+  .acx-name .acx-icon { width: 2.4em; height: 2.4em; }
+}
+@media (max-width: 685px) {
+  .acx-rounds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .acx-filter { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .acx-line { grid-template-columns: minmax(0, 1fr) repeat(3, 3.5em) 3.5em; }
+  .acx-columns span:first-child { text-wrap: balance; }
+  .acx-name .acx-icon { width: 2em; height: 2em; }
+  .admin-crisis .admin-row small { flex: 1 0 100%; order: 1; text-align: start; }
+  .admin-crisis .modal__actions { flex-wrap: wrap; }
+}

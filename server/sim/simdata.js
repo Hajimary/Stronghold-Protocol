@@ -874,6 +874,16 @@ export function withWaveEnemies(ds, spawns) {
     defs.set(record.key, freezeDef(normalizeEnemy(record.key, record)));
   }
   if (!defs) return ds;
+  // Resolve only direct, explicitly supplied summon dependencies. A standalone purchase
+  // carries the complete definition and takes precedence over a one-level child copy.
+  for (const { raw } of [...defs.values()]) {
+    if (raw.rogueTraits !== true || !Array.isArray(raw.rogueChildren)) continue;
+    for (const child of raw.rogueChildren) {
+      if (!child || typeof child.key !== 'string' || defs.has(child.key) || ds.rawEnemy?.(child.key)) continue;
+      if (!rogueRecordOf({ enemyKey: child.key, rogueRecord: child })) continue;
+      defs.set(child.key, freezeDef(normalizeEnemy(child.key, child)));
+    }
+  }
   const view = Object.create(ds);
   view.getEnemy = key => defs.get(key) ?? ds.getEnemy(key);
   view.rawEnemy = key => defs.get(key)?.raw ?? ds.rawEnemy?.(key) ?? null;

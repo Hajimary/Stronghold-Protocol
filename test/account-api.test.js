@@ -11,7 +11,9 @@ import { createAccountApi } from '../server/http/accounts.js';
 import { createRequestHandler } from '../server/http/routes.js';
 import { createSessionStack, attachWebSocket } from '../server/http/websocket.js';
 import { createIdentity } from '../public/js/net.js';
-import { getData } from '../server/data.js';
+import { getData, getVersionData } from '../server/data.js';
+import { createCrisisBalance } from '../server/crisisBalance.js';
+import { versionById } from '../shared/versions.js';
 import { buildResult } from '../server/match/results.js';
 import { buildRecord, recordToResult } from '../public/js/ui/stats.js';
 import { TestClient } from './helpers/wsClient.js';
@@ -26,7 +28,11 @@ async function fixture(t, data = {}) {
   const owner = await createAccounts({ file }).register({ name: 'Owner', email: 'owner@example.org', password });
   const accounts = createAccounts({ file, adminIds: [owner.id] });
   const { network, lobby, registry } = createSessionStack({}, { data, log });
-  network.accounts = createAccountApi({ accounts, network, lobby });
+  const balanceOpts = { file: file + '.crisis.json', publicDir: dir, versions: {
+    ids: ['act3autochess@V3_1', 'act3autochess@V3_1_1'], entry: versionById, data: getVersionData,
+  } };
+  const crisisBalance = createCrisisBalance(balanceOpts);
+  network.accounts = createAccountApi({ accounts, network, lobby, crisisBalance });
   const server = createServer(createRequestHandler({ health: { network, lobby, registry }, log }));
   const wss = attachWebSocket(server, { network, log });
   t.after(async () => {
@@ -55,7 +61,7 @@ async function fixture(t, data = {}) {
     await once(ws, 'open');
     return ws;
   };
-  return { request, socket, owner, origin, lobby };
+  return { request, socket, owner, origin, lobby, balanceOpts, crisisBalance };
 }
 
 function send(ws, msg) {
@@ -320,4 +326,44 @@ test('live editor checks role, origin, instance, human seat and session on the r
   assert.equal((await pending).status, 401);
   assert.equal(calls.length, 4);
   room.match = null;
+});
+
+test('crisis balance requires the admin, validates all overrides, and snapshots only at the next match', async t => {
+  const { request, balanceOpts, crisisBalance } = await fixture(t);
+  const url = 'admin/crisis';
+  const save = url + '/save';
+  const admin = (await request('login', { identifier: 'owner', password })).cookie;
+  const user = (await request('register', profile)).cookie;
+  assert.equal((await request(url, null)).status, 401);
+  assert.equal((await request(url, null, user)).status, 403);
+  assert.equal((await request(save, {}, user)).status, 403);
+  assert.equal((await request(save, {}, admin, { origin: 'https://elsewhere.example' })).status, 403);
+  const { enemies, typeNames, config, revision } = await request(url, null, admin);
+  assert.equal(Object.keys(typeNames).length, 9);
+  assert.equal(new Set(enemies.map(e => e.name)).size, enemies.length);
+  assert.ok(enemies.filter(e => e.themes.length).length > 800);
+  assert.ok(enemies.some(e => e.types.length));
+  assert.ok(!enemies.some(e => e.rank === 'BOSS'));
+  assert.equal(config.lossRate, 1);
+  const previous = crisisBalance.snapshot();
+  const name = '空值体（鸭）';
+  const rules = { budgets: { 1: 0, 14: 321 }, lossRate: 1.25, bountyRate: 0,
+    enemies: { [name]: { unlock: 9, limit: 3, price: 2 } } };
+  for (const part of [{ budgets: { 0: 10 } }, { budgets: { 15: 10 } }, { budgets: { 7: 501 } },
+    { lossRate: -1 }, { bountyRate: 0.001 }, { other: 1 }, { enemies: { fake: { price: 2 } } },
+    ...[{ price: 0 }, { price: '1' }, { unlock: 15 }, { limit: 61 }, { limit: 1.2 }, { atk: 9 }]
+      .map(row => ({ enemies: { [name]: row } }))]) {
+    const res = await request(save, { revision, config: { ...rules, ...part } }, admin);
+    assert.equal(res.error, 'INVALID_EDIT');
+  }
+  const result = await request(save, { revision, config: rules }, admin);
+  assert.deepEqual(result.config, rules);
+  assert.equal(result.revision, revision + 1);
+  assert.equal((await request(save, { revision, config }, admin)).error, 'STALE_CONFIG');
+  assert.deepEqual(previous, config);
+  assert.deepEqual(createCrisisBalance(balanceOpts).snapshot(), rules);
+  const large = { ...rules, enemies: Object.fromEntries(enemies.map(e => [e.name, { price: 5, limit: 0 }])) };
+  const update = await request(save, { revision: revision + 1, config: large }, admin);
+  assert.deepEqual(update.config, large);
+  assert.deepEqual((await request(save, { revision: revision + 2, config }, admin)).config, config);
 });

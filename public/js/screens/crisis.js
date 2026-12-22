@@ -4,14 +4,16 @@ import { useLayoutEffect, useRef, useState } from '../../vendor/hooks.module.js'
 import { N_, t } from '../../../shared/i18n.js';
 import { PHASE } from '../../../shared/constants.js';
 import { rogueName } from '../../../shared/rogueWave.js';
-import { data } from '../data.js';
+import { CRISIS_SPAWN_GAP, crisisFreeSlots } from '../../../shared/crisisSchedule.js';
+import { data, useData } from '../data.js';
 import { net } from '../net.js';
 import { store, useStore, emptyMatch } from '../store.js';
 import { html, Countdown } from '../ui/components.js';
 import { BondGlyph, Img, UnitThumb, factionIconProps } from '../ui/gameComponents.js';
+import { enemyIconUrl } from '../ui/assetUrls.js';
 import { ExitModal } from '../ui/matchChrome.js';
 import { REGULATION_BOND_LEGEND } from '../ui/gameLogic/bonds.js';
-import { toastError } from '../ui/toasts.js';
+import { toast, toastError } from '../ui/toasts.js';
 import { CrisisMap } from './crisisMap.js';
 import { ROGUE_THEMES } from './rogueCodex.js';
 
@@ -83,7 +85,7 @@ function Brief({ pub, attack, busy, send }) {
       ${Object.entries(c.bans).map(([kind, ids]) => html`<p key=${kind}><b>${t(LABEL[kind])}</b> ${ids.map(id => label(kind, id)).join(' / ')}</p>`)}
     </section>
     <p>${t('整备 80 秒，作战上限 120 秒。四个战场共用一份编队，剩余资金自动补怪。')}</p>
-    <p>${t('每损失一点卫戍生命值，下回合增加一资金。协防后仍存活的悬赏敌人也会带回赏金。')}</p>
+    <p>${t('扣血和漏杀悬赏按本局规则结算，奖励计入下回合。')}</p>
     <${Defenders} pub=${pub} /></div>`;
 }
 
@@ -111,7 +113,7 @@ function Tuning({ w, send, locked }) {
   </aside>`;
 }
 
-function Orders({ w, locked, available, selected, select, save, deadline }) {
+function Orders({ w, locked, available, selected, select, save, deadline, remaining }) {
   const orders = useRef(null);
   const index = Math.min(selected, w.rows.length - 1);
   const row = w.rows[index];
@@ -140,13 +142,18 @@ function Orders({ w, locked, available, selected, select, save, deadline }) {
       onChange=${e => {
         const value = e.target.valueAsNumber;
         e.target.value = String(row[field]);
-        if (Number.isFinite(value) && row[field] !== value) update({ [field]: value });
+        if (!Number.isFinite(value) || row[field] === value) return;
+        if (field === 'count' && (!Number.isInteger(value) || value < 1 || value > max)) {
+          return toast(t('数量超出可购买范围。'), 'warn');
+        }
+        if (value < min || value > max) return conflict();
+        update({ [field]: value });
       }} /></label>`;
   return html`<section class="cr-card cr-editor">
     <h3>${t('行进路线')}<b>${w.rows.length - w.autoRows} / ${w.maxRows}${w.autoRows ? ' + ' + w.autoRows : ''}</b></h3>
     <div class="cr-orders" ref=${orders}>
       ${w.rows.map((r,i) => html`<button key=${i} aria-pressed=${i === index} onClick=${() => select(i)}>
-        <b>${i+1}</b> ${i >= w.rows.length - w.autoRows ? t('自动') + ' · ' : ''}${byId.get(r.enemyKey)?.name} × ${r.count}
+        <b>${i+1}</b> ${i >= w.rows.length - w.autoRows ? t('自动') + ' · ' : ''}${byId.get(r.enemyKey)?.name} × ${r.count} · ${r.time}s
       </button>`)}
     </div>
     <${CrisisMap} key=${index} map=${w.map} row=${row} lane=${lane} lanes=${lanes} locked=${locked}
@@ -159,31 +166,46 @@ function Orders({ w, locked, available, selected, select, save, deadline }) {
           ${lanes.map(r => html`<option key=${r.routeIndex} value=${r.routeIndex}>${t('预设')} #${r.routeIndex + 1} · ${r.gate === 'upper' ? t('上路') : t('下路')} ${r.side || ''}</option>`)}
         </select>
         <button disabled=${locked} onClick=${() => save(w.rows.filter((_, i) => i !== index))}>${t('移除批次')}</button></div>
-      <div class="cr-row">${number('count', t('数量'), Math.min(w.maxCount, row.count + Math.floor(available / enemy.price)), 1, 1)}
+      <div class="cr-row">${number('count', t('数量'), Math.min(w.maxCount, row.count + Math.floor(available / enemy.price), row.count + remaining(enemy)), 1, 1)}
         ${number('time', t('出场（秒）'), w.timeLimit - .1)}
-        ${number('interval', t('间隔（秒）'), w.timeLimit)}</div>
+        ${number('interval', t('间隔（秒）'), w.timeLimit, CRISIS_SPAWN_GAP)}</div>
     </div>`}
   </section>`;
 }
 
+const conflict = () => toast(t('出场时间冲突，所有敌人须间隔至少 2 秒并在 120 秒前出场。'), 'warn');
+
 function Shop({ pub, w, send, busy }) {
+  useData('assets');
+  const assets = data.get('assets');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
-  const [price, setPrice] = useState(0);
+  const [rank, setRank] = useState('');
   const [selected, select] = useState(0);
   const canElite = w.eliteCount > 0;
   const locked = busy || pub.crisis.ready;
   const available = w.spendLimit - w.spent;
-  const save = rows => send({ action: 'save', rows });
+  const bought = new Map();
+  let units = 0;
+  for (const row of w.rows) {
+    units += row.count;
+    bought.set(row.enemyKey, (bought.get(row.enemyKey) ?? 0) + row.count);
+  }
+  const remaining = e => (e.limit ?? w.maxUnits) - (bought.get(e.enemyKey) ?? 0);
+  const next = crisisFreeSlots(w.rows, w.timeLimit)?.[0];
+  const save = rows => {
+    if (!crisisFreeSlots(rows, w.timeLimit)) return conflict();
+    send({ action: 'save', rows });
+  };
   const availableTypes = [...new Set(w.enemies.flatMap(e => e.types))];
   const needle = rogueName(query.trim());
   const visible = w.enemies.filter(e => (canElite || e.rank !== 'ELITE') && (!filter || e.theme === filter || e.types.includes(filter))
-    && (!price || e.price === price) && e.name.includes(needle));
+    && (!rank || e.rank === rank) && e.name.includes(needle));
   return html`<div class="cr-intro">
     <span>${t('剩余资金')} <b>◆ ${available}</b> / ${w.spendLimit}</span>
-    <span>${t('普通')} ${w.normalCount} × 1 + ${t('精英')} ${w.eliteCount} × 3</span>
+    <span>${t('基础预算')} ${w.base}</span>
     <span>${t('扣血')} +${w.lossBonus} · ${t('悬赏')} +${w.bountyBonus}</span>
-    <span>${t('余额自动补怪')}</span>
+    <span class="cr-capacity" data-full=${next == null || null}>${t('全队 {n}/{max}', { n: units, max: w.maxUnits })}</span>
     <button class="cr-go" disabled=${busy} onClick=${() => send({ action: 'ready', ready: !pub.crisis.ready })}>
       ${pub.crisis.ready ? t('取消准备') : w.rows.length ? t('锁定编队') : t('自动编队并准备')}</button></div>
     <div class="cr-grid">
@@ -193,19 +215,27 @@ function Shop({ pub, w, send, busy }) {
             <option value="">${t('全部')}</option>
             ${w.theme && html`<option value=${w.theme}>${t(ROGUE_THEMES[w.theme])}</option>`}
             ${availableTypes.map(id => html`<option key=${id} value=${id}>${label('types', id)}</option>`)}</select>
-          <select value=${price} aria-label=${t('价格')} onChange=${e => setPrice(Number(e.target.value))}>
-            <option value="0">${t('全部')}</option><option value="1">${t('普通')} 1</option><option value="3" disabled=${!canElite}>${t('精英')} 3</option></select></div>
+          <select value=${rank} aria-label=${t('类别')} onChange=${e => setRank(e.target.value)}>
+            <option value="">${t('全部')}</option><option value="NORMAL">${t('普通')}</option><option value="ELITE" disabled=${!canElite}>${t('精英')}</option></select></div>
         ${!canElite && html`<small class="cr-lock">${t('本回合原波次没有精英，只能购买普通敌人。')}</small>`}
         <div class="cr-roster">${visible.map(e => {
           const lane = w.routes.find(r => r.fly === e.fly);
+          const left = remaining(e);
           const add = () => {
             select(w.rows.length);
-            save([...w.rows, { enemyKey: e.enemyKey, count: 1, time: 0, interval: 1, routeIndex: lane.routeIndex }]);
+            save([...w.rows, { enemyKey: e.enemyKey, count: 1, time: next, interval: CRISIS_SPAWN_GAP, routeIndex: lane.routeIndex }]);
           };
-          return html`<button key=${e.enemyKey} class="cr-buy" disabled=${locked || !lane || e.price > available || w.rows.length >= w.maxRows}
-            onClick=${add}><span>${e.name} ${e.fly ? t('空中') : ''}</span><b>${lane ? '◆ ' + e.price : t('无路线')}</b></button>`;
-        })}</div></section>
-      <${Orders} w=${w} deadline=${pub.deadline} locked=${locked} available=${available} selected=${selected} select=${select} save=${save} />
+          return html`<button key=${e.enemyKey} class="cr-buy" data-rank=${e.rank} title=${e.name}
+            disabled=${locked || !lane || !left || next == null || e.price > available || w.rows.length >= w.maxRows} onClick=${add}>
+            <${Img} class="cr-portrait" src=${enemyIconUrl(assets, e.iconKey || e.enemyKey)}
+              fallback=${html`<span class="cr-portrait">${e.name[0]}</span>`} />
+            <span class="cr-name">${e.name}<small>${e.rank === 'ELITE' ? t('精英') : t('普通')}${e.fly ? ' · ' + t('空中') : ''}</small>
+              ${e.limit != null && html`<small class="cr-limit">${t('每回合限购')} ${e.limit - left}/${e.limit}</small>`}</span>
+            <b>${lane ? '◆ ' + e.price : t('无路线')}</b></button>`;
+        })}</div>
+        <small class="cr-rules">${t('所有批次共用出场时间，相邻敌人至少间隔 2 秒。')} ${t('剩余额度自动补怪，无法花完的资金清零。')}</small>
+      </section>
+      <${Orders} w=${w} deadline=${pub.deadline} locked=${locked} available=${available} remaining=${remaining} selected=${selected} select=${select} save=${save} />
       <${Tuning} w=${w} send=${send} locked=${locked} />
     </div>`;
 }

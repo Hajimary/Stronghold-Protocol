@@ -273,6 +273,17 @@ button.sw-eth:hover { border-color: #fff; }
 .sw-cd__types { display: flex; flex-wrap: wrap; gap: .08rem; margin: 0; }
 .sw-cd__h { margin: .04rem 0 0; padding: .06rem .14rem; font-size: max(calc(.2 * var(--t)), 12px); font-weight: 800; background: rgba(255, 255, 255, .08); }
 .sw-cd__abil { margin: 0; padding: 0 .1rem 0 .3rem; display: flex; flex-direction: column; gap: .05rem; font-size: max(calc(.18 * var(--t)), 12px); line-height: 1.5; color: #e4e9e7; }
+.sw-cd__origin { margin-inline-start: .8em; color: #b8cac6; font-weight: 500; }
+.sw-cd__abil:has(+ .sw-cd__h) { padding-inline-start: max(.3rem, 1.6em); }
+.sw-cd__abil--review { padding-inline: .1rem; list-style: none; gap: .4em; overflow-wrap: anywhere; }
+.sw-cd__phase { margin-top: .2em; color: #cbdad7; font-weight: 700; }
+.sw-cd__badge {
+  display: inline-block; max-width: 100%; margin-inline-end: .5em; padding: .08em .48em;
+  font-size: max(.88em, 11px); line-height: 1.4; font-weight: 600; vertical-align: .04em;
+  color: #ffcd92; background: #473320; border-radius: .25em;
+}
+.sw-cd__badge[data-state="active"] { color: #a8ebdf; background: #173536; }
+.sw-cd__badge[data-state="invincible"] { color: #ffc0b8; background: #502b2a; }
 @media (max-height: 520px) {
   .sw-top, .sw-codex__top { height: 44px; }
   .sw-body { gap: .3rem; padding-bottom: .16rem; }

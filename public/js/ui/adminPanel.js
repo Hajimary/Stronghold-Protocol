@@ -10,6 +10,7 @@ import { copyText } from './clipboard.js';
 import { html, Button, Modal, Tabs, TextField, confirmDialog } from './components.js';
 import { toast } from './toasts.js';
 import { AdminMatch } from './adminMatch.js';
+import { AdminCrisis } from './adminCrisis.js';
 
 const PAGE_SIZE = 30;
 
@@ -120,6 +121,7 @@ function RoomRow({ room, busy, perform, edit, observe }) {
 export function AdminPanel({ onClose }) {
   const observerId = useStore(s => s.connection.status === 'online' && !s.room ? s.me.playerId : null);
   const [tab, setTab] = useState('users');
+  const [crisis, setCrisis] = useState(false);
   const [target, setTarget] = useState(null);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -176,6 +178,7 @@ export function AdminPanel({ onClose }) {
     }
   };
 
+  if (crisis) return html`<${AdminCrisis} onClose=${() => setCrisis(false)} />`;
   if (target) return html`<${AdminMatch} room=${target.room} playerId=${target.playerId} onClose=${() => { setTarget(null); reload(); }} />`;
   const search = query.trim().toLowerCase();
   const visible = users && search ? rows?.filter((u) => u.name.toLowerCase().includes(search) || u.email.toLowerCase().includes(search)) : rows;
@@ -184,7 +187,10 @@ export function AdminPanel({ onClose }) {
   return html`<${Modal} open closeX title=${t('管理后台')} class="admin-panel" onClose=${onClose}>
     <div class="admin-row">
       <${Tabs} size="sm" value=${tab} items=${tabs} onChange=${changeTab} />
-      <${Button} size="sm" icon="refresh" disabled=${busy || (!rows && !error)} onClick=${reload}>${t('刷新')}<//>
+      <div class="admin-controls">
+        <${Button} class="admin-crisis-open" size="sm" icon="edit" disabled=${busy} onClick=${() => setCrisis(true)}>${t('危机降临')}<//>
+        <${Button} size="sm" icon="refresh" disabled=${busy || (!rows && !error)} onClick=${reload}>${t('刷新')}<//>
+      </div>
     </div>
     ${users ? html`<${TextField} icon="search" value=${query} onInput=${(v) => { setQuery(v); setLimit(PAGE_SIZE); }}
       ariaLabel=${t('搜索代号或邮箱')} placeholder=${t('搜索代号或邮箱')} />` : null}

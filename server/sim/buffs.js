@@ -44,7 +44,7 @@ export const FLAG_KEYS = Object.freeze([
   'noBlock', 'tremble', 'hitCount', 'hitCountArts', 'attract', 'float', 'noDisplace', 'isolated', 'camou', 'liftoff',
   // 自缚 (the unit's own immobility: 守墓石像's 转换模式, the 自缚 leaders) beside its `noMove` — 束缚 sets noMove too, and
   // only 自缚 makes a unit "不视为可达目标" for 余 S2's teleport (PRTS 余 S2 备注)
-  'selfBound', 'healFree', 'stealthOff',
+  'selfBound', 'healFree', 'stealthOff', 'revealStealth', 'revealCamou',
   // 放逐 (PRTS 异常效果 ISOLATE, 克莱门莎 S2's cabin): its 无法行动 part — the unit derives `stun` (units.js), the renderer
   // shows no 晕眩 icon for it (snapshot.js flagsOf; PRTS gives 无法行动 no icon)
   'exile',
@@ -228,6 +228,10 @@ export function aggregateMods(buffs) {
     if (b.flags) for (const k in b.flags) if (b.flags[k]) flags[k] = true;
     if (b.shield > 0) shield += b.shield;
   }
+  // A scout's area temporarily suppresses these flags without removing their
+  // sources. Expiry of the last overlapping reveal restores any live source.
+  if (flags.revealStealth) delete flags.stealth;
+  if (flags.revealCamou) delete flags.camou;
   for (const k of ['dodgePhys', 'dodgeArts']) {
     const d = dodge[k];
     if (d) add[k] = (add[k] ?? 0) + (d.n === 1 ? d.p : 1 - d.miss);

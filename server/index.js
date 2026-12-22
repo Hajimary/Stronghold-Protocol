@@ -42,6 +42,7 @@
 // The server only auto-listens when this file is the process entry point.
 
 import http from 'node:http';
+import { createCrisisBalance } from './crisisBalance.js';
 import { createAccounts } from './accounts.js';
 import { createAccountApi } from './http/accounts.js';
 import path from 'node:path';
@@ -137,8 +138,9 @@ export async function startServer(opts = {}) {
   const { publicDir, dataDir, sharedDir, packsDir, pluginsDir } = serveDirs(opts);
   const simDir = path.join(ROOT, 'server', 'sim');
   // The executable always requires accounts. Embedded protocol fixtures can still run in memory without a user file.
+  const accountFile = opts.accounts?.file ?? path.join(ROOT, '.accounts', 'users.json');
   const accounts = opts.accounts ? createAccounts({
-    file: opts.accounts.file ?? path.join(ROOT, '.accounts', 'users.json'),
+    file: accountFile,
     adminIds: opts.accounts.adminIds ?? (process.env.SP_ADMIN_IDS || '').split(',').map((id) => id.trim()).filter(Boolean),
   }) : null;
 
@@ -208,7 +210,10 @@ export async function startServer(opts = {}) {
   resetBuildTag();
   buildTag(ROOT, { servedVersionDirs: versions.servedDirs() });
 
-  if (accounts) network.accounts = createAccountApi({ accounts, network, lobby });
+  if (accounts) {
+    const crisisBalance = createCrisisBalance({ file: accountFile + '.crisis.json', versions, publicDir, assetIndex });
+    network.accounts = createAccountApi({ accounts, network, lobby, crisisBalance });
+  }
   const traffic = createTrafficCounter();
   const server = http.createServer(createRequestHandler({ serveStatic, csp: process.env.SP_CSP === 'off' ? null : siteCsp(publicDir), health: { startedAt, network, registry, lobby, content, traffic, assetIndex, views, trusted:trustedRuntime?.health, versions, versionHosts }, log, trustProxy: network.opts.trustProxy, studio, trustedRuntime }));
   server.on('clientError', answerClientError);

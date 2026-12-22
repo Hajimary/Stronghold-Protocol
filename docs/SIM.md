@@ -2116,3 +2116,19 @@ without changing the surviving field's simulation clock.
 六人【卡西米尔】先安装部署及开技能后的追加真实伤害，再按拥有者的策略决定是否安装自动替补。选用最后的骑士时跳过该替补，不影响同一战场其他玩家。被击倒时按当前盟约判断【卡西米尔】资格，原地复活按原效果结算。仍然离场的干员保留同一 UID，以 `knightHpPct: 1` 满血待命。玩家主动撤退（`recall`）也满血待命，技能等强制撤退仍保留离场时的生命比例。主动撤退和被击倒沿用撤退冷却，可由耀骑士临光重置。联防通过 `withdrawn`、生命比例和剩余战斗秒继承待命状态。成功部署时清除本次待命记录。装备转入的外援不获得星级或主动撤退权限。
 
 野鬃的星级部署冲刺由 `knightCharge.js` 逐帧推进。经过格子时使用 `relocate` 更新占位和攻击范围，每个单位只命中一次。被拖动的敌人使用连续位移，位置随快照更新，无需每帧重播滑行动画。撤退或部署序号变化会终止旧冲刺。`dash` 事件携带 `knightCharge`、起始战斗时间、战斗时长和现实秒数，画面按进度播放部署动作，不触发另一次技能。
+
+## Explicit third-season handbook enemies (§37.498)
+
+Independent field records opt in with `rogueTraits`. The ordinary spawn dispatcher calls the
+shared `rogueKit` selector. The catalog asks that same selector for its implemented labels
+without creating timers or consuming randomness. Season enemies and historical battle records
+without this opt-in retain their prior behavior. The source ID drives named abilities. Neither
+the portrait nor a similar display name grants skills. Talent and skill values are read from
+the chosen level and stage, preserving intervals beyond the PvP time limit.
+
+A record may carry one level of unambiguous summon definitions. [ASSUMED] Lacking the expedition
+map's branch route, a supported mobile summon follows the remaining route of its parent. A borrowed
+appearance changes the model and portrait only. It must not replace the unit identity or its
+owner, duplicate the bounty or reset the path. Missing encounter controllers do not grant
+standalone permanent invulnerability. Original map deletion, scripted victory conditions, exclusive
+devices, extra terrain and linked encounter branches remain subject to individual review.

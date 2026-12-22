@@ -383,12 +383,97 @@ function CodexSource({ e }) {
   </footer>`;
 }
 
+const ABILITY_SOURCE = {
+  stage: N_('关卡说明'), page: N_('同页形态'), alias: N_('按校正名称匹配'),
+};
+const ABILITY_STATUS = {
+  active: N_('已接入'), pending: N_('待核对'),
+  device: N_('待核对 · 关卡装置'), field: N_('待核对 · 特殊场地'),
+  resource: N_('待核对 · 专属资源'), route: N_('待核对 · 专属路线'),
+  phase: N_('待核对 · 阶段联动'), link: N_('待核对 · 单位联动'),
+  invincible: N_('未启用 · 依赖联动'), reinforcements: N_('部分接入 · 增援待核对'),
+};
+
+// These comparisons use the original, untranslated server strings. Require a hook on this
+// exact form and a whole-line match. A single keyword cannot validate a mixed description.
+const ABILITY_MATCHES = [
+  [/^拥有抵抗$/, /^抵抗$/],
+  [/^被阻挡后发生爆炸，对周围所有目标造成法术伤害及灼燃损伤$/, /^阻挡自爆与灼燃损伤$/],
+  [/^攻击对自身周围所有我方单位造成物理溅射伤害$/, /^自身周围物理溅射$/],
+  [/^每次攻击会降低击中目标的防御$/, /^命中降低防御$/],
+  [/^攻击时对目标及其周围四格内的所有我方单位造成伤害$/, /^十字溅射$/],
+  [/^炮弹能对目标及其周围八格内的所有我方单位造成伤害$/, /^周围八格溅射$/],
+  [/^攻击后暂时减少我方单位阻挡数上限$/, /^攻击降低阻挡数$/],
+  [/^攻击[0-9]+次后，下一次攻击会晕眩目标$/, /^蓄力晕眩$/],
+  [/^攻击[0-9]+次后，下一次攻击会对目标施加寒冷效果$/, /^蓄力寒冷$/],
+  [/^使自身容易受到敌人的攻击$/, /^嘲讽$/],
+  [/^每次攻击造成一定侵蚀损伤$/, /^侵蚀损伤$/],
+  [/^未被阻挡时，受到的物理或法术伤害大幅减少$/, /^未阻挡时物理法术减伤$/],
+  [/^受到伤害后奔跑，移动速度短暂大幅提升$/, /^受伤奔跑$/],
+  [/^【过载】(?:较长)?一段时间内攻击速度、防御力和法术抗性大幅提升$/, /过载提升攻速、双防$/],
+  [/^(?:携带弹药时变为远程攻击并造成高额物理伤害，弹药上限：[13]|装弹被打断时会被额外晕眩一段时间)$/, /逐发装填与打断晕眩$/],
+  [/^(?:每损失一定比例生命，对全场我方释放持续30秒可叠加的毒性粉尘|生命值首次降至0后一段时间内进入休眠状态|防御力和法术抗性提升，且生命持续恢复)$/, /毒性粉尘、宿主强化、休眠与狂暴$/],
+  [/^【即兴施展的防身术】[^【】]+最多储存3颗攻击能量$/, /^第一形态蓄能、物理法术减伤与追加法术攻击$/],
+  [/^(?:在场时，提升<[^>]+>与<[^>]+>的天赋或技能效果|<[^>]+>与<[^>]+>在场时，自身受到的物理和法术伤害降低|每隔一段时间，治疗<[^>]+>与<[^>]+>及自身三者中生命值最低的一位，并清除目标的异常状态)$/, /^侠客联动强化、物理法术减伤、急救与净化$/],
+  [/^无法被阻挡$/, /^不可阻挡$/],
+  [/^只攻击空中的我方单位$/, /^仅攻击空中$/],
+  [/^只能攻击地面目标$/, /^仅攻击地面$/],
+  [/^攻击为三连击$/, /^三连击$/],
+  [/^攻击被冻结的目标时攻击力(?:大幅度)?提升$/, /^冻结目标增伤$/],
+  [/^被阻挡时攻击力提升$/, /^被阻挡时攻击增强$/],
+  [/^被阻挡时防御提升$/, /^阻挡时防御提升$/],
+  [/^攻击附带神经损伤$/, /^神经损伤$/],
+  [/^会逐渐损失生命$/, /^每秒损失生命$/],
+  [/^只能存活一段时间$/, /^计时离场$/],
+  [/^每攻击2次后下次攻击召唤1个<塑路者分形>$/, /^每三击召唤分形$/],
+  [/^每隔一段时间召唤一辆<(?:节日|巡游)零食车>$/, /^周期召唤随从$/],
+  [/^初始伪装成一个单位，受到伤害后现身$/, /^登场伪装、受击显形$/],
+  [/^(?:首次受伤时制造一个<全息幻影(?:MK2)?>|<全息幻影(?:MK2)?>存在时自身不可被阻挡、不容易被攻击)$/, /^首伤生成幻影、幻影存续期间穿行与低嘲讽$/],
+  [/^同时攻击[2两]个目标$/, /^双目标攻击$/],
+  [/^同时攻击2个目标且额外造成神经损伤$/, /^双目标攻击、神经损伤$/],
+  [/^每受到一定次数伤害后对全场我方单位造成法术伤害$/, /自愈、受击反击、屏障/],
+  [/^普通攻击和冰环均能造成法术伤害，且对目标施加寒冷效果$/, /^寒冷普攻、冰环$/],
+  [/^(?:攻击施加寒冷|周期性对周围我方干员施加寒冷)$/, /^寒冷普攻、寒冷光环$/],
+  [/^优先攻击阻挡数最高的目标。?$/, /^高阻挡索敌、/],
+];
+
+export function codexAbilityState(e, index) {
+  const effects = e.implementedEffects;
+  const line = e.abilities?.[index];
+  if (!Array.isArray(effects) || !line || line.format === 'TITLE') return null;
+  const text = typeof line === 'string' ? line : line.text || line.textRaw || '';
+  if (/^(?:永久)?无敌$/.test(text)) return 'invincible';
+  if (effects.includes(text) || (text === '飞行单位' && e.stats?.motion === 'FLY')) return 'active';
+  if (ABILITY_MATCHES.some(([raw, hook]) => raw.test(text) && effects.some(s => hook.test(s)))) return 'active';
+  const energy = /^能量上限：([0-9]+)，能量达到上限时进入【过载】$/.exec(text);
+  if (energy && effects.includes(`能量满${energy[1]}时过载提升攻速、双防`)) return 'active';
+  const block = /^(?:只能被阻挡数大于等于([234])的单位阻挡|占用([234])阻挡数)$/.exec(text);
+  if (block && effects.includes(`占用${block[1] || block[2]}阻挡`)) return 'active';
+  const multi = /^(不可阻挡，)?同时攻击([2两三四])[个名]目标$/.exec(text);
+  if (multi && (!multi[1] || effects.includes('不可阻挡')) && effects.includes(`${multi[2]}目标攻击`)) return 'active';
+  if (/源源不断的敌人|额外的敌人/.test(text) && effects.some(s => /自愈、受击反击、屏障与加速/.test(s))) return 'reinforcements';
+  if (/装置|源石冰晶|火灶|留声机|脉冲波|盐坨子炮|信标|祭台/.test(text)) return 'device';
+  if (/源石锭|部署费用|待部署区|坍缩值|血珀|构想|闪亮果实/.test(text)) return 'resource';
+  if (/移动路线|专属路线|传送到下个位置|传送门|折返/.test(text)) return 'route';
+  if (/沙尘暴|狂欢时刻|摄影区域|凋亡区域|年代印痕|化境地块|字格|同属性|地形|降雪|“瑕”/.test(text)) return 'field';
+  if (/报幕助手|朔壳|妄躯|矿工游击队|源阶方|洛伦茨|感官共生/.test(text)) return 'link';
+  if (/阶段|形态|重生|复活|信仰/.test(text) || e.abilities.slice(0, index).some(a => a?.format === 'TITLE')) return 'phase';
+  return 'pending';
+}
+
+export function usesSummonerRoute(e) {
+  // Ghosts and spnshd spawn in place, even though spnshd shares a death hook label.
+  return !!e.implementedEffects?.some(s => /^第\d+组召唤|^每三击召唤分形$|^周期召唤随从$/.test(s)
+    || (s === '击倒后召唤' && e.key?.split('_')[2] !== 'spnshd'));
+}
+
 function CodexDetail({ e, m }) {
   const s = e.stats || {};
   const factions = data.get('factions')?.types || {};
   const types = (Array.isArray(e.acTypes) ? e.acTypes : e.acType ? [e.acType] : []).filter((k) => factions[k]);
   const imm = immunityNames(s);
   const abil = abilityRows(e.abilities, false);
+  const source = e.implementedEffects && ABILITY_SOURCE[e.abilitySource];
   const dmg = damageNames(e);
   const panel = useRef(null);
   useEffect(() => { if (panel.current) panel.current.scrollTop = 0; }, [e.codexName, e.key]);
@@ -429,9 +514,20 @@ function CodexDetail({ e, m }) {
     </p>` : null}
     ${e.descRaw || e.desc ? html`<${RichText} as="p" text=${e.descRaw || e.desc} class="sw-cd__desc" />` : null}
     ${types.length ? html`<p class="sw-cd__types">${types.map((k) => html`<span key=${k} class="sw-chip"><${Img} ...${factionIconProps(m, factions[k].icon)} />${factions[k].name}</span>`)}</p>` : null}
-    <h4 class="sw-cd__h">${t('能力')}</h4>
-    <ul class="sw-cd__abil">
-      ${abil.length ? abil.map((a, i) => html`<li key=${i}><${RichText} text=${a.text} /></li>`) : html`<li class="t-dim">${e.imported ? t('仅收录属性，未收录能力说明') : t('无特殊能力')}</li>`}
+    ${e.implementedEffects ? html`<h4 class="sw-cd__h">${t('卫戍实战')}</h4>
+      <ul class="sw-cd__abil">
+        <li>${e.implementedEffects.length ? t('已接入：{list}', { list: e.implementedEffects.join('、') }) : t('仅基础属性与普攻')}</li>
+        ${usesSummonerRoute(e) ? html`<li class="t-dim">${t('召唤物沿用母体剩余路线，原关卡路线待核对。')}</li>` : null}
+      </ul>` : null}
+    <h4 class="sw-cd__h">${e.implementedEffects ? t('原始能力') : t('能力')}
+      ${source ? html`<small class="sw-cd__origin">${t(source)}</small>` : null}</h4>
+    <ul class=${cx('sw-cd__abil', e.implementedEffects && 'sw-cd__abil--review')}>
+      ${abil.length ? abil.map((a, i) => {
+        const state = codexAbilityState(e, i);
+        return html`<li key=${i} class=${e.implementedEffects && !state ? 'sw-cd__phase' : ''}>
+          ${state ? html`<span class="sw-cd__badge" data-state=${state}>${t(ABILITY_STATUS[state])}</span>` : null}
+          <${RichText} text=${a.text} /></li>`;
+      }) : html`<li class="t-dim">${e.implementedEffects ? t('未查到独立能力说明') : e.imported ? t('仅收录属性，未收录能力说明') : t('无特殊能力')}</li>`}
       ${imm.length ? html`<li>${t('免疫：{list}', { list: imm.join('、') })}</li>` : null}
     </ul>
     ${e.codexName ? html`<${CodexSource} e=${e} key=${e.codexName} />` : null}
