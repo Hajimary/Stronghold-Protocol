@@ -19,42 +19,76 @@ function send(m, id, op) {
   assert.equal(validateC2S(msg), null);
   return m.handle(id, msg);
 }
+const ban = (turn, kind, id) => ({ action: 'ban', turn, kind, id });
 
 for (const version of versions) {
-  test(version + ' secret votes, core-first exclusion and every-addon exclusion use normal regulation rules', () => {
+  test(version + ' twenty alternating bans preserve core-first and every-addon exclusion', () => {
     const h = start(version);
     const { m } = h;
     const { options } = m.crisis;
     assert.equal(m.players.size, 4);
     assert.equal(m.clientCombat, false);
     assert.equal(m.publicView().difficulty, 'CRISIS');
-    assert.equal(m.deadline - h.sched.now(), 60000);
-    assert.equal(m.publicView().crisis.voters.length, 4);
+    assert.equal(m.deadline - h.sched.now(), 20000);
+    const first = m.publicView().crisis;
+    assert.equal(first.voters.length, 4);
+    assert.equal(first.turn, 1);
+    assert.equal(first.side, 'defense');
     assert.equal(options.bosses.length, 10);
     assert.equal(options.types.length, 9);
     assert.ok(m.handle('p_0', { t: 'g.infoReady' }).error);
     const core = ['ursusShip', ...options.core.filter(id => id !== 'ursusShip').slice(0, 4)];
     const addon = ['raidShip', ...options.addon.filter(id => !['raidShip', 'arcaneShip'].includes(id)).slice(0, 4)];
-    const attack = { action: 'ban', core, addon };
-    const defense = { action: 'ban', bosses: options.bosses.slice(0, 5), types: options.types.slice(0, 5) };
-    assert.ok(validateC2S(message(m, { ...attack, core: core.slice(1) })));
-    assert.ok(validateC2S(message(m, { ...attack, addon: Array(5).fill('raidShip') })));
-    assert.ok(send(m, enemy, defense).error);
-    assert.ok(send(m, 'p_1', attack).error);
-    assert.ok(send(m, enemy, { ...attack, core: [...core.slice(1), 'fake'] }).error);
-    assert.ok(send(m, enemy, attack).ok);
-    assert.ok(send(m, enemy, attack).error);
-    assert.ok(send(m, 'p_0', { action: 'ban', bosses: options.bosses.slice(-5), types: options.types.slice(-5) }).ok);
-    assert.equal(m.publicView().crisis.bans, null);
-    assert.deepEqual(m.publicView().crisis.submitted, [enemy, 'p_0']);
-    assert.ok(!Object.hasOwn(m.publicView().crisis, 'votes'));
-    for (const id of ['p_1', 'p_2', 'p_3']) assert.ok(send(m, id, defense).ok);
+    const bosses = options.bosses.slice(0, 5);
+    const types = options.types.slice(0, 5);
+    const wrong = ban(1, 'core', core[0]);
+    for (const invalid of [
+      { action: 'ban', core, addon }, { ...wrong, types }, { ...wrong, turn: 1.5 }, { ...wrong, turn: 21 },
+      { ...wrong, turn: 0 }, { ...wrong, kind: 'unknown' }, { ...wrong, id: [] },
+    ]) assert.ok(validateC2S(message(m, invalid)));
+    assert.ok(send(m, enemy, wrong).error);
+    assert.ok(send(m, 'p_1', wrong).error);
+    assert.ok(send(m, 'p_1', ban(1, 'types', 'fake')).error);
+    for (let i = 0; i < 10; i++) {
+      const turn = 2 * i + 1;
+      const defend = i < 5 ? ban(turn, 'bosses', bosses[i]) : ban(turn, 'types', types[i - 5]);
+      const attack = i < 5 ? ban(turn + 1, 'addon', addon[i]) : ban(turn + 1, 'core', core[i - 5]);
+      assert.equal(m.publicView().crisis.turn, turn);
+      assert.equal(m.publicView().crisis.side, 'defense');
+      assert.ok(send(m, enemy, attack).error); // out of order
+      if (i) assert.ok(send(m, 'p_1', ban(turn, 'bosses', bosses[0])).error); // already banned
+      if (i >= 5) assert.ok(send(m, 'p_1', ban(turn, 'bosses', options.bosses[5])).error); // quota
+      assert.ok(send(m, 'p_0', ban(turn, 'types', options.types.at(-1))).ok);
+      assert.ok(send(m, 'p_0', defend).error);
+      const waiting = m.publicView().crisis;
+      assert.deepEqual(waiting.submitted, ['p_0']);
+      assert.ok(!Object.hasOwn(waiting, 'votes'));
+      assert.equal(waiting.history.length, turn - 1);
+      for (const id of ['p_1', 'p_2', 'p_3']) assert.ok(send(m, id, defend).ok);
+      const next = m.publicView().crisis;
+      assert.equal(next.turn, turn + 1);
+      assert.equal(next.side, 'attack');
+      assert.deepEqual(next.voters, [enemy]);
+      assert.deepEqual(next.submitted, []);
+      assert.deepEqual(next.history.at(-1), { kind: defend.kind, id: defend.id });
+      assert.ok(send(m, 'p_0', defend).error);
+      assert.ok(send(m, enemy, ban(turn + 1, 'types', options.types.at(-1))).error);
+      if (i) assert.ok(send(m, enemy, { ...attack, turn: turn - 1 }).error); // delayed duplicate
+      if (i >= 5) assert.ok(send(m, enemy, ban(turn + 1, 'addon', 'arcaneShip')).error);
+      assert.ok(send(m, enemy, attack).ok);
+      assert.ok(send(m, enemy, attack).error);
+      assert.equal(next.history.length, turn);
+      assert.equal(next.bans[attack.kind].length, i % 5);
+      assert.equal(m.publicView().crisis.history.length, turn + 1);
+    }
+    assert.deepEqual(first.history, []);
+    assert.deepEqual(first.bans, { core: [], addon: [], bosses: [], types: [] });
     assert.equal(m.crisis.step, 'play');
     assert.equal(m.phase, PHASE.INFO_CHECK);
     assert.equal(m.bossId, null);
     assert.ok(send(m, enemy, { action: 'leader', bossId: m.crisis.bosses[0] }).error);
     assert.ok(m.requestSetupReroll('p_0', m.setupRevision).error);
-    assert.deepEqual(new Set(m.crisis.bans.bosses), new Set(defense.bosses));
+    assert.deepEqual(m.crisis.bans, { core, addon, bosses, types });
     assert.deepEqual(new Set(m.factions), new Set(options.types.slice(5)));
     const off = new Set(core.concat(addon));
     const allowed = options.core.find(id => !off.has(id));
@@ -73,6 +107,105 @@ for (const version of versions) {
     m.dispose();
   });
 }
+
+test('ties and timeout picks use only a per-turn stream and preserve the remaining category quotas', t => {
+  const runs = [];
+  for (const order of [[0, 1, 2, 3], [3, 2, 1, 0]]) {
+    const h = start(versions[1], { seed: 810 });
+    const { m, sched } = h;
+    t.after(() => m.dispose());
+    const { options } = m.crisis;
+    const state = () => [m.rngDraft.state(), m.rngWaves.state()];
+    const before = state();
+    const a = ban(1, 'types', options.types[0]);
+    const b = ban(1, 'bosses', options.bosses[0]);
+    sched.advance(19800);
+    for (const i of order) assert.ok(send(m, 'p_' + i, i % 2 ? a : b).ok);
+    assert.ok([a.id, b.id].includes(m.crisis.history[0].id));
+    assert.equal(m.deadline, sched.now() + 20000);
+    sched.advance(19999);
+    assert.equal(m.crisis.turn, 2); // first timer was cancelled
+    sched.advance(1);
+    assert.equal(m.crisis.turn, 3);
+    const lone = options.bosses.at(-1);
+    assert.ok(send(m, 'p_2', ban(3, 'bosses', lone)).ok);
+    sched.advance(20000);
+    assert.equal(m.crisis.history[2].id, lone);
+    sched.advance(17 * 20000);
+    assert.equal(m.crisis.step, 'play');
+    assert.deepEqual(state(), before);
+    assert.equal(m.crisis.history.length, 20);
+    for (const [kind, ids] of Object.entries(m.crisis.bans)) {
+      assert.equal(new Set(ids).size, 5);
+      assert.ok(ids.every(id => options[kind].includes(id)));
+    }
+    runs.push(m.crisis.history);
+    assert.deepEqual(h.logs.error, []);
+  }
+  assert.deepEqual(runs[0], runs[1]);
+});
+
+test('a dropped voter keeps a cast ballot, a departed one abstains, and the last pending disconnect unlocks the next turn', t => {
+  const h = start(versions[0], { humans: 3, bots: 1 });
+  const { m, sched } = h;
+  t.after(() => m.dispose());
+  const { bosses, core, types } = m.crisis.options;
+  const pick = ban(1, 'types', types[0]);
+  assert.ok(send(m, 'ai_0', pick).error);
+  assert.ok(send(m, 'p_0', pick).ok);
+  m.onDisconnect('p_0');
+  assert.deepEqual(m.publicView().crisis.voters, ['p_1', 'p_2']);
+  m.onReconnect('p_0');
+  const snapshot = h.lastTo('p_0', 'm.public').crisis;
+  assert.deepEqual(snapshot.submitted, ['p_0']);
+  assert.equal(snapshot.turn, 1);
+  assert.ok(send(m, 'p_0', ban(1, 'bosses', bosses[1])).error);
+  assert.ok(send(m, 'p_1', ban(1, 'bosses', bosses[0])).ok);
+  m.onLeave('p_1');
+  assert.deepEqual(m.publicView().crisis.submitted, ['p_0']);
+  m.onDisconnect('p_2');
+  assert.equal(m.crisis.turn, 2);
+  assert.deepEqual(m.crisis.bans.types, [types[0]]);
+  m.onDisconnect(enemy);
+  const attack = ban(2, 'core', core[0]);
+  assert.ok(send(m, enemy, attack).error);
+  sched.advance(1000);
+  m.onReconnect(enemy);
+  const resumed = h.lastTo(enemy, 'm.public');
+  assert.equal(resumed.deadline, sched.now() + 19000);
+  assert.equal(resumed.crisis.side, 'attack');
+  assert.deepEqual(resumed.crisis.history, [{ kind: 'types', id: types[0] }]);
+  assert.ok(send(m, enemy, attack).ok);
+  m.onDisconnect('p_0');
+  assert.equal(m.crisis.turn, 3); // reconnectable defenders still have time to vote
+  sched.advance(5000);
+  m.onReconnect('p_2');
+  assert.ok(send(m, 'p_2', ban(3, 'bosses', bosses[0])).ok);
+  assert.equal(m.crisis.turn, 4);
+  assert.deepEqual(m.crisis.bans.bosses, [bosses[0]]);
+  assert.deepEqual(h.logs.error, []);
+});
+
+test('AI guards act immediately without consuming any of the commander clock', t => {
+  const h = start(versions[1], { humans: 0, bots: 4 });
+  const { m, sched } = h;
+  t.after(() => m.dispose());
+  const { core, addon } = m.crisis.options;
+  for (let i = 0; i < 10; i++) {
+    const turn = 2 * i + 2;
+    const c = m.publicView().crisis;
+    assert.equal(c.turn, turn);
+    assert.equal(c.side, 'attack');
+    assert.equal(c.history.length, turn - 1);
+    assert.equal(m.deadline - sched.now(), 20000);
+    sched.advance(40);
+    assert.ok(send(m, enemy, i < 5 ? ban(turn, 'core', core[i]) : ban(turn, 'addon', addon[i - 5])).ok);
+  }
+  assert.equal(m.crisis.step, 'play');
+  assert.equal(m.crisis.bosses.length, 5);
+  assert.equal(m.crisis.allowedTypes.length, 4);
+  assert.deepEqual(h.logs.error, []);
+});
 
 test('all four ready still wait for the commander. Stale commands, cross-role edits and late purchases fail', () => {
   const h = start(versions[1]).runToPhase(PHASE.PREP, 1);

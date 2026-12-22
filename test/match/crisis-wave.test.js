@@ -10,16 +10,17 @@ import { bossPoolHp } from '../../server/match/finalAssault.js';
 import { addCrisisLoss, crisisWaveView, editCrisisWave, finalizeCrisisWave, restoreCrisisWave, settleCrisisFunds, startCrisisWave } from '../../server/match/crisisWave.js';
 import { createRng } from '../../server/sim/rng.js';
 import { PHASE } from '../../shared/constants.js';
+import { validateC2S } from '../../shared/protocol.js';
 import { makeBattle } from '../helpers/battleHarness.js';
 import { makeMatch } from './harness.js';
 
-function fixture(version = 'act3autochess@V3_1_1') {
+function fixture(version = 'act3autochess@V3_1_1', stageId = 'act3autochess_m02') {
   const gd = new GameData(getVersionData(version), 'mode_multi_abyss');
   const rounds = Object.fromEntries(Object.entries(gd.mode.rounds).map(([key, cfg]) => [key, { ...cfg, combatTimeLimit: 120 }]));
   gd.mode = { ...gd.mode, rounds };
   const factions = ['FLY', 'ELEMENT', 'TIMES', 'DOT'];
   const players = new Map(['p0', 'p1', 'p2'].map(playerId => [playerId, { playerId, bounties: [] }]));
-  return { gd, rng: createRng(5), factions, players, alivePlayers: () => [...players.values()], lastResults: new Map(),
+  return { gd, stageId, stage: gd.stage(stageId), rng: createRng(5), factions, players, alivePlayers: () => [...players.values()], lastResults: new Map(),
     crisis: { allowedTypes: factions }, phase: PHASE.PREP };
 }
 
@@ -43,6 +44,19 @@ function budget(gd, wave) {
   return sum;
 }
 
+// Replay a purchased batch through the battle's real route lookup and checkpoint compiler.
+function simulateOrder(m, wave, spawn) {
+  const { enemyKey, routeIndex, mods } = spawn;
+  const h = makeBattle({
+    kind: m.round === 14 ? 'boss' : 'normal', stage: m.stage, routes: wave.routes, content: 'none',
+    defs: { enemies: { [enemyKey]: m.gd.enemy(enemyKey) } }, enemies: [{ key: enemyKey, routeIndex, mods }],
+  });
+  h.step();
+  const actor = h.enemy(enemyKey);
+  assert.ok(actor);
+  return { h, actor };
+}
+
 for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
   test(version + ': R1–14 draw one budget, auto-fill only open groups, and preserve the boss', t => {
     const h = makeMatch({ data: getVersionData(version), modeId: 'mode_multi_abyss', difficulty: 'ABYSS',
@@ -55,6 +69,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
       assert.equal(v.timeLimit, 120);
       assert.equal(v.base, budget(m.gd, m.crisis.wave.source));
       assert.equal(v.base, v.normalCount + v.eliteCount * 3);
+      assert.equal(v.enemies.some(e => e.rank === 'ELITE'), v.eliteCount > 0);
       assert.equal(v.points, r);
       assert.equal(v.spent, 0);
       assert.ok(v.enemies.every(e => e.types.length && e.types.every(type => m.crisis.allowedTypes.includes(type))));
@@ -115,6 +130,94 @@ test('the commander buys legal routes in real seconds. Invalid replacement is at
   assert.ok(save(m, row).error);
 });
 
+test('a red gate and waypoints override the template per order, including the actual battle and preview', () => {
+  const m = fixture();
+  const v = next(m, 1);
+  const source = structuredClone(m.wave);
+  assert.deepEqual(v.map.starts, [[9, 10], [12, 10]]);
+  assert.deepEqual(v.map.ends, [[9, 2]]);
+  for (const lane of v.routes) {
+    assert.deepEqual(lane.start, [9, 10]); // The original wave only uses the lower gate.
+    assert.deepEqual(lane.target, [9, 2]);
+    assert.deepEqual(lane.previewPoints, source.routes[lane.routeIndex].checkpoints);
+  }
+  const walk = rowFor(v, v.enemies.find(e => !e.fly && e.price === 1));
+  const upper = { ...walk, path: [[12, 10], [12, 3]] };
+  const fly = { ...rowFor(v, v.enemies.find(e => e.fly && e.price === 1)), path: [[9, 10], [9, 7], [9, 2]] };
+  assert.ok(save(m, upper, fly, walk).ok);
+  const wave = normalWaveFor(m);
+  assert.deepEqual(m.wave, source);
+  assert.equal(wave.spawns[0].preview.gate, 'upper');
+  assert.equal(wave.spawns[2].preview.gate, 'lower');
+  assert.deepEqual(wave.routes[wave.spawns[2].routeIndex], source.routes[walk.routeIndex]);
+  for (const [i, { path }] of [upper, fly].entries()) {
+    const spawn = wave.spawns[i];
+    assert.deepEqual(spawn.preview.start, path[0]);
+    const { h, actor } = simulateOrder(m, wave, spawn);
+    assert.deepEqual([actor.spawnY, actor.spawnX], path[0]);
+    assert.deepEqual(actor.route.legs.at(-1), { t: 'move', r: 9, c: 2, final: true });
+    const [r, c] = path[1];
+    assert.ok(h.runUntil(() => Math.abs(actor.x - c) < 0.2 && Math.abs(actor.y - r) < 0.2, 30));
+    h.runToEnd(60);
+    assert.equal(h.hooksOf('enemyLeak').length, 1);
+    assert.deepEqual([actor.y, actor.x], [9, 2]);
+  }
+  finalizeCrisisWave(m);
+  restoreCrisisWave(m);
+  assert.deepEqual(crisisWaveView(m).rows, [upper, fly, walk]);
+});
+
+test('invalid waypoints cannot replace a valid formation or change its budget', () => {
+  const m = fixture(undefined, 'act3autochess_m05');
+  const v = next(m, 1);
+  const row = { ...rowFor(v, v.enemies.find(e => !e.fly && e.price === 1)), path: [[9, 10]] };
+  const wire = order => validateC2S({ t: 'g.crisis', op: { action: 'save', round: 1, matchId: 'test', rows: [order] } });
+  assert.equal(wire(row), null);
+  assert.ok(save(m, row).ok);
+  const key = waveModelKey(m);
+  const malformed = [{ path: [] }, { path: null }, { path: [[9.5, 10]] }, { path: Array(49).fill([9, 10]) },
+    { path: [[9, 10, 1]] }, { steps: [{ t: 'appear', p: [9, 2] }] }];
+  for (const patch of malformed) assert.ok(wire({ ...row, ...patch }));
+  for (const patch of [
+    ...malformed,
+    { path: [[9, 9]] }, { path: [[9, 18]] }, { path: [[9, 10], [10, 4]] },
+    { path: [[9, 10], [12, 10]] }, // Dead end. Returning from this gate would repeat a tile.
+    { path: [[9, 10], [9, 9], [9, 9]] }, { path: [[9, 10], [9, 2], [9, 3]] },
+    { routeIndex: v.routes.find(r => r.fly).routeIndex },
+  ]) assert.ok(save(m, row, { ...row, ...patch }).error, JSON.stringify(patch));
+  assert.equal(waveModelKey(m), key);
+  assert.equal(crisisWaveView(m).spent, 1);
+  assert.deepEqual(crisisWaveView(m).rows, [row]);
+});
+
+test('zero elite conversions lock both training and theme elites even with LP and bounty funds', () => {
+  const m = fixture();
+  // With this seed the real R12 converts elites and R13 converts ordinary units only.
+  for (let r = 1; r <= 12; r++) {
+    next(m, r);
+    if (r === 7) assert.ok(edit(m, { action: 'theme', theme: '6' }).ok);
+  }
+  const open = crisisWaveView(m);
+  assert.ok(open.eliteCount > 0);
+  const native = open.enemies.find(e => e.price === 3 && !e.theme);
+  const imported = open.enemies.find(e => e.price === 3 && e.enemyKey.startsWith('enemy_is_'));
+  assert.ok(save(m, rowFor(open, native), rowFor(open, imported)).ok);
+  addCrisisLoss(m, 9);
+  m.lastResults.set('p0', { leaked: [{ enemyKey: native.enemyKey, mods: { bountyCoins: 6 } }] });
+  settleCrisisFunds(m, null, null);
+  const locked = next(m, 13);
+  assert.equal(locked.eliteCount, 0);
+  assert.equal(locked.budget, locked.normalCount + 15);
+  assert.equal(locked.theme, '6');
+  assert.ok(locked.enemies.every(e => e.rank === 'NORMAL' && e.price === 1));
+  for (const e of [native, imported]) assert.ok(save(m, rowFor(locked, e)).error);
+  const normal = locked.enemies.find(e => e.enemyKey.startsWith('enemy_is_'));
+  assert.ok(save(m, rowFor(locked, normal)).ok);
+  finalizeCrisisWave(m);
+  assert.equal(crisisWaveView(m).spent, locked.budget);
+  assert.ok(normalWaveFor(m).spawns.every(s => m.gd.enemy(s.enemyKey).rank === 'NORMAL'));
+});
+
 test('all five optional themes open once from R7, without leaders or records from other themes', () => {
   for (const theme of ['1', '3', '4', '5', '6']) {
     const m = fixture();
@@ -143,7 +246,11 @@ test('all five optional themes open once from R7, without leaders or records fro
     const later = next(m, 8);
     assert.equal(later.theme, theme);
     assert.equal(later.rows.length, 0);
-    assert.equal(later.enemies.length, enemies.length);
+    assert.equal(v.eliteCount, 0);
+    assert.ok(later.eliteCount > 0);
+    assert.deepEqual(later.enemies.filter(e => e.rank === 'NORMAL'), enemies);
+    const elite = later.enemies.find(e => e.rank === 'ELITE' && e.theme === theme);
+    assert.ok(save(m, rowFor(later, elite)).ok);
   }
 });
 
@@ -207,6 +314,47 @@ test('a shared boss pool scales exactly once and departures re-project escort la
   }
 });
 
+test('drawn boss escorts retain scripted teleports and mirror the first leg for a solo survivor', () => {
+  const m = fixture();
+  m.round = 14;
+  const build = solo => bossWaveFor(m, [], buildBossWave(m.gd, m.rng, m.factions, m.round, { solo, bossId: 'boss_1' }));
+  const pair = build(false), solo = build(true);
+  m.bossWaves = [{ players: ['p0', 'p1'], wave: pair }, { players: ['p2'], wave: solo }];
+  startCrisisWave(m);
+  const v = crisisWaveView(m);
+  assert.deepEqual(v.map.starts, [[2, 10], [5, 10]]);
+  assert.deepEqual(v.map.ends, [[1, 3], [1, 17]]);
+  const lane = v.routes.find(r => !r.fly && r.side === 'L');
+  assert.deepEqual(lane.target, [1, 17]);
+  assert.deepEqual(lane.previewPoints, []);
+  assert.deepEqual(lane.end, [1, 3]);
+  const e = v.enemies.find(e => !e.fly && e.price === 1);
+  const row = { ...rowFor(v, e), routeIndex: lane.routeIndex, path: [[5, 10], [5, 17]] };
+  assert.ok(save(m, { ...row, path: [[5, 10], lane.end] }).error);
+  assert.ok(save(m, { ...row, routeIndex: pair.spawns.find(s => s.tag === 'boss').routeIndex }).error);
+  assert.ok(save(m, row).ok);
+  for (const wave of [...m.bossWaves.map(field => field.wave), build(true)]) {
+    const paired = wave.templateId === pair.templateId;
+    const leader = wave.spawns.find(s => s.tag === 'boss');
+    assert.deepEqual(wave.routes[leader.routeIndex], (paired ? pair : solo).routes[leader.routeIndex]);
+    const escort = wave.spawns.find(s => !s.tag);
+    const { h, actor } = simulateOrder(m, wave, escort);
+    assert.deepEqual([actor.spawnY, actor.spawnX], [5, 10]);
+    const { legs } = actor.route;
+    assert.deepEqual(legs.at(-1), { t: 'move', r: 1, c: 3, final: true });
+    if (paired) {
+      assert.deepEqual(legs.slice(-5, -1), [
+        { t: 'move', r: 1, c: 17 }, { t: 'disappear' }, { t: 'wait', time: 3 }, { t: 'appear', r: 5, c: 10 },
+      ]);
+    } else assert.ok(legs.every(l => l.t === 'move'));
+    const turn = paired ? 17 : 3;
+    assert.ok(h.runUntil(() => Math.abs(actor.x - turn) < 0.2 && Math.abs(actor.y - 5) < 0.2, 30));
+    h.runToEnd(120);
+    assert.equal(h.hooksOf('enemyLeak').length, 1);
+    assert.deepEqual([actor.y, actor.x], [2, 2]); // The last portal still leads to the original blue gate.
+  }
+});
+
 test('only final unrescued bounties and actual LP debits are credited once, and cash expires', () => {
   for (const scenario of ['alone', 'synthetic', 'saved', 'escaped', 'timeout']) {
     const m = fixture();
@@ -252,7 +400,7 @@ test('a commander reconnect restores the draft. Real settlement pays the source 
   });
   const v = crisisWaveView(m);
   const e = v.enemies.find(x => x.rank === 'NORMAL' && !x.fly);
-  const row = rowFor(v, e);
+  const row = { ...rowFor(v, e), path: [[12, 10]] };
   const purchase = { action: 'save', rows: [row] };
   assert.ok(send(purchase, 'p_0').error);
   assert.ok(send(purchase).ok);
@@ -332,7 +480,8 @@ test('the maximum manual draft always leaves room for automatic reinforcements. 
     assert.ok(save(m, ...rows, ...Array(v.maxRows - n + 1).fill(rows[0])).error);
     finalizeCrisisWave(m);
     const final = crisisWaveView(m);
-    assert.equal(final.spent, final.budget);
+    // If no elites converted, even a synthetic bonus cannot bypass the unit cap via elite purchases.
+    assert.equal(final.spent, final.eliteCount ? final.budget : Math.min(final.budget, final.maxUnits));
     assert.deepEqual(final.rows.slice(0, n), rows);
     assert.equal(final.autoRows, final.rows.length - n);
     assert.ok(final.rows.length <= 60 && final.autoRows > 0);

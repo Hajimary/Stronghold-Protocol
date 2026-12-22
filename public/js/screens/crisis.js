@@ -1,6 +1,6 @@
 // The commander is a room member but never owns a defender board. During combat the
 // existing field viewer takes over. Only their own unicast carries the live wallet.
-import { useState } from '../../vendor/hooks.module.js';
+import { useLayoutEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { N_, t } from '../../../shared/i18n.js';
 import { PHASE } from '../../../shared/constants.js';
 import { data } from '../data.js';
@@ -11,6 +11,7 @@ import { BondGlyph, Img, UnitThumb, factionIconProps } from '../ui/gameComponent
 import { ExitModal } from '../ui/matchChrome.js';
 import { REGULATION_BOND_LEGEND } from '../ui/gameLogic/bonds.js';
 import { toastError } from '../ui/toasts.js';
+import { CrisisMap } from './crisisMap.js';
 import { ROGUE_THEMES } from './rogueCodex.js';
 
 const LABEL = { core: N_('核心盟约'), addon: N_('附加盟约'), bosses: N_('领袖'), types: N_('战术特训敌人') };
@@ -24,9 +25,9 @@ function option(kind, id) {
 }
 const label = (kind, id) => option(kind, id)?.name || id;
 
-function Pick({ kind, id, onClick, disabled, active }) {
+function Pick({ kind, id, onClick, disabled, active, banned }) {
   const rec = option(kind, id);
-  return html`<button type="button" class="cr-pick" disabled=${disabled} onClick=${onClick}
+  return html`<button type="button" class="cr-pick" data-banned=${banned || null} disabled=${disabled} onClick=${onClick}
     aria-pressed=${active} title=${rec?.desc || label(kind, id)}>
     ${kind === 'bosses' ? html`<${UnitThumb} kind="enemy" id=${rec?.enemyKey} size="sm" />`
       : kind === 'types' ? html`<${Img} ...${factionIconProps(data.get('assets'), rec?.icon, 'cr-icon')} />`
@@ -35,24 +36,38 @@ function Pick({ kind, id, onClick, disabled, active }) {
 }
 
 function Ban({ c, me, attack, send, busy }) {
-  const [vote, set] = useState({});
-  const kinds = attack ? ['core', 'addon'] : ['bosses', 'types'];
-  const canVote = (attack || c.voters.includes(me)) && !c.submitted.includes(me);
-  return html`<div class="cr-intro"><p>${attack ? t(REGULATION_BOND_LEGEND)
-    : t('卫戍方按票数禁用各五项，同票随机决定。')}</p>
-    <span>${c.submitted.length} / ${c.voters.length + 1}</span>
-    <button class="cr-go" disabled=${busy || !canVote || kinds.some(k => vote[k]?.length !== 5)}
-      onClick=${() => send({ action: 'ban', ...vote })}>${canVote ? t('提交禁用') : t('等待其他玩家')}</button></div>
+  const [pick, setPick] = useState(null);
+  const enemyTurn = c.side === 'attack';
+  const kinds = enemyTurn ? ['core', 'addon'] : ['bosses', 'types'];
+  const own = attack === enemyTurn && c.voters.includes(me);
+  const submitted = c.submitted.includes(me);
+  const canVote = own && !submitted;
+  const latest = c.history.at(-1);
+  return html`<div class="cr-intro cr-turn" data-side=${c.side} data-turn=${c.turn}>
+    <span class="cr-turn-no">${String(c.turn).padStart(2, '0')} / 20</span>
+    <strong role="status">${enemyTurn ? t('敌方禁用盟约') : t('卫戍方禁用敌人')}</strong>
+    <span>${canVote ? (enemyTurn ? t('请禁用一项') : t('请选择一项投票'))
+      : submitted ? t('已提交，等待其他玩家') : t('等待对方选择')}</span>
+    ${!enemyTurn && html`<b>${t('已投票')} ${c.submitted.length} / ${c.voters.length}</b>`}
+    ${own && html`<button class="cr-go" disabled=${busy || !canVote || !pick}
+      onClick=${() => send({ action: 'ban', turn: c.turn, ...pick })}>
+      ${enemyTurn ? t('确认禁用') : t('提交投票')}</button>`}</div>
+    <div class="cr-history">${['bosses', 'types', 'core', 'addon'].map(kind => html`<div key=${kind}>
+      <b>${t(LABEL[kind])} ${c.bans[kind].length}/5</b>
+      <div>${c.bans[kind].map(id => html`<span key=${id} class=${latest?.kind === kind && latest.id === id ? 'is-last' : ''}>${label(kind, id)}</span>`)}</div>
+    </div>`)}</div>
     <div class="cr-columns">${kinds.map(kind => {
-      const sel = vote[kind] || [];
-      return html`<section class="cr-card" key=${kind}><h3>${t(LABEL[kind])}<b>${sel.length} / 5</b></h3>
+      const banned = c.bans[kind];
+      return html`<section class="cr-card" key=${kind}><h3>${t(LABEL[kind])}<b>${banned.length} / 5</b></h3>
         <div class="cr-picks">${c.options[kind].map(id => {
-          const active = sel.includes(id);
-          return html`<${Pick} key=${id} kind=${kind} id=${id} active=${active}
-            disabled=${busy || !canVote || (!active && sel.length === 5)}
-            onClick=${() => set({ ...vote, [kind]: active ? sel.filter(x => x !== id) : [...sel, id] })} />`;
+          const active = pick?.kind === kind && pick.id === id;
+          return html`<${Pick} key=${id} kind=${kind} id=${id} active=${active} banned=${banned.includes(id)}
+            disabled=${busy || !canVote || banned.length >= 5 || banned.includes(id)}
+            onClick=${() => setPick(active ? null : { kind, id })} />`;
         })}</div></section>`;
-    })}</div>`;
+    })}</div>
+    <div class="cr-ban-note">${enemyTurn ? t(REGULATION_BOND_LEGEND)
+      : t('卫戍方每手投票禁用一项，平票随机决定。')} ${t('超时按已投票结算，无人选择时自动禁用。')}</div>`;
 }
 
 function Brief({ pub, attack, busy, send }) {
@@ -95,22 +110,29 @@ function Tuning({ w, send, locked }) {
   </aside>`;
 }
 
-function Lane({ route }) {
-  const points = [route.start, ...route.checkpoints, route.end];
-  const path = points.map(([y, x]) => [x, -y].join(',')).join(' ');
-  const xs = points.map(p => p[1]);
-  const ys = points.map(p => -p[0]);
-  const box = [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) - Math.min(...xs) + 2,
-    Math.max(...ys) - Math.min(...ys) + 2];
-  return html`<svg viewBox=${box.join(' ')} class="cr-map" aria-hidden="true">
-    <polyline points=${path} fill="none" stroke="#c4a3ff" stroke-width="0.22" />
-    <circle cx=${route.start[1]} cy=${-route.start[0]} r=".48" fill="#ff747f" />
-    <circle cx=${route.end[1]} cy=${-route.end[0]} r=".48" fill="#75dcff" /></svg>`;
-}
-
-function Group({ row, enemy, w, update, remove, locked, available, auto }) {
-  const lanes = w.routes.filter(r => r.fly === enemy.fly);
-  const lane = lanes.find(r => r.routeIndex === row.routeIndex);
+function Orders({ w, locked, available, selected, select, save, deadline }) {
+  const orders = useRef(null);
+  const index = Math.min(selected, w.rows.length - 1);
+  const row = w.rows[index];
+  const byId = new Map(w.enemies.map(e => [e.enemyKey, e]));
+  const enemy = row && byId.get(row.enemyKey);
+  const lanes = w.routes.filter(r => r.fly === enemy?.fly);
+  const lane = lanes.find(r => r.routeIndex === row?.routeIndex);
+  const update = patch => {
+    const next = { ...row, ...patch };
+    if (!next.path) delete next.path;
+    save(w.rows.map((r, i) => i === index ? next : r));
+  };
+  const change = (routeIndex, path) => update({ routeIndex, path });
+  useLayoutEffect(() => {
+    const list = orders.current;
+    const current = list?.children[index];
+    if (!current) return;
+    if (current.offsetLeft < list.scrollLeft) list.scrollLeft = current.offsetLeft;
+    else if (current.offsetLeft + current.offsetWidth > list.scrollLeft + list.clientWidth) {
+      list.scrollLeft = current.offsetLeft + current.offsetWidth - list.clientWidth;
+    }
+  }, [index]);
   const number = (field, title, max, min = 0, step = 0.1) => html`<label>${title}
     <input type="number" disabled=${locked} value=${row[field]} min=${min} max=${max} step=${step}
       onKeyDown=${e => { if (e.key === 'Enter') e.target.blur(); }}
@@ -119,31 +141,44 @@ function Group({ row, enemy, w, update, remove, locked, available, auto }) {
         e.target.value = String(row[field]);
         if (Number.isFinite(value) && row[field] !== value) update({ [field]: value });
       }} /></label>`;
-  return html`<div class="cr-group">
-    <div class="cr-row"><strong>${auto ? t('自动') + ' · ' : ''}${enemy.name}</strong><b>◆ ${row.count * enemy.price}</b>
-      <button disabled=${locked} onClick=${remove}>${t('撤销')}</button></div>
-    <div class="cr-row"><${Lane} route=${lane} />
-      <select disabled=${locked} aria-label=${t('行进路线')} value=${row.routeIndex} onChange=${e => update({ routeIndex: Number(e.target.value) })}>
-        ${lanes.map(r => html`<option key=${r.routeIndex} value=${r.routeIndex}>#${r.routeIndex + 1} ${r.side || ''} (${r.start.join(',')}) → (${r.end.join(',')})</option>`)}
-      </select></div>
-    <div class="cr-row">${number('count', t('数量'), Math.min(w.maxCount, row.count + Math.floor(available / enemy.price)), 1, 1)}
-      ${number('time', t('出场（秒）'), w.timeLimit - .1)}
-      ${number('interval', t('间隔（秒）'), w.timeLimit)}</div>
-  </div>`;
+  return html`<section class="cr-card cr-editor">
+    <h3>${t('行进路线')}<b>${w.rows.length - w.autoRows} / ${w.maxRows}${w.autoRows ? ' + ' + w.autoRows : ''}</b></h3>
+    <div class="cr-orders" ref=${orders}>
+      ${w.rows.map((r,i) => html`<button key=${i} aria-pressed=${i === index} onClick=${() => select(i)}>
+        <b>${i+1}</b> ${i >= w.rows.length - w.autoRows ? t('自动') + ' · ' : ''}${byId.get(r.enemyKey)?.name} × ${r.count}
+      </button>`)}
+    </div>
+    <${CrisisMap} key=${index} map=${w.map} row=${row} lane=${lane} lanes=${lanes} locked=${locked}
+      change=${change} boss=${w.round === 14} deadline=${deadline} />
+    ${row && enemy && html`<div class="cr-group">
+      <div class="cr-row"><strong>${enemy.name}</strong><b>◆ ${row.count * enemy.price}</b>
+        <select disabled=${locked} aria-label=${t('行进路线')} value=${row.path ? '' : row.routeIndex}
+          onChange=${e => change(Number(e.target.value), null)}>
+          ${row.path && html`<option disabled value="">${t('自定义路线')}</option>`}
+          ${lanes.map(r => html`<option key=${r.routeIndex} value=${r.routeIndex}>${t('预设')} #${r.routeIndex + 1} · ${r.gate === 'upper' ? t('上路') : t('下路')} ${r.side || ''}</option>`)}
+        </select>
+        <button disabled=${locked} onClick=${() => save(w.rows.filter((_, i) => i !== index))}>${t('移除批次')}</button></div>
+      <div class="cr-row">${number('count', t('数量'), Math.min(w.maxCount, row.count + Math.floor(available / enemy.price)), 1, 1)}
+        ${number('time', t('出场（秒）'), w.timeLimit - .1)}
+        ${number('interval', t('间隔（秒）'), w.timeLimit)}</div>
+    </div>`}
+  </section>`;
 }
 
 function Shop({ pub, w, send, busy }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [price, setPrice] = useState(0);
+  const [selected, select] = useState(0);
+  const canElite = w.eliteCount > 0;
   const locked = busy || pub.crisis.ready;
-  const available = w.budget - w.spent;
+  const available = w.spendLimit - w.spent;
   const save = rows => send({ action: 'save', rows });
   const availableTypes = [...new Set(w.enemies.flatMap(e => e.types))];
-  const visible = w.enemies.filter(e => (!filter || e.theme === filter || e.types.includes(filter))
+  const visible = w.enemies.filter(e => (canElite || e.rank !== 'ELITE') && (!filter || e.theme === filter || e.types.includes(filter))
     && (!price || e.price === price) && e.name.includes(query.trim()));
   return html`<div class="cr-intro">
-    <span>${t('剩余资金')} <b>◆ ${available}</b> / ${w.budget}</span>
+    <span>${t('剩余资金')} <b>◆ ${available}</b> / ${w.spendLimit}</span>
     <span>${t('普通')} ${w.normalCount} × 1 + ${t('精英')} ${w.eliteCount} × 3</span>
     <span>${t('扣血')} +${w.lossBonus} · ${t('悬赏')} +${w.bountyBonus}</span>
     <span>${t('余额自动补怪')}</span>
@@ -157,21 +192,18 @@ function Shop({ pub, w, send, busy }) {
             ${w.theme && html`<option value=${w.theme}>${t(ROGUE_THEMES[w.theme])}</option>`}
             ${availableTypes.map(id => html`<option key=${id} value=${id}>${label('types', id)}</option>`)}</select>
           <select value=${price} aria-label=${t('价格')} onChange=${e => setPrice(Number(e.target.value))}>
-            <option value="0">${t('全部')}</option><option value="1">${t('普通')} 1</option><option value="3">${t('精英')} 3</option></select></div>
+            <option value="0">${t('全部')}</option><option value="1">${t('普通')} 1</option><option value="3" disabled=${!canElite}>${t('精英')} 3</option></select></div>
+        ${!canElite && html`<small class="cr-lock">${t('本回合原波次没有精英，只能购买普通敌人。')}</small>`}
         <div class="cr-roster">${visible.map(e => {
           const lane = w.routes.find(r => r.fly === e.fly);
-          const add = () => save([...w.rows, { enemyKey: e.enemyKey, count: 1, time: 0, interval: 1, routeIndex: lane.routeIndex }]);
+          const add = () => {
+            select(w.rows.length);
+            save([...w.rows, { enemyKey: e.enemyKey, count: 1, time: 0, interval: 1, routeIndex: lane.routeIndex }]);
+          };
           return html`<button key=${e.enemyKey} class="cr-buy" disabled=${locked || !lane || e.price > available || w.rows.length >= w.maxRows}
             onClick=${add}><span>${e.name} ${e.fly ? t('空中') : ''}</span><b>${lane ? '◆ ' + e.price : t('无路线')}</b></button>`;
         })}</div></section>
-      <section class="cr-card"><h3>${t('行进路线')} <b>${w.rows.length - w.autoRows} / ${w.maxRows}${w.autoRows ? ' + ' + w.autoRows : ''}</b></h3>
-        <div class="cr-orders">${w.rows.length ? w.rows.map((row, index) => html`<${Group}
-          key=${index + row.enemyKey} auto=${index >= w.rows.length - w.autoRows} row=${row} w=${w} locked=${locked} available=${available}
-          enemy=${w.enemies.find(e => e.enemyKey === row.enemyKey)}
-          update=${patch => save(w.rows.map((r, i) => i === index ? { ...r, ...patch } : r))}
-          remove=${() => save(w.rows.filter((_, i) => i !== index))} />`)
-          : html`<p>${t('点击敌人购买，再为每组选择路线、数量和出场时间。锁定或超时后用余额自动补怪。')}</p>`}</div>
-      </section>
+      <${Orders} w=${w} deadline=${pub.deadline} locked=${locked} available=${available} selected=${selected} select=${select} save=${save} />
       <${Tuning} w=${w} send=${send} locked=${locked} />
     </div>`;
 }
@@ -200,7 +232,7 @@ export function CrisisScreen({ pub, me, result }) {
       ${!result && html`<button onClick=${() => setExit(true)}>${t('离开模拟')}</button>`}</header>
     ${result ? html`<div class="cr-wrap"><h2>${!res ? t('回合结算') : res.victory ? t('卫戍方获胜') : t('敌方获胜')}</h2>
       <${Defenders} pub=${pub} /><button class="cr-go" onClick=${() => store.set({ match: emptyMatch() })}>${t('返回同盟')}</button></div>`
-      : c.step === 'ban' ? html`<${Ban} c=${c} me=${me} attack=${attack} busy=${busy} send=${send} />`
+      : c.step === 'ban' ? html`<${Ban} key=${c.turn} c=${c} me=${me} attack=${attack} busy=${busy} send=${send} />`
         : shop ? html`<${Shop} key=${w.round} pub=${pub} w=${w} send=${send} busy=${busy} />`
           : html`<${Brief} pub=${pub} attack=${attack} busy=${busy} send=${send} />`}
     <${ExitModal} open=${exit} onClose=${() => setExit(false)} solo=${false} />

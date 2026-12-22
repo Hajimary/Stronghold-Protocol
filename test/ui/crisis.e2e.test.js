@@ -4,13 +4,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { crisisPath } from '../../shared/crisisRoutes.js';
 import { seedReleaseRead } from '../helpers/releaseNotes.js';
 
 const chrome = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const enabled = process.env.SP_E2E === '1' && existsSync(chrome);
 const out = fileURLToPath(new URL('../e2e/out/', import.meta.url));
 
-test('危机降临: difficulty, commander seat, bans, purchases, route, stats, ready and combat viewer', {
+test('危机降临: alternating bans, elite lock, route drawing, batch editing, stats, ready and combat viewer', {
   skip: !enabled, timeout: 240_000,
 }, async () => {
   const { startServer } = await import('../../server/index.js');
@@ -60,44 +61,126 @@ test('危机降临: difficulty, commander seat, bans, purchases, route, stats, r
       await shot('room');
       await click('.rs-go:enabled');
       await page.waitForSelector('.cr-columns .cr-pick:enabled');
-      assert.equal(await page.$('.cr-intro .cr-go:enabled'), null);
       assert.equal(await page.evaluate(() => globalThis.__SP__.store.get().match.public.players.length), 4);
-      for (let column = 1; column <= 2; column++) {
-        for (let i = 1; i <= 5; i++) await click(`.cr-columns .cr-card:nth-child(${column}) .cr-pick:nth-child(${i})`);
+      // The four bots take each odd-numbered turn immediately. Ban one covenant per even turn.
+      for (let turn = 2; turn <= 20; turn += 2) {
+        await page.waitForSelector(`.cr-turn[data-side="attack"][data-turn="${turn}"]`);
+        assert.equal(await page.$('.cr-turn .cr-go:enabled'), null);
+        const history = await page.evaluate(() => globalThis.__SP__.store.get().match.public.crisis.history);
+        assert.equal(history.length, turn - 1);
+        assert.ok(['bosses', 'types'].includes(history.at(-1).kind));
+        if (turn === 4) {
+          const seconds = await page.$eval('.cr-screen [role="timer"]', el => Number(el.ariaLabel.match(/\d+/)[0]));
+          assert.ok(seconds > 10 && seconds <= 20);
+        }
+        const column = turn <= 10 ? 1 : 2;
+        await click(`.cr-columns .cr-card:nth-child(${column}) .cr-pick:enabled`);
+        if (turn === 12) {
+          assert.equal(await page.$('.cr-columns .cr-card:first-child .cr-pick:enabled'), null);
+          await shot('bans');
+        }
+        await click('.cr-turn .cr-go:enabled');
       }
-      await page.waitForSelector('.cr-intro .cr-go:enabled');
-      await shot('bans');
-      await click('.cr-intro .cr-go:enabled');
-      await page.waitForFunction(() => !!globalThis.__SP__.store.get().match.public.crisis.bans);
+      await page.waitForFunction(() => globalThis.__SP__.store.get().match.public.crisis.step === 'play');
       const bans = await page.evaluate(() => globalThis.__SP__.store.get().match.public.crisis.bans);
-      assert.deepEqual(Object.values(bans).map(ids => ids.length), [5, 5, 5, 5]);
+      assert.deepEqual(Object.values(bans).map(ids => new Set(ids).size), [5, 5, 5, 5]);
       assert.equal(await page.$('.cr-leaders'), null);
       await page.waitForSelector('.cr-roster .cr-buy:enabled', { timeout: 60000 });
+      assert.equal(await page.evaluate(() => globalThis.__SP__.store.get().match.crisis.eliteCount), 0);
+      assert.ok(await page.$('.cr-lock'));
+      assert.ok(await page.$('.cr-filters option[value="3"]:disabled'));
+      assert.ok(await page.$$eval('.cr-roster .cr-buy b', prices => prices.every(el => el.textContent === '◆ 1')));
       await page.select('.cr-filters select:last-child', '1');
       const buyGround = async () => {
+        await page.waitForSelector('.cr-roster .cr-buy:enabled');
         const choices = await page.$$('.cr-roster .cr-buy:enabled');
         const idx = await page.$$eval('.cr-roster .cr-buy:enabled', els => els.findIndex(x => !x.textContent.includes('空中')));
-        await choices[Math.max(idx, 0)].click();
+        assert.ok(idx >= 0);
+        await choices[idx].click();
       };
       await buyGround();
-      await page.waitForSelector('.cr-group .cr-map');
+      await page.waitForSelector('.cr-group select:enabled');
       const route = await page.$eval('.cr-group select', el => el.options[el.options.length - 1].value);
       await page.select('.cr-group select', route);
       await page.waitForFunction(id => globalThis.__SP__.store.get().match.crisis.rows[0].routeIndex === Number(id), {}, route);
+      await click('.cr-map-tools button[aria-expanded="false"]');
+      await page.waitForSelector('.cr-map-panel.is-expanded .cr-cell[data-gate="start"][aria-disabled="false"]');
+      // Pick a reachable red gate and a neighbouring tile, independent of the seeded battlefield's layout.
+      const { map, routes } = await page.evaluate(() => globalThis.__SP__.store.get().match.crisis);
+      const lane = routes.find(r => r.routeIndex === Number(route));
+      const [gate, next] = map.starts.map(start => crisisPath(map, false, [start], lane.target))
+        .find(path => path?.length > 2);
+      const cell = pos => `.cr-map .cr-cell[data-pos="${pos.join()}"]`;
+      const waitPath = expected => page.waitForFunction(path => {
+        const row = globalThis.__SP__.store.get().match.crisis.rows[0];
+        return JSON.stringify(row.path ?? null) === JSON.stringify(path) && !document.querySelector('.cr-group select').disabled;
+      }, {}, expected);
+      await click(cell(gate) + '[data-gate="start"]');
+      await waitPath([gate]);
+      await page.waitForSelector('.cr-map[data-custom="true"] .cr-auto');
+      const center = pos => page.$eval(cell(pos), el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return [x + width / 2, y + height / 2];
+      });
+      const drag = async (cancel = false) => {
+        await page.mouse.move(...await center(gate));
+        await page.mouse.down();
+        if (cancel) await page.$eval('.cr-map', el => {
+          el.addEventListener('pointermove', e => { el.dataset.capture = e.pointerId; }, { once: true });
+        });
+        await page.mouse.move(...await center(next));
+        await page.waitForSelector('.cr-trail circle');
+        if (cancel) await page.$eval('.cr-map', el => el.releasePointerCapture(Number(el.dataset.capture)));
+        await page.mouse.up();
+      };
+      await drag(true);
+      await page.waitForSelector('.cr-trail circle', { hidden: true });
+      await waitPath([gate]);
+      await drag();
+      await waitPath([gate, next]);
+      await shot('map');
+      await click('.cr-map-tools button:first-of-type:enabled');
+      await waitPath([gate]);
+      await click('.cr-map-tools button:nth-of-type(2):enabled');
+      await waitPath(null);
+      assert.equal(await page.$eval('.cr-group select', el => el.value), route);
+      await drag();
+      await waitPath([gate, next]);
+      await click('.cr-map-tools button[aria-expanded="true"]');
       await click('.cr-stat button:last-child:enabled');
       await page.waitForFunction(() => globalThis.__SP__.store.get().match.crisis.points === 0);
       await click('.cr-stat button:first-of-type:enabled');
       await page.waitForFunction(() => globalThis.__SP__.store.get().match.crisis.points === 1);
-      await page.select('.cr-filters select:last-child', '3');
       await buyGround();
-      await page.waitForFunction(() => globalThis.__SP__.store.get().match.crisis.spent === 4);
-      const delay = '.cr-group:last-child label:nth-child(2) input';
+      await page.waitForFunction(() => globalThis.__SP__.store.get().match.crisis.spent === 2);
+      await page.waitForSelector('.cr-orders button:nth-child(2)[aria-pressed="true"]');
+      const delay = '.cr-group label:nth-child(2) input';
+      await page.waitForSelector(delay + ':enabled');
       await page.click(delay, { clickCount: 3 });
       await page.keyboard.type('38');
       await page.keyboard.press('Tab');
-      await page.waitForFunction(() => globalThis.__SP__.store.get().match.crisis.rows[1].time === 38);
+      await page.waitForFunction(() => globalThis.__SP__.store.get().match.crisis.rows[1]?.time === 38);
+      await click('.cr-orders button:first-child');
+      await page.waitForSelector('.cr-map[data-custom="true"] .cr-trail circle');
+      await waitPath([gate, next]);
+      assert.equal(await page.$eval(delay, el => el.valueAsNumber), 0);
+      await click('.cr-orders button:nth-child(2)');
+      await page.waitForSelector('.cr-map:not([data-custom="true"])');
+      assert.equal(await page.$eval(delay, el => el.valueAsNumber), 38);
       await page.select('.cr-filters select:last-child', '0');
       await shot('shop');
+      await page.setViewport({ width: 844, height: 390, deviceScaleFactor: 1 });
+      await shot('compact');
+      await click('.cr-map-tools button[aria-expanded="false"]');
+      await page.waitForSelector('.cr-map-panel.is-expanded [role="timer"]');
+      await shot('compact-map');
+      assert.ok(await page.$$eval('.cr-cell[data-gate]', gates => gates.length > 1 && gates.every(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.top >= 0 && rect.left >= 0 && rect.bottom <= innerHeight && rect.right <= innerWidth;
+      })));
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.cr-map-tools button[aria-expanded="false"]');
+      await page.setViewport({ width: 1440, height: 810, deviceScaleFactor: 1 });
       await click('.cr-intro .cr-go:enabled');
       await page.waitForSelector('.chud .vswitch__arrow:enabled', { timeout: 30000 });
       assert.equal(await page.$('.cr-screen'), null);

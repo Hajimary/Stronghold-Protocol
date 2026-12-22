@@ -1651,7 +1651,7 @@ as `public/assets/audio/bgm/united-stand.mp3` on the game server.
 
 `scheduleKnightBounties` 用房间种子、回合和座位派生独立随机序列。每份合同独立抽取界面经过的整秒数，再按实际倍速转回战斗时间。倒计时 45 秒时可抽到第 1 至 19 秒，允许同秒出场。若自定义回合没有可选的整秒，则开战时出场。每份合同只借用宿主路线。预览和重演均从原合同重新生成，不改变合同顺序与常规波次的随机序列。直接与临时精锐指令都跳过策略骑士，装备限制仍检查两档博士投影。
 
-## 危机降临（§37.494）
+## 危机降临（§37.494、§37.496）
 
 Only the two third-season co-op versions offer the room difficulty `CRISIS`. The lobby keeps five seats. The
 private-room host takes the last seat. A matchmade start draws a human uniformly and fills vacant guard seats
@@ -1660,11 +1660,15 @@ with bots. All other constraints of whole-party matching still apply. The worker
 have no shop stock, operators, LP, AI vote or share in a final pair. This mode runs battles on the server.
 
 * `m.public.crisis` gives the match ID, commander, step, connectivity and readiness. During the opening
-  `ban` step only the candidate lists and submitter IDs are public. `g.crisis` carries an `op` with
-  `matchId` and `action`. A ballot contains five unique IDs in each of `core` and `addon` for the commander,
-  or `bosses` and `types` for each human defender. [ASSUMED] At 60 s or full submission the five highest
-  vote counts per category win. Ties and missing picks use an independent seeded shuffle. Absent voters
-  abstain. Rebuild the actual pool and custom stocks using the standard regulation core-first rule.
+  `ban` step publish the current `turn` (1–20), `side`, options, eligible voters, submitter IDs and resolved
+  picks. Keep individual choices private. A `g.crisis` ballot carries an `op` with `matchId`, `action: 'ban'`,
+  `turn`, `kind` and `id`. On odd turns online human defenders each vote once for a boss or training type
+  (`bosses`, `types`). On even turns the commander bans a covenant (`core`, `addon`). Both categories
+  remain available until each has five bans. Reject duplicates, late ballots and out-of-turn picks.
+  Settle one pick immediately on full submission or at 20 s by plurality across both categories.
+  An independent seeded draw breaks ties and selects an eligible entry for empty ballots. Bot-only
+  defenders resolve immediately. [ASSUMED] A cast vote survives a disconnect but expires on departure.
+  Rebuild the pool and custom stocks using the standard regulation core-first rule after turn 20.
   No setup reroll or last-knight override can undo the ballot.
 * `m.crisis` is a private, server-priced view at prep entry, on changes and on reconnect. The actions
   `save`, `theme`, `adjust` and `ready` require the current round. Validate whole replacements before
@@ -1672,12 +1676,22 @@ have no shop stock, operators, LP, AI vote or share in a final pair. This mode r
   spawn must precede 120 s. Convert to game seconds once. All fields share one composition, with existing
   personal additions and explicit moderator overrides. Lock or timeout auto-fills the remainder. Unlock
   restores the prior manual rows. Layouts and unused money expire at the round boundary.
+* The commander's grid describes initial terrain and devices. An optional row `path` carries 1–48
+  ordered integer [row, column] pairs starting at a red gate. The selected preset determines movement
+  and the first objective. Resolve four-way travel in the browser and again on the server, reserving
+  later waypoints, ending at a legal objective and rejecting blocked or repeated cells. Flying units
+  use flight passability. Compile the resolved path into a new route for that batch. Keep any scripted
+  crossing and later steps in R14, mirroring the first leg for a solo projection when required.
+  Individual device changes still use the combat pathfinder. Omitting `path` retains the preset.
 * Price each ordinary unit at 1 and elite at 3, including the actual drawn template used to establish the
   base budget. Exclude the main leader and attachments. Credit actual LP debits capped at LP available,
   and kill bounties still unpaid after any rescue, once to the next budget. One point per round can be
   banked or refunded. Levels add 10% HP, 5% ATK, 5 ASPD, 10% DEF, 5 RES or 5% movement speed on top of
   the Abyss curve. Apply leader HP to the shared pool once. From R7 one permanent theme opens normal
-  and elite rows. A training enemy shared by several types can be bought through a surviving type.
+  and eligible elite rows. If the original paid wave has zero elites, exclude elites from training,
+  themes, saved orders and automatic fill regardless of bonus funds. In that case `spendLimit` is the
+  lesser of the budget and the existing 500-unit capacity. A training enemy shared by several types
+  can be bought through a surviving type.
 * R14 opens the `leader` step before generating its maps. [ASSUMED] The commander has 25 seconds to
   select one free leader with `bossId`. Timeout chooses the first eligible ID. The full 80 s prep follows.
   End after the final 120 s maximum, without overtime or a hidden round. Victory requires a dead leader

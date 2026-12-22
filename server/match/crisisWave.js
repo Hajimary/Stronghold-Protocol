@@ -1,6 +1,7 @@
 // 危机降临. One commander buys one formation per round. Fields use the original map, with
-// server-selected lanes and modifiers, and keep the scripted boss and all personal additions.
-import { ERR, PHASE, gateOf } from '../../shared/constants.js';
+// validated lanes and modifiers, and keep the scripted boss and all personal additions.
+import { ERR, GEO, PHASE, gateOf } from '../../shared/constants.js';
+import { createCrisisMap, crisisPath } from '../../shared/crisisRoutes.js';
 import { PLUGIN_ACTION_UNITS, PLUGIN_SPAWN_ENTRIES, PLUGIN_SPAWN_TOTAL } from '../../shared/plugins/limits.js';
 import { rogueBattleEnemies, standalone } from '../rogue/battle.js';
 import { projectRows } from './waveRoutes.js';
@@ -50,13 +51,16 @@ export function startCrisisWave(m) {
   const budget = base + bonus;
   // Even if each manual row buys only one normal enemy, enough rows remain for
   // the server to spend the rest in full batches. Each reserved row frees 49 slots.
-  const manualLimit = MAX_ROWS - Math.ceil(Math.max(0, budget - MAX_ROWS) / (MAX_COUNT - 1));
+  // Even an artificial bonus over the body cap cannot unlock compact elite batches.
+  const spendLimit = eliteCount ? budget : Math.min(MAX_UNITS, budget);
+  const manualLimit = MAX_ROWS - Math.ceil(Math.max(0, spendLimit - MAX_ROWS) / (MAX_COUNT - 1));
   c.ready = false;
   c.points = (c.points || 0) + 1;
   c.upgrades ??= { hp: 0, atk: 0, def: 0, res: 0, aspd: 0, speed: 0 };
   m.gd.crisisScale = scale => scaleFor(scale, c.upgrades);
   c.wave = {
-    source, boss, routes: lanes(source, boss), round: m.round, base, bonus, budget, manualLimit,
+    source, boss, map: createCrisisMap(m.stage, boss), routes: lanes(source, boss), paths: [],
+    round: m.round, base, bonus, budget, spendLimit, manualLimit,
     breakdown: { normalCount, eliteCount, lossBonus, bountyBonus }, lossAward: 0, bountyAward: 0,
     timeLimit: m.gd.combatTimeLimitReal(m.round), spent: 0, rows: [], revision: 0,
   };
@@ -69,7 +73,8 @@ export function crisisWaveView(m) {
   if (!c?.wave) return null;
   const { round, base, bonus, budget, spent, rows, routes, timeLimit, enemies } = c.wave;
   return {
-    round, base, bonus, budget, spent, ...c.wave.breakdown, timeLimit, rows, routes, enemies: [...enemies.values()],
+    round, base, bonus, budget, spent, ...c.wave.breakdown, timeLimit, rows, routes, map: c.wave.map,
+    spendLimit: c.wave.spendLimit, enemies: [...enemies.values()],
     points: c.points, upgrades: { ...c.upgrades }, theme: c.theme ?? null,
     maxRows: c.wave.manualLimit, maxCount: MAX_COUNT, maxUnits: MAX_UNITS,
     autoRows: c.wave.draft ? rows.length - c.wave.draft.rows.length : 0,
@@ -105,8 +110,8 @@ export function editCrisisWave(m, op) {
 
 export function finalizeCrisisWave(m) {
   const w = m.crisis?.wave;
-  if (!w || w.round !== m.round || w.draft || w.spent === w.budget) return;
-  const draft = { rows: w.rows, spent: w.spent };
+  if (!w || w.round !== m.round || w.draft || w.spent === w.spendLimit) return;
+  const draft = { rows: w.rows, spent: w.spent, paths: w.paths };
   if (!saveRows(w, w.rows.concat(autoRows(m)), true)) return;
   w.draft = draft;
   refresh(m);
@@ -117,6 +122,7 @@ export function restoreCrisisWave(m) {
   const w = m.crisis?.wave;
   if (!w?.draft || w.round !== m.round) return;
   w.rows = w.draft.rows;
+  w.paths = w.draft.paths;
   w.spent = w.draft.spent;
   delete w.draft;
   refresh(m);
@@ -145,6 +151,7 @@ export function crisisBossHp(m, hp) {
 
 function roster(m, theme = m.crisis.theme) {
   const { gd, crisis: c } = m;
+  const sellable = rank => rank === 'NORMAL' || (rank === 'ELITE' && c.wave.breakdown.eliteCount > 0);
   const blocked = new Set();
   const byName = new Map();
   for (const [enemyKey, e] of Object.entries(gd.raw.enemies)) {
@@ -157,11 +164,12 @@ function roster(m, theme = m.crisis.theme) {
       blocked.add(name);
       continue;
     }
+    if (!sellable(e.rank)) continue;
     byName.set(name, { enemyKey, name, rank: e.rank, price: priceOf(e.rank), fly: isFlyKey(gd, enemyKey), types, theme: null });
   }
   if (theme) {
     for (const { enemyKey, rank, name, fly, themes } of rogueBattleEnemies(gd)) {
-      if (!priceOf(rank) || !themes.includes(theme) || (blocked.has(name) && !byName.has(name))) continue;
+      if (!sellable(rank) || !themes.includes(theme) || (blocked.has(name) && !byName.has(name))) continue;
       // The handbook already selected the lowest power among native and imported versions.
       const types = byName.get(name)?.types ?? [];
       byName.set(name, { enemyKey, name, rank, price: priceOf(rank), fly, types, theme });
@@ -170,7 +178,14 @@ function roster(m, theme = m.crisis.theme) {
   return new Map([...byName.values()].map(e => [e.enemyKey, e]));
 }
 
-// Only use the map's own ordinary routes. Repeated copies describe the very same path.
+// A template provides the motion, the first objective and any scripted crossing.
+function firstLeg(route) {
+  const cut = route.steps?.findIndex(s => s.t === 'disappear') ?? -1;
+  if (cut < 0) return { target: route.end, previewPoints: route.checkpoints ?? [] };
+  const moves = route.steps.slice(0, cut).filter(s => s.t === 'move').map(s => s.p);
+  return { target: moves.at(-1), previewPoints: moves.slice(0, -1) };
+}
+
 function lanes(wave, boss) {
   const reserved = new Set(wave.spawns.filter(locked).map(s => s.routeIndex));
   const seen = new Set();
@@ -180,9 +195,9 @@ function lanes(wave, boss) {
     const key = JSON.stringify(r);
     if (seen.has(key)) return;
     seen.add(key);
-    const { start, end, checkpoints = [] } = r;
+    const { start, end } = r;
     routes.push({ routeIndex, fly: r.motion === 'FLY', gate: gateOf(start, boss), side: boss ? (end[1] > 10 ? 'R' : 'L') : null,
-      start, end, checkpoints });
+      start, end, ...firstLeg(r) });
   });
   return routes;
 }
@@ -192,32 +207,58 @@ function saveRows(w, rows, complete = false) {
   if (!Array.isArray(rows) || rows.length > (complete ? MAX_ROWS : w.manualLimit)) return false;
   let spent = 0;
   let units = 0;
-  const copy = [];
+  const copy = [], paths = [];
   for (const row of rows) {
-    if (!row || typeof row !== 'object' || Object.keys(row).length !== rowKeys.length
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+    const drawn = Object.hasOwn(row, 'path');
+    if (Object.keys(row).length !== rowKeys.length + Number(drawn)
         || !rowKeys.every(k => Object.hasOwn(row, k))) return false;
     const { enemyKey, count, time, interval, routeIndex } = row;
     const enemy = w.enemies.get(enemyKey);
-    if (!enemy || !w.routes.some(r => r.routeIndex === routeIndex && r.fly === enemy.fly)
+    const lane = w.routes.find(r => r.routeIndex === routeIndex);
+    if (!enemy || !lane || lane.fly !== enemy.fly
       || !Number.isSafeInteger(count) || count < 1 || count > MAX_COUNT
       || !Number.isFinite(time) || time < 0 || !Number.isFinite(interval) || interval < 0
       || interval > w.timeLimit || time + (count - 1) * interval >= w.timeLimit) return false;
     spent += count * enemy.price;
     units += count;
-    if (spent > w.budget || units > MAX_UNITS) return false;
-    copy.push({ enemyKey, count, time, interval, routeIndex });
+    if (spent > w.spendLimit || units > MAX_UNITS) return false;
+    const path = drawn && lane.target && crisisPath(w.map, enemy.fly, row.path, lane.target);
+    if (drawn && !path) return false;
+    paths.push(path || null);
+    copy.push({ enemyKey, count, time, interval, routeIndex,
+      ...(drawn ? { path: row.path.map(p => [p[0], p[1]]) } : {}) });
   }
   // Even unusually high bounty totals can be spent in compact elite batches.
-  const balance = w.budget - spent;
-  if ((complete && balance !== 0) || units + Math.floor(balance / 3) + balance % 3 > MAX_UNITS) return false;
+  const balance = w.spendLimit - spent;
+  const minimum = w.breakdown.eliteCount ? Math.floor(balance / 3) + balance % 3 : balance;
+  if ((complete && balance !== 0) || units + minimum > MAX_UNITS) return false;
   // Full replacement: removing a row refunds it. Bad drafts cannot partially debit the wallet.
   w.spent = spent;
   w.rows = copy;
+  w.paths = paths;
   return true;
 }
 
 function refreshLeader(s, scale) {
   return locked(s) ? { ...s, mods: { ...roundMods(scale, s.tag === 'boss'), slot: s.mods.slot } } : s;
+}
+
+// A pair enters the first teleporter on the opposite side from its final objective.
+// A solo survivor may use the mirrored half of the same field. Only the first leg is drawn.
+function customRoute(template, path) {
+  const target = firstLeg(template).target;
+  const cells = target[1] === path.at(-1)[1] ? path
+    : path.map(([r, c]) => [r, GEO.COLS - 1 - c]);
+  const { motion, end, steps } = template;
+  const cut = steps?.findIndex(s => s.t === 'disappear') ?? -1;
+  const route = { motion, start: cells[0], end, checkpoints: cells.slice(1, -1) };
+  if (cut >= 0) {
+    const tail = steps.slice(cut);
+    route.steps = [...cells.slice(1).map(p => ({ t: 'move', p })), ...tail];
+    route.checkpoints.push(target, ...tail.filter(s => s.t === 'move').map(s => s.p));
+  }
+  return route;
 }
 
 function purchases(m, source) {
@@ -227,14 +268,19 @@ function purchases(m, source) {
   const scale = gd.enemyScale(m.round);
   const fixed = source.spawns.filter(locked).map(s => refreshLeader(s, scale));
   const speed = gd.combatTimeScale;
-  const spawns = (rows ?? []).map(({ enemyKey, routeIndex, count, time, interval }) => ({
-    enemyKey, routeIndex, count, time: time * speed, interval: interval * speed,
-    mods: { ...roundMods(scale), slot: classOf(gd, enemyKey) },
-    preview: { ...previewInfo(gd, enemyKey, source.routes[routeIndex], false, w.boss),
-      faction: w.enemies.get(enemyKey).types[0] ?? null },
-  }));
+  const routes = source.routes.slice();
+  const spawns = (rows ?? []).map(({ enemyKey, routeIndex, count, time, interval }, i) => {
+    const path = w.paths[i];
+    if (path) routeIndex = routes.push(customRoute(routes[routeIndex], path)) - 1;
+    return {
+      enemyKey, routeIndex, count, time: time * speed, interval: interval * speed,
+      mods: { ...roundMods(scale), slot: classOf(gd, enemyKey) },
+      preview: { ...previewInfo(gd, enemyKey, routes[routeIndex], false, w.boss),
+        faction: w.enemies.get(enemyKey).types[0] ?? null },
+    };
+  });
   // No template action index: bounties keep their own original window, never re-time a purchase.
-  return { ...source, spawns: fixed.concat(spawns), actions: [], pick: null, entries: { ground: null, fly: null } };
+  return { ...source, routes, spawns: fixed.concat(spawns), actions: [], pick: null, entries: { ground: null, fly: null } };
 }
 
 export function crisisBossWave(m, source, override) {
@@ -269,7 +315,7 @@ function autoRows(m) {
   const { gd, crisis: { wave: w } } = m;
   const enemies = [...w.enemies.values()];
   const rows = [];
-  let funds = w.budget - w.spent;
+  let funds = w.spendLimit - w.spent;
   const capacity = MAX_UNITS - w.rows.reduce((sum, row) => sum + row.count, 0);
   const add = (e, count, lane, time, interval) => {
     const start = Math.min(time, w.timeLimit / 2);
@@ -299,7 +345,7 @@ function autoRows(m) {
       add(e, Math.min(units - n, MAX_COUNT), lanes[rows.length % lanes.length], 0, 1);
     }
   };
-  if (funds > capacity) batch(3, Math.floor(funds / 3));
+  if (funds > capacity && w.breakdown.eliteCount) batch(3, Math.floor(funds / 3));
   if (funds) batch(1, funds);
   return rows;
 }

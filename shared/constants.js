@@ -110,6 +110,9 @@ export const GEO = Object.freeze({
   PARTNER_COL_OFFSET: 8,
 });
 
+// Maximum grid positions per commander order, including the entrance.
+export const CRISIS_MAX_POINTS = 48;
+
 export const AREA = Object.freeze({ BOARD: 'board', HAND: 'hand', TEMP: 'temp', OUTSIDE: 'outside' });
 
 export const PIECE_KIND = Object.freeze({ CHESS: 'chess', ITEM: 'item', TOKEN: 'token' });

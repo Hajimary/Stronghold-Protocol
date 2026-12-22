@@ -4,7 +4,7 @@
 // = elimination (_quit), dispose.
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
-import { openBans, crisisIntent, sendCommander } from '../crisis.js';
+import { openBans, crisisIntent, guardLeftBan, sendCommander } from '../crisis.js';
 import { C2S } from '../../../shared/protocol.js';
 import { PHASE, ERR } from '../../../shared/constants.js';
 import { syntheticResult } from '../fields.js';
@@ -228,6 +228,7 @@ export class MatchPlatform {
       this._rehearsalHostChanged();
       // 速查订阅不跨连接存活（重连后由 g.peek 重新打开）
       this._peekForget(playerId);
+      if (this.crisis) guardLeftBan(this, ps);
       this.markPublic();
     });
   }
@@ -315,6 +316,7 @@ export class MatchPlatform {
         return;
       }
       this._quit(ps);
+      if (this.crisis) guardLeftBan(this, ps);
     });
   }
 

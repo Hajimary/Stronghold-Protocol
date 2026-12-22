@@ -94,18 +94,31 @@ describe('危机降临 (real lobby and version host)', () => {
     const sync = await back.waitFor('m.public', m => m.crisis?.connected, 5000);
     assert.equal(sync.crisis.playerId, back.id);
     const { id: matchId, options } = sync.crisis;
-    const vote = choices => ({ t: 'g.crisis', op: { matchId, action: 'ban', ...choices } });
-    const attack = vote({ core: options.core.slice(0, 5), addon: options.addon.slice(0, 5) });
-    const defend = vote({ bosses: options.bosses.slice(0, 5), types: options.types.slice(0, 5) });
-    await request(back, attack);
-    const waiting = await guard.waitFor('m.public', m => m.crisis?.submitted?.includes(back.id));
-    assert.equal(waiting.crisis.bans, null);
-    await Promise.all(people.slice(1).map(person => request(person, defend)));
+    const vote = (turn, kind, index) => ({ t: 'g.crisis', op: { matchId, action: 'ban', turn, kind, id: options[kind][index] } });
+    assert.equal(sync.crisis.side, 'defense');
+    await request(back, vote(1, 'core', 0), ERR.WRONG_PHASE);
+    for (let i = 0; i < 10; i++) {
+      const turn = i * 2 + 1;
+      const kind = i < 5 ? 'types' : 'bosses';
+      const defend = vote(turn, kind, i % 5);
+      await request(guard, defend);
+      if (i === 0) {
+        const waiting = await back.waitFor('m.public', m => m.crisis?.submitted?.includes(guard.id));
+        assert.deepEqual(waiting.crisis.history, []);
+        assert.ok(!Object.hasOwn(waiting.crisis, 'votes'));
+      }
+      await Promise.all(people.slice(2).map(person => request(person, defend)));
+      const next = await back.waitFor('m.public', msg => msg.crisis?.turn === turn + 1);
+      assert.equal(next.crisis.side, 'attack');
+      assert.deepEqual(next.crisis.history.at(-1), { kind, id: defend.op.id });
+      await request(back, vote(turn + 1, i < 5 ? 'core' : 'addon', i % 5));
+      if (i < 9) await guard.waitFor('m.public', msg => msg.crisis?.turn === turn + 2);
+    }
     const brief = await guard.waitFor('m.public', p => p.crisis?.step === 'play');
     assert.equal(brief.bossId, null);
     assert.ok(brief.bannedChess.length);
     assert.deepEqual(brief.factions, options.types.slice(5));
-    assert.deepEqual(new Set(brief.disabledBonds), new Set(attack.op.core.concat(attack.op.addon)));
+    assert.deepEqual(new Set(brief.disabledBonds), new Set([...options.core.slice(0, 5), ...options.addon.slice(0, 5)]));
     assert.equal(brief.hiddenRound, null);
     assert.equal(brief.combatMode, 'server');
     guard.clearInbox();

@@ -5,6 +5,12 @@ import { createRng, deriveSeed } from '../sim/rng.js';
 import { OK, fail } from './match/common.js';
 import { editCrisisWave, crisisWaveView, finalizeCrisisWave, restoreCrisisWave } from './crisisWave.js';
 
+const BAN_SECONDS = 20;
+const PER_KIND = 5;
+const BAN_TURNS = 4 * PER_KIND;
+const sides = { defense: ['bosses', 'types'], attack: ['core', 'addon'] };
+const banSide = c => c.turn % 2 ? 'defense' : 'attack';
+
 export function initCrisis(m, seat, matchNo = 1) {
   if (!seat) return;
   const { gd } = m;
@@ -19,7 +25,7 @@ export function initCrisis(m, seat, matchNo = 1) {
     bosses: gd.bossWeights().map(([id]) => id).filter(id => !gd.boss(id).hidden),
     types: Object.keys(gd.factions.types),
   };
-  if (Object.values(options).some(ids => ids.length <= 5)) throw new RangeError('Incomplete crisis roster');
+  if (Object.values(options).some(ids => ids.length <= PER_KIND)) throw new RangeError('Incomplete crisis roster');
   // Per-match copies only. The official mode and its frozen round definitions remain untouched.
   const rounds = Object.fromEntries(Object.entries(gd.mode.rounds).map(([r, cfg]) =>
     [r, { ...cfg, prepTime: 80, combatTimeLimit: 120, levelMaxPlayTime: 120 }]));
@@ -29,7 +35,8 @@ export function initCrisis(m, seat, matchNo = 1) {
   m._spectator(seat.playerId);
   m.crisis = {
     id: `crisis-${m.roomCode}-${matchNo}`, playerId: seat.playerId, name: seat.name, connected: seat.connected !== false,
-    step: 'ban', options, votes: new Map(), bans: null, allowedTypes: [], ready: false,
+    step: 'ban', turn: 1, options, votes: new Map(), history: [],
+    bans: { core: [], addon: [], bosses: [], types: [] }, allowedTypes: [], ready: false,
   };
   m.hiddenBossId = m.bossId = null;
   m.factions = [];
@@ -39,32 +46,50 @@ export function initCrisis(m, seat, matchNo = 1) {
 
 export function openBans(m) {
   m.phase = PHASE.INFO_CHECK;
-  m.setDeadline(60, () => resolveBans(m));
-  m.markPublic();
   for (const ps of m.order) m.markPrivate(ps);
+  openTurn(m);
 }
 
-const voters = m => m.order.filter(ps => !ps.left && !ps.isBot).map(ps => ps.playerId);
+const humanGuard = ps => !ps.left && !ps.isBot;
 
-// Uncast defender ballots abstain. Ties (and missing votes) are broken with a separate seeded
-// stream so connection order never changes future shop, combat or draft draws.
-function ranked(m, kind, ballots) {
-  const ids = [...m.crisis.options[kind]];
-  createRng(deriveSeed(m.seed, 'crisis:' + kind)).shuffle(ids);
-  const n = id => ballots.filter(v => v[kind].includes(id)).length;
-  return ids.sort((a, b) => n(b) - n(a)).slice(0, 5);
-}
-
-function resolveBans(m) {
+function voters(m) {
   const c = m.crisis;
-  if (c.step !== 'ban' || m.ended) return;
-  const attack = c.votes.get(c.playerId);
-  const defense = voters(m).map(id => c.votes.get(id)).filter(Boolean);
-  c.bans = {
-    core: attack?.core ?? ranked(m, 'core', []), addon: attack?.addon ?? ranked(m, 'addon', []),
-    bosses: ranked(m, 'bosses', defense), types: ranked(m, 'types', defense),
-  };
+  if (banSide(c) === 'attack') return c.connected ? [c.playerId] : [];
+  return m.order.filter(ps => humanGuard(ps) && ps.connected).map(ps => ps.playerId);
+}
+
+function choices(c) {
+  return sides[banSide(c)].flatMap(kind => c.bans[kind].length >= PER_KIND ? []
+    : c.options[kind].filter(id => !c.bans[kind].includes(id)).map(id => ({ kind, id })));
+}
+
+function openTurn(m) {
+  const c = m.crisis;
+  const turn = c.turn;
+  // All AI defenders act immediately. A missing human can still reconnect within the clock.
+  if (banSide(c) === 'defense' && !m.order.some(humanGuard)) return finishTurn(m, turn);
+  m.setDeadline(BAN_SECONDS, () => finishTurn(m, turn));
+  m.markPublic();
+}
+
+// Count across both open categories. Candidate order is independent of message arrival,
+// and resolving ties or an empty ballot consumes none of the draft, wave or shop streams.
+function finishTurn(m, turn) {
+  const c = m.crisis;
+  if (c.step !== 'ban' || turn !== c.turn || m.ended) return;
+  const votes = [...c.votes.values()];
+  const available = choices(c);
+  const score = ({ kind, id }) => votes.filter(v => v.kind === kind && v.id === id).length;
+  const high = Math.max(...available.map(score));
+  const pick = createRng(deriveSeed(m.seed, 'crisis:ban:' + turn)).pick(available.filter(p => score(p) === high));
+  // Older public snapshots (including state-delta bases) must keep their original arrays.
+  c.history = [...c.history, pick];
+  c.bans = { ...c.bans, [pick.kind]: [...c.bans[pick.kind], pick.id] };
   c.votes.clear();
+  if (turn < BAN_TURNS) {
+    c.turn++;
+    return openTurn(m);
+  }
   c.allowedTypes = c.options.types.filter(id => !c.bans.types.includes(id));
   c.bosses = c.options.bosses.filter(id => !c.bans.bosses.includes(id));
   m.factions = [...c.allowedTypes];
@@ -74,6 +99,17 @@ function resolveBans(m) {
   c.step = 'play';
   m.setupRevision++;
   m.enterInfoCheck();
+}
+
+// [ASSUMED] Preserve a cast ballot across socket loss. Permanent departures abstain.
+// Remaining online voters need not wait for a disconnected teammate to acknowledge.
+export function guardLeftBan(m, ps) {
+  const c = m.crisis;
+  if (c?.step !== 'ban' || m.phase !== PHASE.INFO_CHECK || m.ended || banSide(c) !== 'defense') return;
+  if (ps.left) c.votes.delete(ps.playerId);
+  if ((!m.order.some(humanGuard) || c.votes.size) && voters(m).every(id => c.votes.has(id))) {
+    finishTurn(m, c.turn);
+  }
 }
 
 // The selected leader determines the map, its routes and escort budget. Pause before
@@ -101,9 +137,12 @@ function chooseLeader(m, bossId) {
 
 export function publicCrisis(m) {
   const c = m.crisis;
+  const eligible = c.step === 'ban' ? voters(m) : null;
   return {
     id: c.id, playerId: c.playerId, name: c.name, connected: c.connected, step: c.step, ready: c.ready,
-    ...(c.step === 'ban' ? { options: c.options, submitted: [...c.votes.keys()], voters: voters(m) } : {}),
+    ...(eligible ? { turn: c.turn, side: banSide(c), options: c.options, voters: eligible,
+      submitted: eligible.filter(id => c.votes.has(id)) } : {}),
+    ...(c.step === 'ban' || m.phase === PHASE.INFO_CHECK ? { history: c.history } : {}),
     ...(c.step === 'leader' ? { bosses: c.bosses } : {}), bans: c.bans,
   };
 }
@@ -117,19 +156,14 @@ export function sendCommander(m) {
 
 function ballot(m, id, op) {
   const c = m.crisis;
-  if (c.step !== 'ban' || c.votes.has(id)) return fail(ERR.WRONG_PHASE);
-  const attack = id === c.playerId;
-  if (!attack && !voters(m).includes(id)) return fail(ERR.NOT_IN_ROOM);
-  const vote = {};
-  for (const k of attack ? ['core', 'addon'] : ['bosses', 'types']) {
-    const picks = op[k];
-    if (!Array.isArray(picks) || picks.length !== 5 || new Set(picks).size !== 5
-        || !picks.every(key => c.options[k].includes(key))) return fail(ERR.BAD_TARGET);
-    vote[k] = picks.slice();
-  }
-  c.votes.set(id, vote);
-  m.markPublic();
-  if ([...voters(m), c.playerId].every(pid => c.votes.has(pid))) resolveBans(m);
+  if (c.step !== 'ban' || m.phase !== PHASE.INFO_CHECK || op.turn !== c.turn || c.votes.has(id)) return fail(ERR.WRONG_PHASE);
+  const eligible = voters(m);
+  if (!eligible.includes(id)) return fail(ERR.WRONG_PHASE);
+  const pick = choices(c).find(p => p.kind === op.kind && p.id === op.id);
+  if (!pick) return fail(ERR.BAD_TARGET);
+  c.votes.set(id, pick);
+  if (eligible.every(pid => c.votes.has(pid))) finishTurn(m, c.turn);
+  else m.markPublic();
   return OK;
 }
 

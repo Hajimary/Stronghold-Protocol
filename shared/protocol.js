@@ -1,7 +1,7 @@
 // Normative message catalogue (DESIGN §8). Used by server (validation) and client (building requests).
 // Every client→server message is `{ t, rid?, ...fields }`. Unknown `t` or invalid fields ⇒ ERR.BAD_MSG.
 
-import { BOND_LAYER_CAP, ROOM_DIFFICULTIES, NAME_MAX_LEN, ROOM_CODE_LEN, MAX_SEATS, EMOTES, GEO, REHEARSAL_MAX_CANDIDATES } from './constants.js';
+import { BOND_LAYER_CAP, ROOM_DIFFICULTIES, NAME_MAX_LEN, ROOM_CODE_LEN, MAX_SEATS, EMOTES, GEO, CRISIS_MAX_POINTS, REHEARSAL_MAX_CANDIDATES } from './constants.js';
 import { isDroppableChess } from './standIn.js';
 import { diySlotIds, validateDiyPicks } from './diy.js';
 import { cultivatedStats, isPotential, isCultivate, POTENTIAL_DEFAULT, CULTIVATE_DEFAULT, hasPotentialData } from './potential.js';
@@ -508,14 +508,20 @@ const target = (v) => {
 const isPluginSelection = (v) => isList(v, 32, (p) => isPlain(p) && isPluginId(p.id)
   && (p.settings === undefined || isMap(p.settings, 32, (k) => isStr(k, 32), isScalar)));
 
-/** @type {Record<string, Record<string, (v:any)=>boolean> & { $optional?: string[] }>} */
+// Only grid coordinates cross the wire. The match owns terrain, motion and scripted steps.
+const crisisCell = p => Array.isArray(p) && p.length === 2
+  && isInt(p[0], 0, GEO.ROWS - 1) && isInt(p[1], 0, GEO.COLS - 1);
+const crisisRow = row => isPlain(row) && Object.keys(row).length === (Object.hasOwn(row, 'path') ? 6 : 5)
+  && isStr(row.enemyKey, 256) && row.enemyKey.length > 0 && isInt(row.count, 1, 50)
+  && isNum(row.time, 0, 120) && isNum(row.interval, 0, 120) && isInt(row.routeIndex, 0, 4095)
+  && (!Object.hasOwn(row, 'path') || (isList(row.path, CRISIS_MAX_POINTS, crisisCell) && row.path.length > 0));
+
 // Controls refer to this match (and for purchases, this round). Never accept raw simulation data.
 function crisisOperation(op) {
   if (!isPlain(op) || !isId(op.matchId)) return false;
   const exact = (...fields) => Object.keys(op).every(k => k === 'action' || k === 'matchId' || fields.includes(k));
-  const five = v => Array.isArray(v) && v.length === 5 && v.every(isId) && new Set(v).size === 5;
-  if (op.action === 'ban') return (exact('core', 'addon') && five(op.core) && five(op.addon))
-    || (exact('bosses', 'types') && five(op.bosses) && five(op.types));
+  if (op.action === 'ban') return exact('turn', 'kind', 'id') && isInt(op.turn, 1, 20)
+    && ['core', 'addon', 'bosses', 'types'].includes(op.kind) && isId(op.id);
   if (op.action === 'leader') return exact('bossId') && isId(op.bossId);
   if (!isInt(op.round, 1, 14)) return false;
   switch (op.action) {
@@ -523,14 +529,12 @@ function crisisOperation(op) {
     case 'theme': return exact('round', 'theme') && ['1', '3', '4', '5', '6'].includes(op.theme);
     case 'adjust': return exact('round', 'stat', 'delta') && ['hp', 'atk', 'def', 'res', 'aspd', 'speed'].includes(op.stat)
       && (op.delta === 1 || op.delta === -1);
-    case 'save': return exact('round', 'rows') && Array.isArray(op.rows) && op.rows.length <= 60
-      && op.rows.every(row => isPlain(row) && Object.keys(row).length === 5
-        && isStr(row.enemyKey, 256) && row.enemyKey.length > 0 && isInt(row.count, 1, 50)
-        && isNum(row.time, 0, 120) && isNum(row.interval, 0, 120) && isInt(row.routeIndex, 0, 4095));
+    case 'save': return exact('round', 'rows') && isList(op.rows, 60, crisisRow);
     default: return false;
   }
 }
 
+/** @type {Record<string, Record<string, (v:any)=>boolean> & { $optional?: string[] }>} */
 export const C2S = {
   // session & lobby
   // `delta`: the client speaks the state-delta transport (shared/stateDelta.js) and wants m.public / m.private as
