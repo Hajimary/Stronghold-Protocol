@@ -3,7 +3,8 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { rogueBattleEnemies, standalone } from './rogue/battle.js';
+import { defaultCrisisOffer } from './crisisPricing.js';
+import { rogueBattleEnemies, rogueEnemy, standalone } from './rogue/battle.js';
 
 const object = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const integer = (v, min, max) => Number.isSafeInteger(v) && min <= v && v <= max;
@@ -45,9 +46,16 @@ function write(file, state) {
 function catalog(versions, icon) {
   const names = new Map();
   const typeNames = {};
-  function add(key, name, rank, fly, types, themes) {
+  function add(key, name, record, fly, types, themes) {
+    const { rank } = record;
     if (!name || !['NORMAL', 'ELITE'].includes(rank)) return;
-    const row = names.get(name) ?? { name, rank, fly, icon: null, types: [], themes: [] };
+    const offer = defaultCrisisOffer(record);
+    const row = names.get(name) ?? { name, rank, fly, icon: null, types: [], themes: [],
+      defaultPrice: offer.price, defaultLimit: offer.limit };
+    if (offer.price !== row.defaultPrice || offer.limit !== row.defaultLimit) {
+      row.defaultVariants ??= [{ price: row.defaultPrice, limit: row.defaultLimit }];
+      if (!row.defaultVariants.some(v => v.price === offer.price && v.limit === offer.limit)) row.defaultVariants.push(offer);
+    }
     row.icon ??= icon(key);
     for (const id of types) if (!row.types.includes(id)) row.types.push(id);
     for (const id of themes) if (!row.themes.includes(id)) row.themes.push(id);
@@ -61,9 +69,12 @@ function catalog(versions, icon) {
     for (const [k, v] of Object.entries(raw.factions.types)) typeNames[k] = v.name;
     for (const [key, e] of Object.entries(raw.enemies)) {
       if (!e.acTypes?.length || !standalone(gd, key, e)) continue;
-      add(e.iconId ?? key, e.name.trim(), e.rank, e.isFlyEnemy ?? (e.stats.motion === 'FLY'), e.acTypes, []);
+      add(e.iconId ?? key, e.name.trim(), e, e.isFlyEnemy ?? (e.stats.motion === 'FLY'), e.acTypes, []);
     }
-    for (const e of rogueBattleEnemies(gd)) add(e.iconKey, e.name, e.rank, e.fly, [], e.themes);
+    for (const e of rogueBattleEnemies(gd)) {
+      const record = raw.enemies[e.enemyKey] ?? rogueEnemy(gd, e.enemyKey);
+      add(e.iconKey, e.name, record, e.fly, [], e.themes);
+    }
   }
   return { names, typeNames };
 }

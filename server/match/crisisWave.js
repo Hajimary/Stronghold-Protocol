@@ -4,6 +4,7 @@ import { ERR, GEO, PHASE, gateOf } from '../../shared/constants.js';
 import { createCrisisMap, crisisPath } from '../../shared/crisisRoutes.js';
 import { CRISIS_SPAWN_GAP, crisisFreeSlots } from '../../shared/crisisSchedule.js';
 import { PLUGIN_ACTION_UNITS, PLUGIN_SPAWN_ENTRIES } from '../../shared/plugins/limits.js';
+import { defaultCrisisOffer } from '../crisisPricing.js';
 import { rogueBattleEnemies, standalone } from '../rogue/battle.js';
 import { projectRows } from './waveRoutes.js';
 import { buildUniteWave, classOf, isFlyKey, previewInfo, roundMods } from './waves.js';
@@ -12,7 +13,6 @@ import { OK, fail } from './match/common.js';
 const MAX_ROWS = PLUGIN_SPAWN_ENTRIES - 4;
 const MAX_COUNT = PLUGIN_ACTION_UNITS;
 const THEMES = ['1', '3', '4', '5', '6'];
-const priceOf = rank => rank === 'NORMAL' ? 1 : rank === 'ELITE' ? 3 : 0;
 // Whole funds only. Multiply in hundredths so e.g. 100 × 0.29 credits all 29.
 const award = (amount, rate = 1) => Math.floor(amount * Math.round(rate * 100) / 100);
 
@@ -45,7 +45,7 @@ export function startCrisisWave(m) {
     if (rank === 'ELITE') eliteCount += s.count;
   }
   const balance = c.balance ?? {};
-  const base = balance.budgets?.[m.round] ?? normalCount * priceOf('NORMAL') + eliteCount * priceOf('ELITE');
+  const base = balance.budgets?.[m.round] ?? normalCount + eliteCount * 3;
   // Only last round's resolved outcomes carry over. Its unspent balance is discarded.
   const previous = c.wave?.round === m.round - 1 ? c.wave : null;
   const lossBonus = award(previous?.lossAward ?? 0, balance.lossRate);
@@ -154,7 +154,7 @@ function roster(m, theme = m.crisis.theme) {
   const blocked = new Set();
   const byName = new Map();
   for (const [enemyKey, e] of Object.entries(gd.raw.enemies)) {
-    if (!e.acTypes?.length || !priceOf(e.rank) || !standalone(gd, enemyKey, e)) continue;
+    if (!e.acTypes?.length || (e.rank !== 'NORMAL' && e.rank !== 'ELITE') || !standalone(gd, enemyKey, e)) continue;
     const name = e.name.trim();
     // Shared names may still be purchased through any unbanned training source.
     // A handbook alias cannot reopen a troop whose every source is banned.
@@ -164,14 +164,14 @@ function roster(m, theme = m.crisis.theme) {
       continue;
     }
     if (!sellable(e.rank)) continue;
-    byName.set(name, { enemyKey, name, rank: e.rank, price: priceOf(e.rank), fly: isFlyKey(gd, enemyKey), types, theme: null });
+    byName.set(name, { enemyKey, name, rank: e.rank, fly: isFlyKey(gd, enemyKey), types, theme: null });
   }
   if (theme) {
     for (const { enemyKey, rank, name, fly, themes } of rogueBattleEnemies(gd)) {
       if (!sellable(rank) || !themes.includes(theme) || (blocked.has(name) && !byName.has(name))) continue;
       // The handbook already selected the lowest power among native and imported versions.
       const types = byName.get(name)?.types ?? [];
-      byName.set(name, { enemyKey, name, rank, price: priceOf(rank), fly, types, theme });
+      byName.set(name, { enemyKey, name, rank, fly, types, theme });
     }
   }
   // Apply one rule per canonical name, after merging the training and theme sources.
@@ -180,8 +180,10 @@ function roster(m, theme = m.crisis.theme) {
   for (const e of byName.values()) {
     const rule = c.balance?.enemies?.[e.name];
     if (rule?.limit === 0 || rule?.unlock > m.round) continue;
-    const iconKey = gd.enemy(e.enemyKey)?.iconId ?? e.enemyKey;
-    shop.set(e.enemyKey, { ...e, iconKey, price: rule?.price ?? e.price, limit: rule?.limit ?? null });
+    const record = gd.enemy(e.enemyKey);
+    const defaults = defaultCrisisOffer(record);
+    shop.set(e.enemyKey, { ...e, iconKey: record.iconId ?? e.enemyKey,
+      price: rule?.price ?? defaults.price, limit: rule?.limit ?? defaults.limit });
   }
   return shop;
 }

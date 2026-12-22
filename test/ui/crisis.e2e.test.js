@@ -89,18 +89,26 @@ test('危机降临: alternating bans, elite lock, route drawing, batch editing, 
       assert.equal(await page.evaluate(() => globalThis.__SP__.store.get().match.crisis.eliteCount), 0);
       assert.ok(await page.$('.cr-lock'));
       assert.ok(await page.$('.cr-filters option[value="ELITE"]:disabled'));
-      assert.ok(await page.$$eval('.cr-roster .cr-buy b', prices => prices.every(el => el.textContent === '◆ 1')));
+      const wave = await page.evaluate(() => globalThis.__SP__.store.get().match.crisis);
+      assert.ok(wave.enemies.some(e => e.price > 1));
+      assert.deepEqual(await page.$$eval('.cr-roster .cr-buy', buttons => buttons.map(b =>
+        [b.title, b.querySelector('b').textContent, b.querySelector('.cr-limit')?.textContent ?? null])),
+      wave.enemies.map(e => [e.name, wave.routes.some(r => r.fly === e.fly) ? '◆ ' + e.price : '无路线',
+        e.limit == null ? null : '每回合限购 0/' + e.limit]));
       assert.ok(await page.$$eval('.cr-roster .cr-buy', buttons => buttons.every(el => el.querySelector('.cr-portrait'))));
       await page.select('.cr-filters select:last-child', 'NORMAL');
-      const buyGround = async () => {
+      const buyGround = async cheapest => {
         await page.waitForSelector('.cr-roster .cr-buy:enabled');
-        const choices = await page.$$('.cr-roster .cr-buy:enabled');
-        const idx = await page.$$eval('.cr-roster .cr-buy:enabled', els => els.findIndex(x => !x.textContent.includes('空中')));
-        assert.ok(idx >= 0);
-        await choices[idx].click();
+        const available = await page.$$eval('.cr-roster .cr-buy:enabled', els => els.map(b => b.title));
+        const choices = wave.enemies.filter(e => !e.fly && available.includes(e.name)).sort((a, b) => a.price - b.price);
+        const chosen = cheapest ? choices[0] : choices.at(-1);
+        assert.ok(chosen);
+        await click('.cr-roster .cr-buy:enabled[title=' + JSON.stringify(chosen.name) + ']');
+        return chosen.price;
       };
-      await buyGround();
+      const first = await buyGround(true);
       await page.waitForSelector('.cr-group select:enabled');
+      assert.equal(await page.$eval('.cr-group b', el => el.textContent), '◆ ' + first);
       const route = await page.$eval('.cr-group select', el => el.options[el.options.length - 1].value);
       await page.select('.cr-group select', route);
       await page.waitForFunction(id => globalThis.__SP__.store.get().match.crisis.rows[0].routeIndex === Number(id), {}, route);
@@ -152,9 +160,10 @@ test('危机降临: alternating bans, elite lock, route drawing, batch editing, 
       await page.waitForFunction(() => globalThis.__SP__.store.get().match.crisis.points === 0);
       await click('.cr-stat button:first-of-type:enabled');
       await page.waitForFunction(() => globalThis.__SP__.store.get().match.crisis.points === 1);
-      await buyGround();
-      await page.waitForFunction(() => globalThis.__SP__.store.get().match.crisis.spent === 2);
+      const second = await buyGround(false);
+      await page.waitForFunction(total => globalThis.__SP__.store.get().match.crisis.spent === total, {}, first + second);
       await page.waitForSelector('.cr-orders button:nth-child(2)[aria-pressed="true"]');
+      assert.equal(await page.$eval('.cr-group b', el => el.textContent), '◆ ' + second);
       const delay = '.cr-group label:nth-child(2) input';
       await page.waitForSelector(delay + ':enabled');
       assert.equal(await page.$eval(delay, el => el.valueAsNumber), 2);

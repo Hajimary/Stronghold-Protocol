@@ -344,6 +344,13 @@ test('crisis balance requires the admin, validates all overrides, and snapshots 
   assert.ok(enemies.filter(e => e.themes.length).length > 800);
   assert.ok(enemies.some(e => e.types.length));
   assert.ok(!enemies.some(e => e.rank === 'BOSS'));
+  const cannon = enemies.find(e => e.name === '集团军重型火炮');
+  assert.equal(cannon.defaultPrice, 6);
+  assert.equal(cannon.defaultLimit, 1);
+  const variants = enemies.find(e => e.name === '普通囚犯').defaultVariants;
+  assert.deepEqual(variants.map(e => e.price).sort(), [1, 2]);
+  assert.ok(variants.every(e => e.limit === null));
+  assert.deepEqual(config.enemies, {}); // Computed defaults never turn into persisted overrides.
   assert.equal(config.lossRate, 1);
   const previous = crisisBalance.snapshot();
   const name = '空值体（鸭）';

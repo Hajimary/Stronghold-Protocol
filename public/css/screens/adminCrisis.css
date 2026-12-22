@@ -63,6 +63,13 @@
 .acx-name div { min-width: 0; }
 .acx-name b { color: var(--text-hi); }
 .acx-name small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-lo); }
+.acx-hint { padding: .35em .5em .6em; color: var(--text-lo); line-height: 1.5; }
+.acx-defaults {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4em; margin-top: .25em;
+  font-size: max(.85em, 12px); color: #c5bfd6; font-variant-numeric: tabular-nums;
+}
+.acx-defaults span { padding: .1em .45em; border-radius: .25em; background: #332b44; color: #eadbff; }
+.acx-defaults [data-capped=true] { background: #493228; color: #ffd3a4; }
 .acx-columns { position: sticky; top: 0; z-index: 1; background: #302541; color: var(--acx-accent); text-align: center; }
 .acx-columns span:first-child { text-align: start; }
 .acx-scroll > p { margin: 1em; color: var(--text-lo); }
@@ -80,8 +87,8 @@
 @media (max-width: 685px) {
   .acx-rounds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .acx-filter { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .acx-line { grid-template-columns: minmax(0, 1fr) repeat(3, 3.5em) 3.5em; }
-  .acx-columns span:first-child { text-wrap: balance; }
+  .acx-line { grid-template-columns: repeat(3, minmax(0, 1fr)) 3.8em; }
+  .acx-columns span:first-child, .acx-name { grid-column: 1 / -1; }
   .acx-name .acx-icon { width: 2em; height: 2em; }
   .admin-crisis .admin-row small { flex: 1 0 100%; order: 1; text-align: start; }
   .admin-crisis .modal__actions { flex-wrap: wrap; }

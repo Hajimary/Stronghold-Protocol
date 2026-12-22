@@ -1651,7 +1651,7 @@ as `public/assets/audio/bgm/united-stand.mp3` on the game server.
 
 `scheduleKnightBounties` 用房间种子、回合和座位派生独立随机序列。每份合同独立抽取界面经过的整秒数，再按实际倍速转回战斗时间。倒计时 45 秒时可抽到第 1 至 19 秒，允许同秒出场。若自定义回合没有可选的整秒，则开战时出场。每份合同只借用宿主路线。预览和重演均从原合同重新生成，不改变合同顺序与常规波次的随机序列。直接与临时精锐指令都跳过策略骑士，装备限制仍检查两档博士投影。
 
-## 危机降临（§37.494、§37.496、§37.498）
+## 危机降临（§37.494、§37.496、§37.498、§37.499）
 
 Only the two third-season co-op versions offer the room difficulty `CRISIS`. The lobby keeps five seats. The
 private-room host takes the last seat. A matchmade start draws a human uniformly and fills vacant guard seats
@@ -1695,6 +1695,16 @@ have no shop stock, operators, LP, AI vote or share in a final pair. This mode r
   and eligible elite rows. If the original paid wave has zero elites, exclude elites from training,
   themes, saved orders and automatic fill regardless of bonus funds. A training enemy shared by several
   types can be bought through a surviving type.
+* [ASSUMED] The initial PvP shop scale in `server/crisisPricing.js` uses the chosen form's unmodified
+  panel. Start at 1 and add one for each threshold (8500, 13500, 20000, 30000, 45000) reached by
+  `maxHp + 10 * atk + 8 * def + 120 * res`. Apply any named minimum tier for special mechanics,
+  then add 3 for an elite. The shared shop and editor use this same function. A unit with at least
+  90000 HP and 1500 ATK has stock 1. Units with at least 50000 HP and 1500 ATK, 3000 ATK alone,
+  or 3000 DEF and 80 RES have stock 2. Use the tighter of these and the named cap. Both manual
+  and automatic orders count towards the cap. No cap removes the global timing constraint.
+  The administrator's price and stock each independently override the corresponding default.
+  Every catalog row carries `defaultPrice` and `defaultLimit` (null for no additional cap).
+  For a name with multiple distinct pairs, `defaultVariants` includes them all.
 * The authenticated home editor reads `GET /api/account/admin/crisis` and replaces its configuration
   via `POST /api/account/admin/crisis/save` with {revision, config}. Stale drafts receive 409. The lobby
   copies the active config into the commander options at match creation, including version workers.

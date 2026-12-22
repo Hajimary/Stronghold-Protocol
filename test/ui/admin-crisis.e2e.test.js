@@ -42,7 +42,8 @@ test('home admin crisis editor: filtered drafts, global save, revision conflict 
   };
   const set = async (selector, text) => {
     await page.$eval(selector, el => el.select());
-    await page.keyboard.sendCharacter(text);
+    if (text === '') await page.keyboard.press('Backspace');
+    else await page.keyboard.sendCharacter(text);
   };
   const accept = async () => {
     const selector = '.modal__actions .btn[data-autofocus]';
@@ -73,18 +74,48 @@ test('home admin crisis editor: filtered drafts, global save, revision conflict 
   await click('.admin-crisis [role=tab]:last-child');
   await page.waitForSelector('.acx-filter');
   await fit();
+  // Server defaults remain visible beside a manual override. Clearing one setting
+  // restores only that field; the saved rule must not pin any other defaults.
+  const capped = initial.enemies.find(e => e.name !== '空值体（鸭）' && !e.defaultVariants && [1, 2].includes(e.defaultLimit));
+  assert.ok(capped);
+  const search = '.acx-filter .field__input';
+  const find = async e => {
+    await set(search, e.name);
+    const selector = '.acx-line[data-name=' + JSON.stringify(e.name) + ']';
+    await page.waitForSelector(selector);
+    return selector;
+  };
+  const cappedRow = await find(capped);
+  const cap = cappedRow + ' [name=limit]';
+  const price = cappedRow + ' [name=price]';
+  assert.equal(await page.$eval(price, el => el.placeholder), String(capped.defaultPrice));
+  assert.equal(await page.$eval(cap, el => el.placeholder), String(capped.defaultLimit));
+  await set(price, '17');
+  await set(cap, '60');
+  assert.deepEqual(await page.$eval(cappedRow + ' .acx-defaults [data-capped=true]',
+    el => el.textContent.match(/\d+/g).map(Number)), [capped.defaultPrice, capped.defaultLimit]);
+  await set(price, '');
+  assert.equal(await page.$eval(price, el => el.value), '');
+  assert.equal(await page.$eval(cap, el => el.value), '60');
+
+  const variant = initial.enemies.find(e => e.defaultVariants?.length > 1);
+  assert.ok(variant);
+  const variants = await find(variant);
+  assert.deepEqual(await page.$$eval(variants + ' .acx-defaults span', els =>
+    els.map(el => el.textContent.match(/[\d∞]+/g))), variant.defaultVariants.map(v => [String(v.price), String(v.limit ?? '∞')]));
+  await fit();
   // The original misspelling still finds the exact form. Preserve overrides even
   // after another search or tab change, including a deliberately disabled enemy.
-  await set('.acx-filter .field__input', '空植体（鸭）');
+  await set(search, '空植体（鸭）');
   const row = '.acx-line[data-name="空值体（鸭）"]';
   await page.waitForSelector(row);
   assert.equal(await page.$$eval('.acx-line[data-name]', es => es.length), 1);
   await set(row + ' [name=price]', '13');
   await set(row + ' [name=unlock]', '9');
   await set(row + ' [name=limit]', '61');
-  await set('.acx-filter .field__input', 'abcde');
+  await set(search, 'abcde');
   assert.ok(await page.$eval('.acx-save', el => el.disabled));
-  await set('.acx-filter .field__input', '空值体(鸭)');
+  await set(search, '空值体(鸭)');
   await set(row + ' [name=limit]', '0');
   await click('.admin-crisis [role=tab]:first-child');
   assert.equal(await page.$eval(budget, el => el.value), '48');
@@ -94,7 +125,8 @@ test('home admin crisis editor: filtered drafts, global save, revision conflict 
   const saved = await config();
   assert.ok(saved.revision > initial.revision);
   assert.deepEqual(saved.config, { budgets: { 1: 48 }, lossRate: 0, bountyRate: 1.25,
-    enemies: { '空值体（鸭）': { price: 13, unlock: 9, limit: 0 } } });
+    enemies: { [capped.name]: { limit: 60 }, '空值体（鸭）': { price: 13, unlock: 9, limit: 0 } } });
+  assert.equal(saved.enemies.find(e => e.name === capped.name).defaultLimit, capped.defaultLimit);
 
   // Another admin tab changed the settings between the read and submit.
   await set(budget, '42');

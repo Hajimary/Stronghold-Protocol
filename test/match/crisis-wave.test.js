@@ -44,6 +44,20 @@ function assertPaced(rows) {
   assert.ok(times.length <= 60);
   assert.ok(times.every((time, i) => time >= 0 && time < 120 && (!i || time - times[i - 1] >= 2 - 1e-10)));
 }
+function assertReceipt({ enemies, rows, spent, budget }) {
+  const totals = new Map();
+  let cost = 0;
+  for (const { enemyKey, count } of rows) {
+    const entry = enemies.find(e => e.enemyKey === enemyKey);
+    assert.ok(entry, enemyKey);
+    const total = (totals.get(entry.name) ?? 0) + count;
+    assert.ok(entry.limit === null || total <= entry.limit, entry.name);
+    totals.set(entry.name, total);
+    cost += count * entry.price;
+  }
+  assert.equal(spent, cost);
+  assert.ok(cost <= budget);
+}
 function budget(gd, wave) {
   let sum = 0;
   for (const s of wave.spawns) if (!s.tag) sum += s.count * (gd.enemy(s.enemyKey).rank === 'ELITE' ? 3 : 1);
@@ -81,12 +95,13 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
       assert.ok(v.enemies.every(e => e.types.length && e.types.every(type => m.crisis.allowedTypes.includes(type))));
       startCrisisWave(m); // re-entry must not earn another round point
       finalizeCrisisWave(m);
-      const { spent, rows, points } = crisisWaveView(m);
+      const filled = crisisWaveView(m);
+      const { spent, rows, points } = filled;
       assert.equal(points, r);
       assert.ok(rows.length > 0);
       assert.equal(spent, v.base);
       assertPaced(rows);
-      assert.ok(rows.every(row => v.enemies.some(e => e.enemyKey === row.enemyKey)));
+      assertReceipt(filled);
       if (r < 14) {
         const wave = normalWaveFor(m, m.order[0]);
         assert.equal(wave, normalWaveFor(m, m.order[2]));
@@ -105,7 +120,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
 test('the commander buys legal routes in real seconds. Invalid replacement is atomic and clearing refunds', () => {
   const m = fixture();
   const v = next(m, 12);
-  const normal = v.enemies.find(e => !e.fly && e.rank === 'NORMAL');
+  const normal = v.enemies.find(e => !e.fly && e.rank === 'NORMAL' && e.limit === null);
   const elite = v.enemies.find(e => e.fly && e.rank === 'ELITE');
   const row = rowFor(v, normal, 2);
   const fly = { ...rowFor(v, elite), time: 4.5 };
@@ -113,7 +128,8 @@ test('the commander buys legal routes in real seconds. Invalid replacement is at
   const before = waveModelKey(m);
   assert.ok(save(m, row, fly).ok);
   assert.notEqual(waveModelKey(m), before);
-  assert.equal(crisisWaveView(m).spent, 5);
+  const cost = 2 * normal.price + elite.price;
+  assert.equal(crisisWaveView(m).spent, cost);
   const wave = normalWaveFor(m);
   assert.equal(wave.spawns[0].time, row.time * m.gd.combatTimeScale);
   assert.equal(wave.spawns[0].interval, row.interval * m.gd.combatTimeScale);
@@ -130,7 +146,7 @@ test('the commander buys legal routes in real seconds. Invalid replacement is at
   assert.ok(save(m, ...Array(60).fill({ ...fly, count: 5 })).error);
   assert.ok(edit(m, { action: 'save', round: 11, rows: [] }).error);
   assert.deepEqual(crisisWaveView(m).rows, [row, fly]);
-  assert.equal(crisisWaveView(m).spent, 5);
+  assert.equal(crisisWaveView(m).spent, cost);
   assert.ok(save(m).ok);
   assert.equal(crisisWaveView(m).spent, 0);
   m.crisis.ready = true;
@@ -206,8 +222,8 @@ test('zero elite conversions lock both training and theme elites even with LP an
   }
   const open = crisisWaveView(m);
   assert.ok(open.eliteCount > 0);
-  const native = open.enemies.find(e => e.price === 3 && !e.theme);
-  const imported = open.enemies.find(e => e.price === 3 && e.enemyKey.startsWith('enemy_is_'));
+  const native = open.enemies.find(e => e.rank === 'ELITE' && !e.theme);
+  const imported = open.enemies.find(e => e.rank === 'ELITE' && e.enemyKey.startsWith('enemy_is_'));
   assert.ok(save(m, rowFor(open, native), { ...rowFor(open, imported), time: 2.5 }).ok);
   addCrisisLoss(m, 9);
   m.lastResults.set('p0', { leaked: [{ enemyKey: native.enemyKey, mods: { bountyCoins: 6 } }] });
@@ -216,7 +232,8 @@ test('zero elite conversions lock both training and theme elites even with LP an
   assert.equal(locked.eliteCount, 0);
   assert.equal(locked.budget, locked.normalCount + 15);
   assert.equal(locked.theme, '6');
-  assert.ok(locked.enemies.every(e => e.rank === 'NORMAL' && e.price === 1));
+  assert.ok(locked.enemies.every(e => e.rank === 'NORMAL' && e.price >= 1 && e.price <= 6));
+  assert.ok(locked.enemies.some(e => e.price >= 4)); // Price alone does not identify an elite.
   for (const e of [native, imported]) assert.ok(save(m, rowFor(locked, e)).error);
   const normal = locked.enemies.find(e => e.enemyKey.startsWith('enemy_is_'));
   assert.ok(save(m, rowFor(locked, normal)).ok);
@@ -263,6 +280,11 @@ test('all five optional themes open once from R7, without leaders or records fro
     assert.equal(v.eliteCount, 0);
     assert.ok(later.eliteCount > 0);
     assert.deepEqual(later.enemies.filter(e => e.rank === 'NORMAL'), enemies);
+    for (const offer of later.enemies) {
+      const base = offer.price - (offer.rank === 'ELITE' ? 3 : 0);
+      assert.ok(Number.isInteger(base) && base >= 1 && base <= 6, offer.name);
+      assert.ok([null, 1, 2].includes(offer.limit), offer.name);
+    }
     const elite = later.enemies.find(e => e.rank === 'ELITE' && e.theme === theme);
     assert.ok(save(m, rowFor(later, elite)).ok);
   }
@@ -432,7 +454,7 @@ test('a commander reconnect restores the draft. Real settlement pays the source 
   assert.equal(h.allTo('attack', 'm.crisis').length, n + 1);
   const resumed = h.lastTo('attack', 'm.crisis');
   assert.deepEqual(resumed.rows, [row]);
-  assert.equal(resumed.spent, 1);
+  assert.equal(resumed.spent, e.price);
   assert.equal(resumed.points, 0);
   assert.equal(resumed.upgrades.hp, 1);
   assert.equal(h.allTo('p_0', 'm.crisis').length, 0);
@@ -485,7 +507,7 @@ test('auto-fill uses only free times up to 60 units. Undo keeps R7 and its order
     assert.ok(edit(m, { action: 'theme', theme: '5' }).ok);
     assert.ok(adjust(m, 'speed', 1).ok);
     const v = crisisWaveView(m);
-    const e = v.enemies.find(x => x.price === 1 && x.enemyKey.startsWith('enemy_is_'));
+    const e = v.enemies.find(x => x.price === 1 && x.limit === null && x.enemyKey.startsWith('enemy_is_'));
     const n = Math.min(v.budget - 1, v.maxRows - 1);
     const rows = Array.from({ length: n }, (_, i) => ({ ...rowFor(v, e), time: i * 2 }));
     assert.ok(save(m, ...rows).ok);
@@ -494,9 +516,11 @@ test('auto-fill uses only free times up to 60 units. Undo keeps R7 and its order
     assert.ok(save(m, ...rows, ...Array(v.maxRows - n + 1).fill(rows[0])).error);
     finalizeCrisisWave(m);
     const final = crisisWaveView(m);
-    // If no elites converted, even a synthetic bonus cannot bypass the unit cap via elite purchases.
+    // Either just one fund or one time slot remains. Take the highest affordable offer.
     assert.equal(final.maxUnits, 60);
-    assert.equal(final.spent, n + (v.eliteCount && v.budget - n >= 3 ? 3 : 1));
+    const affordable = v.enemies.filter(x => x.price <= v.budget - n);
+    assert.equal(final.spent, n + Math.max(...affordable.map(x => x.price)));
+    assertReceipt(final);
     assert.deepEqual(final.rows.slice(0, n), rows);
     assert.equal(final.autoRows, final.rows.length - n);
     assert.ok(final.rows.length <= 60 && final.autoRows > 0);
@@ -514,10 +538,12 @@ test('auto-fill uses only free times up to 60 units. Undo keeps R7 and its order
 
 test('a single clock protects every gate and enemy type, including auto-fill between off-grid orders', () => {
   const m = fixture();
-  m.crisis.balance = { budgets: { 1: 120 } };
+  // Sufficient for all 60 slots even at the most expensive normal price.
+  m.crisis.balance = { budgets: { 1: 360 } };
   const v = next(m, 1);
-  const walk = { ...rowFor(v, v.enemies.find(e => !e.fly), 2), time: 0, interval: 8, path: [[12, 10]] };
-  const fly = { ...rowFor(v, v.enemies.find(e => e.fly)), time: 4.5, path: [[9, 10]] };
+  const walk = { ...rowFor(v, v.enemies.find(e => !e.fly && e.limit === null), 2), time: 0, interval: 8, path: [[12, 10]] };
+  const flyer = v.enemies.find(e => e.fly && e.limit === null);
+  const fly = { ...rowFor(v, flyer), time: 4.5, path: [[9, 10]] };
   assert.ok(save(m, { ...walk, interval: 1.99 }).error);
   assert.ok(save(m, fly, walk).ok);
   const before = crisisWaveView(m);
@@ -530,7 +556,8 @@ test('a single clock protects every gate and enemy type, including auto-fill bet
   const final = crisisWaveView(m);
   assert.deepEqual(final.rows.slice(0, 2), [fly, walk]);
   assertPaced(final.rows);
-  assert.equal(final.spent, 59);
+  assert.equal(final.rows.reduce((n, row) => n + row.count, 0), 59);
+  assertReceipt(final);
   assert.equal(crisisFreeSlots(final.rows, 120).length, 0);
   restoreCrisisWave(m);
   assert.deepEqual(crisisWaveView(m), before);
@@ -538,7 +565,7 @@ test('a single clock protects every gate and enemy type, including auto-fill bet
   assert.ok(save(m, ...full).ok);
   finalizeCrisisWave(m);
   assert.deepEqual(crisisWaveView(m).rows, full);
-  assert.equal(crisisWaveView(m).spent, 60);
+  assert.equal(crisisWaveView(m).spent, 60 * flyer.price);
   assert.equal(next(m, 2).bonus, 0);
 });
 
@@ -600,6 +627,84 @@ test('auto-fill finds affordable combinations and leaves unspendable change, eve
     assertPaced(v.rows);
     assert.equal(next(m, 2).bonus, 0);
   }
+});
+
+function themedShop(balance) {
+  const m = fixture();
+  m.crisis.balance = balance;
+  next(m, 6);
+  next(m, 7);
+  assert.ok(edit(m, { action: 'theme', theme: '6' }).ok);
+  return m;
+}
+
+test('default stock is shared by both gates and automatic reinforcements, including R7 theme units', () => {
+  const sample = next(themedShop(), 8);
+  // Both reach the highest base tier on stats. Only the attacking giant meets the one-unit cap.
+  const giant = sample.enemies.find(e => e.name === '泥岩巨像');
+  const ingot = sample.enemies.find(e => e.name === '赤金条');
+  assert.deepEqual([giant.rank, giant.price, giant.limit], ['ELITE', 9, 1]);
+  assert.deepEqual([ingot.rank, ingot.price, ingot.limit], ['NORMAL', 6, null]);
+  const cannon = '集团军重型火炮', gunner = '战场深视炮手';
+  // Isolate one native and one imported offer. Excess funds must not replenish either stock.
+  const disabled = sample.enemies.filter(e => ![cannon, gunner].includes(e.name));
+  const m = themedShop({ budgets: { 8: 40 }, enemies: Object.fromEntries(disabled.map(e => [e.name, { limit: 0 }])) });
+  const v = next(m, 8);
+  const normal = v.enemies.find(e => e.name === cannon);
+  const elite = v.enemies.find(e => e.name === gunner);
+  assert.deepEqual([normal.rank, normal.price, normal.limit], ['NORMAL', 6, 1]);
+  assert.deepEqual([elite.rank, elite.price, elite.limit, elite.theme], ['ELITE', 8, 2, '6']);
+  const lower = rowFor(v, elite);
+  const upper = { ...lower, routeIndex: v.routes.find(r => !r.fly && r.gate === 'upper').routeIndex, time: 2.5 };
+  const heavy = { ...rowFor(v, normal), time: 4.5 };
+  assert.notEqual(lower.routeIndex, upper.routeIndex);
+  assert.ok(save(m, { ...lower, count: 3 }).error);
+  assert.ok(save(m, lower, upper, heavy).ok);
+  const full = crisisWaveView(m);
+  assert.equal(full.spent, 22);
+  assert.ok(save(m, lower, upper, heavy, { ...lower, time: 6.5 }).error);
+  assert.ok(save(m, lower, upper, heavy, { ...heavy, time: 6.5 }).error);
+  assert.deepEqual(crisisWaveView(m), full);
+  assert.ok(save(m, lower).ok);
+  finalizeCrisisWave(m);
+  const filled = crisisWaveView(m);
+  assert.equal(filled.spent, 22);
+  assert.deepEqual(filled.rows[0], lower);
+  assertPaced(filled.rows);
+  assertReceipt(filled);
+  restoreCrisisWave(m);
+  assert.equal(crisisWaveView(m).spent, 8);
+  assert.deepEqual(crisisWaveView(m).rows, [lower]);
+});
+
+test('admin prices preserve default caps unless explicitly raised, and discounted elites still need conversions', () => {
+  const m = themedShop({
+    budgets: { 7: 90, 8: 90 },
+    enemies: {
+      '集团军重型火炮': { price: 2 },
+      '战场深视炮手': { price: 1, limit: 60, unlock: 1 },
+      '萨卡兹枯朽吞噬者': { limit: 60 },
+    },
+  });
+  const locked = crisisWaveView(m);
+  const cannon = locked.enemies.find(e => e.name === '集团军重型火炮');
+  assert.deepEqual([cannon.price, cannon.limit], [2, 1]);
+  assert.ok(save(m, rowFor(locked, cannon, 2)).error);
+  assert.equal(locked.eliteCount, 0);
+  assert.ok(locked.enemies.every(e => e.rank === 'NORMAL'));
+  const open = next(m, 8);
+  assert.ok(open.eliteCount > 0);
+  const gunner = open.enemies.find(e => e.name === '战场深视炮手');
+  const devourer = open.enemies.find(e => e.name === '萨卡兹枯朽吞噬者');
+  assert.deepEqual([gunner.rank, gunner.price, gunner.limit], ['ELITE', 1, 60]);
+  assert.deepEqual([devourer.price, devourer.limit], [8, 60]);
+  // Sixty is the entire timeline, split across batches because one batch holds at most fifty.
+  const first = { ...rowFor(open, gunner, 50), time: 0 };
+  const second = { ...rowFor(open, gunner, 10), time: 100 };
+  assert.ok(save(m, first, second).ok);
+  assert.equal(crisisWaveView(m).spent, 60);
+  assert.ok(save(m, rowFor(open, devourer, 3)).ok);
+  assert.equal(crisisWaveView(m).spent, 24);
 });
 
 test('a theme uses its actual icon, applies per-name pricing, total limits and the original elite lock', () => {

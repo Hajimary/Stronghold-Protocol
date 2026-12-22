@@ -86,15 +86,27 @@ function Funding({ draft, update }) {
 }
 
 function EnemyRow({ enemy, labels, row, setRow }) {
-  const { name, rank, icon, fly } = enemy;
+  const { name, rank, icon, fly, defaultPrice, defaultLimit, defaultVariants } = enemy;
   const elite = rank === 'ELITE';
-  const fallback = { price: elite ? 3 : 1, unlock: 1, limit: '∞' };
+  // The same name may cover different training and themed forms. Show matching
+  // price/cap pairs even while the administrator is editing a shared override.
+  const forms = defaultVariants ?? [{ price: defaultPrice, limit: defaultLimit }];
+  const fallback = {
+    price: forms.every(f => f.price === defaultPrice) ? defaultPrice : '…',
+    unlock: 1,
+    limit: forms.every(f => f.limit === defaultLimit) ? (defaultLimit ?? '∞') : '…',
+  };
   return html`<div class="acx-line" data-name=${name} data-changed=${!!row}>
     <div class="acx-name">
       <${Img} class="acx-icon" src=${icon} fallback=${html`<span class="acx-icon">${name[0]}</span>`} />
       <div><b>${name}</b>
         <small title=${labels}><span class=${elite ? 't-amber' : ''}>${elite ? t('精英') : t('普通')}</span>
           ${fly ? ' · ' + t('飞行') : ''} · ${labels}</small>
+        <div class="acx-defaults">${forms.length > 1 ? t('各形态默认值') : t('默认')}
+          ${forms.map(f => html`<span data-capped=${f.limit != null}>
+            ${t('◆ {price} · 限购 {limit}', { price: f.price, limit: f.limit ?? '∞' })}
+          </span>`)}
+        </div>
       </div>
     </div>
     ${enemyFields.map(k => html`<${Value} key=${k} field=${k} label=${name} value=${row?.[k]}
@@ -136,8 +148,9 @@ function EnemyRules({ info, rules, update }) {
     <label><input type="checkbox" checked=${changed} onChange=${() => setFilter(setChanged, !changed)} />${t('仅看已调整')}</label>
   </div>
   <div class="acx-scroll" role="tabpanel" key=${JSON.stringify([query, source, rank, changed])}>
+    <div class="acx-hint">${t('默认价按强度计算。手填价格即同名各形态的最终价，清空恢复默认。限购填 0 禁用，填 60 放宽至全队上限。')}</div>
     <div class="acx-line acx-columns">
-      <span>${t('留空用默认值，限购 0 禁用。')} · ${visible.length} / ${enemies.length}</span>
+      <span>${t('敌人')} · ${visible.length} / ${enemies.length}</span>
       ${enemyFields.map(k => html`<span key=${k}>${t(fields[k].label)}</span>`)}
     </div>
     ${visible.slice(0, limit).map(e => html`<${EnemyRow} key=${e.name} enemy=${e}
