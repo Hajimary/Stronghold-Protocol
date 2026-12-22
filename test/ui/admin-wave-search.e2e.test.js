@@ -19,12 +19,12 @@ async function openEditor(t, bossHealth = null) {
   const origin = 'http://127.0.0.1:' + srv.port;
   const shell = readFileSync(new URL('../../public/index.html', import.meta.url), 'utf8').replace(/<script[^>]*>[\s\S]*?<\/script>/g, '');
   const round = bossHealth ? 14 : 2;
-  const wave = { round, boss: !!bossHealth, bossHealth, difficulty: 'test', rows: [], maxRows: 50, maxTotal: 500, timeLimit: 100,
+  const wave = { round, boss: !!bossHealth, bossHealth, difficulty: bossHealth?.provisional ? 'CRISIS' : 'test', rows: [], maxRows: 50, maxTotal: 500, timeLimit: 100,
     routes: [{ fly: false, routeIndex: 0 }], curve: [{ round, hpMul: 1 }],
     scale: { scaleRound: round, hpMul: 1, atkMul: 1, defMul: 1, resMul: 1, speedMul: 1, aspdAdd: 0 },
     enemies: [{ name: '假想敌：铳', enemyKey: 'enemy_gun', leader: true, fly: false },
-      { name: '源石虫', enemyKey: 'enemy_slug', fly: false },
-      { name: '扎罗，“狼之主” ', enemyKey: 'enemy_wolf', leader: true, fly: false }] };
+      { name: '源石虫', enemyKey: 'enemy_slug', themes: ['1', '3'], fly: false },
+      { name: '扎罗，“狼之主” ', enemyKey: 'enemy_is_wolf', sourceKey: 'enemy_wolf', themes: ['3'], imported: true, leader: true, fly: false }] };
   const edits = [];
   await page.setRequestInterception(true);
   page.on('request', req => {
@@ -86,6 +86,15 @@ test('admin next wave: one focus frame, name and ID filtering, rank and selectio
   assert.deepEqual(await query('假想敌:铳'), ['假想敌：铳']);
   assert.deepEqual(await query('扎罗 狼之主'), ['扎罗，“狼之主”']);
   assert.deepEqual(await query('  ENEMY_SLUG '), ['源石虫']);
+  const themes = '.aw-picker select[aria-label="敌人分类"]';
+  assert.equal((await page.$$eval(themes + ' option', list => list.map(o => o.value))).length, 7);
+  await page.select(themes, '3');
+  assert.deepEqual(await query(''), ['源石虫', '扎罗，“狼之主”']);
+  assert.deepEqual(await query('enemy_wolf'), ['扎罗，“狼之主”']);
+  await page.select(themes, 'season');
+  assert.ok(await page.$('.aw-candidates [role=status]'));
+  await page.select(themes, '');
+  await query('enemy_slug');
   await page.select('.aw-picker select', 'leader');
   assert.ok(await page.$('.aw-candidates [role=status]'));
   assert.equal((await query('')).length, 2);
@@ -162,4 +171,10 @@ test('admin next boss: room HP and field escorts save independently without losi
   assert.equal(await value(hp), '4000000');
   assert.equal(await value(scale), '2');
   assert.ok(await page.$(waveSave + ':disabled'));
+});
+
+test('admin crisis R13 identifies the example template before the commander chooses', { skip: !enabled }, async t => {
+  const { page } = await openEditor(t, { name: '矩兽', provisional: true, defaultHp: 1234, hp: null, maxHp: 1e12 });
+  assert.match(await page.$eval('.admin-wave', el => el.textContent), /危机降临/);
+  assert.match(await page.$eval('.aw-boss', el => el.textContent), /第 14 回合由敌方选择.*预览.*矩兽/s);
 });

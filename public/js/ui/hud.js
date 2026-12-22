@@ -52,6 +52,7 @@ import { TestMark } from './testConsole.js';
  * @param {{ modeId?: string, difficulty?: string } | null | undefined} pub
  */
 export function ladderName(pub) {
+  if (pub?.difficulty === 'CRISIS') return null;
   const name = pub?.modeId ? getMode(pub.modeId)?.name : null;
   return typeof name === 'string' && name && name !== (DIFFICULTY_NAMES[pub.difficulty] ? t(DIFFICULTY_NAMES[pub.difficulty]) : null) ? name : null;
 }
@@ -540,7 +541,7 @@ export function TopBar({ pub, priv, conn, hud, total, drawer, onExit, onDrawer, 
   const pack = usePrefabPack(data.get('local')?.groups, settings?.uiTheme);
   const pf = packHud(pack);
   // The prefab clock caps at 99 seconds. Use the seven-segment m:ss clock throughout the extra period.
-  const packClock = pf.countdown && !stand;
+  const packClock = pf.countdown && !stand && !(pub?.crisis && total === 120);
   const pfRemain = packClock ? (frozenSecs != null ? frozenSecs : secondsLeft(pub?.deadline)) : null;
   // untimed: the solo rest shows the pack's single-player picture (content_single_plain); elsewhere nothing, like the
   // hand-made countdown (user playtest #4 item 3)
@@ -558,6 +559,8 @@ export function TopBar({ pub, priv, conn, hud, total, drawer, onExit, onDrawer, 
           <${SpectatorPill} spectators=${spectators} myId=${myId} isHost=${isHost} onRemove=${onRemoveSpectator} />
         </div>
         ${pub?.difficulty ? html`<${DifficultyTag} difficulty=${pub.difficulty} size="sm" name=${ladderName(pub)} />` : null}
+        ${pub?.crisis && showReady ? html`<span class="gtop__rules">${t('敌方')} · ${pub.crisis.name} · ${!pub.crisis.connected
+          ? t('离线') : pub.crisis.ready ? t('已就绪') : t('准备中')}</span>` : null}
         ${pub?.test ? html`<${TestMark} class="gtop__test" />` : null}
         <${UnofficialMark} room=${room} compact=${true} class="gtop__mod" />
         ${ruleLine(room?.content?.rules) ? html`<span class="gtop__rules" data-testid="plugin-rules">${ruleLine(room?.content?.rules)}</span>` : null}

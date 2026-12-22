@@ -53,12 +53,10 @@ export function wireOptions(opts) {
   for (const k of ['roomCode', 'mode', 'difficulty', 'modeId', 'aiPicksLast', 'soloUnlimited', 'seats', 'spectators', 'seed', 'matchNo', 'cs', 'vs', 'requireCs', 'kitted', 'version']) {
     if (opts[k] !== undefined) out[k] = opts[k];
   }
-  // A test room must arrive as a test match. Forwarding these only when the flag is set keeps every other
-  // worker payload identical. Dropping the flag fails closed: the worker match refuses g.test.
-  if (opts.test === true) {
-    out.test = true;
-    if (typeof opts.hostId === 'string') out.hostId = opts.hostId;
-  }
+  // The enemy is a participant outside the four combat seats. Test and 4v1 matches both need the host id.
+  if (opts.crisis) out.crisis = opts.crisis;
+  if (opts.test === true) out.test = true;
+  if ((opts.crisis || opts.test === true) && typeof opts.hostId === 'string') out.hostId = opts.hostId;
   // Rule switches ride with the content set. A room that declares none keeps today's worker payload.
   if (opts.rules && typeof opts.rules === 'object' && !Array.isArray(opts.rules)) out.rules = opts.rules;
   return out;
@@ -140,12 +138,9 @@ export class MatchProxy {
   onDisconnect(playerId) { this._notify('onDisconnect', [playerId]); }
   onReconnect(playerId) { this._notify('onReconnect', [playerId]); }
   onLeave(playerId) { this._notify('onLeave', [playerId]); }
-  /**
-   * Host migration. A normal plugin match never posted setHost (the proxy had no such method, so lobby
-   * callMatch no-op'd). Only a test match follows the new host, because g.test checks hostId in the worker.
-   */
+  /** Keep host changes in sync for the match types that received hostId at startup. */
   setHost(playerId) {
-    if (this.opts.test !== true) return;
+    if (this.opts.test !== true && !this.opts.crisis) return;
     this.opts.hostId = typeof playerId === 'string' ? playerId : null;
     this._notify('setHost', [playerId]);
   }

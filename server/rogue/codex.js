@@ -1,15 +1,20 @@
 // A read-only view. Neither the historical roster nor the selected entries are installed into a
 // match's data set. In particular, a minimum for the handbook never changes what an encounter spawns.
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
+const source = new URL('./roster.json', import.meta.url);
 let archive;
+let pending;
+// A synchronous editor action cannot suspend the match. No ordinary match reads this file.
+export function loadRogueRosterSync() {
+  return archive ??= JSON.parse(readFileSync(source, 'utf8'));
+}
 export async function loadRogueRoster() {
-  // Keep missing/corrupt files retryable, including if a host is replacing an installation.
-  if (!archive) {
-    archive = readFile(new URL('./roster.json', import.meta.url), 'utf8')
-      .then(JSON.parse).catch((error) => { archive = null; throw error; });
-  }
-  return archive;
+  if (archive) return archive;
+  // A concurrent admin read may populate the cache first. Retry failed reads on the next request.
+  pending ??= readFile(source, 'utf8').then(text => archive ??= JSON.parse(text)).finally(() => { pending = null; });
+  return pending;
 }
 
 // Same effective-stat BE as buildEnemies (docs/DATA.md), not the pre-override attrPower used for

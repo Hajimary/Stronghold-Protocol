@@ -600,7 +600,7 @@ function EnemyDetail({ enemy, snapHp, count, acTypes, live = null }) {
   return html`
     <div class="dhead dhead--enemy">
       <div class=${cx('dhead__icon', 'dhead__icon--enemy', enemy.rank === 'BOSS' && 'is-boss', enemy.rank === 'ELITE' && 'is-elite')}>
-        <${Img} src=${enemyIconUrl(m, enemy.key)} fallback=${html`<${GIcon} name="skull" />`} />
+        <${Img} src=${enemyIconUrl(m, enemy.key) || (enemy.sourceKey && (enemyIconUrl(m, enemy.iconId) || enemyIconUrl(m, enemy.sourceKey)))} fallback=${html`<${GIcon} name="skull" />`} />
       </div>
       <div class="dhead__info">
         <div class="dhead__chips">
@@ -625,6 +625,7 @@ function EnemyDetail({ enemy, snapHp, count, acTypes, live = null }) {
       <${Stat} k=${t('目标价值')} v=${s.lpr ?? 1} />
     </div>
     ${imm.length ? html`<p class="dhint"><${Icon} name="shield" />${t('免疫：{list}', { list: imm })}</p>` : null}
+    ${enemy.sourceKey ? html`<p class="dhint">${t('仅收录属性，未收录能力说明')}</p>` : null}
     ${Array.isArray(enemy.abilities) && enemy.abilities.length ? html`<${Section} title=${t('能力')} micro="ABILITIES">
       <ul class="dabil">${abilityRows(enemy.abilities, !!live?.silenced).map((a, i) => html`<li key=${i} class=${a.off ? 'is-off' : null}><${RichText} text=${a.text} /></li>`)}</ul>
     <//>` : enemy.descRaw || enemy.desc ? html`<${Section} title=${t('说明')}><${RichText} as="p" text=${enemy.descRaw || enemy.desc} class="dtext" /><//>` : null}`;

@@ -22,7 +22,8 @@ data.setContent({ id: 'regulation-lobby-test', values: { config } });
 const lobbyModule = await import('../../public/js/screens/lobby.js');
 const { ProtocolSelect, RegulationProtocol, RegulationEntries, regRows, SIM_KIND_PREF } = lobbyModule;
 const { RegSimSwitch, RegSlab, RegModeGlyph, HOLO_SET } = await import('../../public/js/ui/regulationLobby.js');
-const { ladderModes, offeredDifficulties } = await import('../../public/js/versions.js');
+const { roomDifficulties } = await import('../../shared/versions.js');
+const { ladderModes, offeredDifficulties, fallbackDifficulty } = await import('../../public/js/versions.js');
 const { Modal } = await import('../../public/js/ui/components.js');
 const { DIFFICULTIES } = await import('../../shared/constants.js');
 
@@ -69,6 +70,20 @@ test('regRows: 独立模拟 lists 规程等级 20 → 1 (极速模拟 after them
   assert.deepEqual(coop.map((r) => r.name), ['终极模拟', '绝境模拟', '险境模拟', '标准模拟']);
   assert.ok(config.modes.mode_training_2 && config.modes.mode_training_2.inScope === false, '入门协议 is in the data, a LOCAL mode out of scope');
   assert.ok(!coop.some((r) => r.id === 'TRAINING' || /入门/.test(r.name)), 'no 入门协议 row: no such room mode here');
+});
+
+test('危机降临 is available in third-season coop rooms only and keeps the 终极 layout in purple', () => {
+  const official = offeredDifficulties(config, 'coop');
+  const choices = roomDifficulties('act3autochess@V3_1', 'coop', official);
+  assert.equal(fallbackDifficulty(choices, 'CRISIS'), 'CRISIS');
+  assert.equal(fallbackDifficulty(official, 'CRISIS'), 'ABYSS');
+  assert.equal(roomDifficulties('act3autochess@V3_1_1', 'solo', official).includes('CRISIS'), false);
+  assert.equal(roomDifficulties('act2autochess', 'coop', official).includes('CRISIS'), false);
+  const view = picker({ roomMode: 'coop', ladder: null, modeId: null, difficulty: 'CRISIS', difficulties: choices });
+  assert.deepEqual(byClass(view, 'rp-row').map(r => r.props['data-mode']), ['CRISIS', 'ABYSS', 'HARD', 'NORMAL', 'FUNNY']);
+  assert.match(byTestId(view, 'reg-picker')[0].props.style, /--d-color:#b481ff/);
+  assert.equal(textOf(byClass(view, 'rp-bar__name')[0]), '危机降临');
+  assert.equal(find(view, v => v.type?.name === 'RegHolo')[0].props.difficulty, 'ABYSS');
 });
 
 test('请选择模拟难度: the project Modal, the title, one radio per mode, the chosen banner with 「当前选择」, the rows above it grey', () => {

@@ -986,3 +986,11 @@
 .rs[data-season="act3autochess"] .proto-start { color: #1a0d0a; background: linear-gradient(180deg, #efe6cc, #cdbf9d); box-shadow: 0 0 0 1px rgba(232, 223, 196, .5), 0 .06rem .2rem rgba(0, 0, 0, .55); }
 .rs[data-season="act3autochess"] .proto-start__deco { background: repeating-linear-gradient(135deg, rgba(226, 65, 44, .75) 0 5px, transparent 5px 11px), linear-gradient(90deg, rgba(143, 33, 23, .15), rgba(143, 33, 23, .45)); }
 .rs[data-season="act3autochess"] .rs-go.is-ready { background: linear-gradient(180deg, #ff8a6d, #e2412c); }
+
+/* Distinguish the commander before ready-up; reserve the left of the strip for side labels. */
+.rseat__strip b { font-size: clamp(11px, calc(.14 * var(--t)), 16px); color: #f6f6f6; }
+.rseat.is-lit .rseat__strip b { color: #180e1e; }
+.rs[data-season="act3autochess"] .rseat.is-enemy .rseat__art { border-color: var(--d-color); box-shadow: 0 0 .2rem #a06cf366; }
+.rs[data-season="act3autochess"] .rseat.is-enemy .rseat__art::after { background: linear-gradient(180deg, transparent, #442378de); }
+.rs[data-season="act3autochess"] .rseat.is-enemy .rseat__strip { background: #633f95; }
+.rs[data-season="act3autochess"] .rseat.is-enemy.is-lit :is(.rseat__strip, .rseat__clip) { background: var(--d-color); }

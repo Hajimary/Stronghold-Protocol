@@ -3,6 +3,8 @@
 // (onPrepEnd, PlayerState.endPrep, then COMBAT or the Final Assault / Hidden Core).
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { sendCommander } from '../crisis.js';
+import { finalizeCrisisWave } from '../crisisWave.js';
 import { rankUpKnights } from '../knightPromotion.js';
 import { BELLONE, YOUNG, ADVISOR } from '../../../shared/bellone.js';
 import { PHASE } from '../../../shared/constants.js';
@@ -60,6 +62,7 @@ export class MatchPrep {
     // solo / single-human matches: untimed (soloUntimed); co-op: the round's prepTime
     const secs = this.soloUntimed ? null : this.gd.prepTime(this.round);
     this.setDeadline(secs, () => this.prepDeadline());
+    if (this.crisis) sendCommander(this);
     let i = 0;
     for (const ps of alive) if (ps.botControlled) this.scheduleBotPrep(ps, i++);
     this.markPublic();
@@ -183,7 +186,7 @@ export class MatchPrep {
 
   maybeEndPrep() {
     if (this.phase !== PHASE.PREP || this._prepEndQueued) return;
-    const allReady = () => { const alive = this.alivePlayers(); return alive.length > 0 && alive.every((p) => p.ready); };
+    const allReady = () => { const alive = this.alivePlayers(); return (!this.crisis || this.crisis.ready) && alive.length > 0 && alive.every((p) => p.ready); };
     if (!allReady()) return;
     const round = this.round;
     this._prepEndQueued = true;
@@ -209,6 +212,7 @@ export class MatchPrep {
 
   endPrep() {
     if (this.phase !== PHASE.PREP) return;
+    if (this.crisis && !this.crisis.ready) finalizeCrisisWave(this);
     // rehearsals still waiting for a host's answer die with the prep: their bots place the default layout, a late answer
     // is ignored (Match._takeOverRehearsal / MatchRehearsal) and nothing of them runs after the phase ended
     this._cancelRehearsal();

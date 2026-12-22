@@ -150,6 +150,7 @@ import { BriefingScreen } from './briefing.js';
 import { BandDraftScreen } from './bandDraft.js';
 import { DiyCheckScreen } from './diyCheck.js';
 import { ResultScreen } from './settle.js';
+import { CrisisScreen } from './crisis.js';
 import { ProtocolBoot, preloadBootArt, bootArtReady, BOOT_LEAVE_MS } from '../ui/protocolBoot.js';
 import { RegulationBoot, regBootFamily, BOOT_LOADING_MS, BOOT_FLY_MS } from '../ui/regulationBoot.js';
 import { net } from '../net.js';
@@ -203,6 +204,7 @@ export const BOOT_MIN_MS = 2300;
 
 /** Router for the in-match screens. */
 export function GameScreen() {
+  const me = useStore((s) => s.me.playerId);
   const pub = useStore((s) => s.match.public);
   const hasResult = useStore((s) => !!s.match.result);
   const ended = useStore((s) => !!s.room && !s.room.inMatch && !!s.match.public);
@@ -253,7 +255,11 @@ export function GameScreen() {
   }
   const mode = phaseMode(pub.phase);
   let body;
-  if (hasResult || mode === 'result') body = html`<${ResultScreen} />`;
+  const result = hasResult || mode === 'result';
+  const commander = pub.crisis?.playerId === me;
+  if (pub.crisis && ((commander && (result || !isCombatPhase(pub.phase))) || (!result && pub.crisis.step !== 'play'))) {
+    body = html`<${CrisisScreen} key=${pub.crisis.id} me=${me} pub=${pub} result=${result} />`;
+  } else if (result) body = html`<${ResultScreen} />`;
   else if (mode === 'briefing') body = html`<${BriefingScreen} />`;
   else if (mode === 'diy') body = html`<${DiyCheckScreen} />`;
   else if (mode === 'draft' || held) body = html`<${BandDraftScreen} held=${held} />`;
@@ -287,7 +293,7 @@ function MatchScreen() {
   const emotes = useStore((s) => s.emotes);
   const roomSolo = useStore((s) => s.room?.mode === 'solo');
   const roomSeats = useStore((s) => s.room?.seats ?? null);
-  const spectator = useStore((s) => isSpectating(s.room, s.me.playerId));
+  const spectator = useStore((s) => isSpectating(s.room, s.me.playerId) || s.match.public?.crisis?.playerId === s.me.playerId);
   const playerSettings = useSettings();
   const metricsSetting = playerSettings.combatMetrics === true;
   // the installed official theme's pack (乌萨斯齐心团 / 可露希尔), every version: its bond rings and avatar badges (§37.205:

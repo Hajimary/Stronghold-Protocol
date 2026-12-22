@@ -4,6 +4,7 @@ import { DIFFICULTY_NAMES } from '../../../shared/constants.js';
 import { PLUGIN_ACTION_UNITS } from '../../../shared/plugins/limits.js';
 import { t, N_ } from '../../../shared/i18n.js';
 import { accountError, accountRequest } from '../account.js';
+import { ROGUE_THEMES } from '../screens/rogueCodex.js';
 import { html, Button, Modal, TextField, confirmDialog } from './components.js';
 
 const stats = [
@@ -36,7 +37,8 @@ function BossHealth({ boss, value, update, valid, status, expired, run }) {
     : !valid ? t('请输入 1 至 {max} 之间的整数', { max: boss.maxHp.toLocaleString() }) : '';
   return html`<section class="aw-boss">
     <div class="aw-boss-info">
-      <b>${boss.name} · ${t('全房共享')}</b>
+      <b>${boss.provisional ? t('第 14 回合由敌方选择') : boss.name} · ${t('全房共享')}</b>
+      ${boss.provisional ? html`<small>${t('预览')} · ${boss.name}</small>` : null}
       <small>${auto ? t('自动') : t('固定血量 {hp}', { hp: boss.hp.toLocaleString() })} ·
         ${t('预计默认血量 {hp}', { hp: boss.defaultHp.toLocaleString() })}</small>
       <span role="status" class=${error || (status && status !== t('操作成功')) ? 't-red' : 't-mint'}>${error || status}</span>
@@ -99,10 +101,13 @@ const compactName = value => value.replace(/[\s"'“”‘’·,:、。!?「」�
 function EnemyPicker({ wave, select, cancel }) {
   const [q, setQ] = useState('');
   const [rank, setRank] = useState('all');
+  const [theme, setTheme] = useState('');
+  const showThemes = wave.enemies.some(e => e.themes?.length);
   const search = searchText(q);
   const name = compactName(search) || search;
   const rows = wave.enemies.filter(e => (rank === 'all' || rank === (e.leader ? 'leader' : e.elite ? 'elite' : 'normal'))
-    && (!search || searchText(e.enemyKey).includes(search) || searchText(e.name).includes(search)
+    && (!theme || (theme === 'season' ? !e.imported : e.themes?.includes(theme)))
+    && (!search || searchText(e.sourceKey || e.enemyKey).includes(search) || searchText(e.name).includes(search)
       || compactName(searchText(e.name)).includes(name))
     && wave.routes.some(r => allowed(r, e)));
   return html`<section class="aw-picker">
@@ -118,10 +123,18 @@ function EnemyPicker({ wave, select, cancel }) {
       </select>
       <small>${rows.length} / ${wave.enemies.length}</small>
     </div>
+    ${showThemes ? html`<div class="admin-controls">
+      <select aria-label=${t('敌人分类')} value=${theme} onChange=${e => setTheme(e.currentTarget.value)}>
+        <option value="">${t('全部分类')}</option>
+        <option value="season">${t('卫戍协议')}</option>
+        ${Object.entries(ROGUE_THEMES).map(([id, label]) => html`<option key=${id} value=${id}>${t(label)}</option>`)}
+      </select>
+      <small>${t('集成战略')} · ${t('仅收录属性，未收录能力说明')}</small>
+    </div>` : null}
     <div class="aw-candidates"><div class="am-grid">
       ${rows.map(e => html`<button type="button" class="am-option" key=${e.enemyKey} onClick=${() => select(e)}>
         <b>${e.name}</b> <small class="t-mint">${e.fly ? t('飞行') : t('地面')} ${e.leader ? t('领袖') : e.elite ? t('精英') : ''}</small>
-        <small>${e.enemyKey}</small>
+        <small>${e.imported ? t('集成战略') + ' · ' : ''}${e.sourceKey || e.enemyKey}</small>
       </button>`)}
     </div>${!rows.length ? html`<p role="status">${t('未找到匹配的内容')}</p>` : null}</div>
   </section>`;
@@ -174,8 +187,8 @@ function WaveRows({ wave, rows, change }) {
         return html`<div class="aw-spawn" key=${i} data-selected=${selected} data-invalid=${!validRow(row, wave.timeLimit)}>
           <label><input type="checkbox" aria-label=${t('选择批次 {n}', { n: i + 1 })} checked=${selected}
             onChange=${e => choose(e.currentTarget.checked ? [...chosen, i] : chosen.filter(j => j !== i))} /></label>
-          <button type="button" class="aw-enemy" title=${row.enemyKey} onClick=${() => pick([i])}>
-            <b>${enemy?.name || row.enemyKey}</b><small>${enemy?.fly ? t('飞行') : t('地面')} · ${row.enemyKey}</small></button>
+          <button type="button" class="aw-enemy" title=${enemy?.sourceKey || row.enemyKey} onClick=${() => pick([i])}>
+            <b>${enemy?.name || row.enemyKey}</b><small>${enemy?.fly ? t('飞行') : t('地面')} · ${enemy?.sourceKey || row.enemyKey}</small></button>
           <${Numeric} label=${t('数量')} value=${row.count} set=${count => patch({ count })} min=${1} max=${PLUGIN_ACTION_UNITS}
             valid=${validCount(row.count)} step=${1} />
           <${Numeric} label=${t('出场秒数')} value=${row.time} set=${time => patch({ time })} min=${0} max=${wave.timeLimit} />
@@ -235,9 +248,10 @@ export function AdminWave({ room, player, round, onClose }) {
       const save = action === 'save';
       if (changingHp) {
         if (!boss || expired || (hp !== null && !validHp)) return;
+        const name = boss.provisional ? t('敌方领袖') : boss.name;
         if (!await confirmDialog({ title: [room.code, roundName(wave.round), t('全房间')].join(' · '),
-          text: hp === null ? t('「{name}」的总血量将按开战时的存活人数计算。', { name: boss.name })
-            : t('「{name}」的总血量将固定为 {hp}，全房间共享。', { name: boss.name, hp: hp.toLocaleString() }),
+          text: hp === null ? t('「{name}」的总血量将按开战时的存活人数计算。', { name })
+            : t('「{name}」的总血量将固定为 {hp}，全房间共享。', { name, hp: hp.toLocaleString() }),
           okText: hp === null ? t('恢复自动') : t('保存血量'), danger: true })) return;
       } else if (action) {
         if (!wave || expired || (save && error)) return;

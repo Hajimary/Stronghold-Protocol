@@ -153,6 +153,7 @@ function maybeFinishRestore() {
  * follow the store themselves).
  */
 function backToLobby() {
+  data.clearWaveEnemies();
   identity.rememberMatch(null);
   clearTimeout(restoreTimer);
   const s = store.get();
@@ -212,6 +213,7 @@ function onWelcome(msg) {
 
 function onRoomState(msg) {
   const room = payload(msg);
+  if (!room.inMatch) data.clearWaveEnemies();
   roomStateAt = Date.now();
   const myId = store.get().me.playerId;
   const seats = Array.isArray(room.seats) ? room.seats : [];
@@ -279,12 +281,21 @@ function wireNet() {
     store.patch('match', { public: pub, ...(rollover ? { peek: null } : {}) });
     maybeFinishRestore();
   });
-  net.on('m.private', (msg) => { matchAt = Date.now(); store.patch('match', { private: payload(msg) }); });
+  net.on('b.start', (msg) => data.rememberWaveEnemies(msg.spec?.spawns));
+  net.on('m.private', (msg) => {
+    matchAt = Date.now();
+    data.rememberWaveEnemies(msg.nextEnemies);
+    store.patch('match', { private: payload(msg) });
+  });
+  net.on('m.crisis', (msg) => store.patch('match', { crisis: payload(msg) }));
   net.on('m.layer', (msg) => {
     const s = store.get();
     if (selectRoute(s) === 'game' && msg.playerId === s.me?.playerId) audio.layerGain(msg.bondId, msg.add);
   });
-  net.on('m.field', (msg) => store.patch('match', { field: payload(msg) }));
+  net.on('m.field', (msg) => {
+    data.rememberWaveEnemies(msg.nextEnemies);
+    store.patch('match', { field: payload(msg) });
+  });
   // 「同盟盟约速查」（g.peek）：不带 seat 为整表快照；带 seat 为单席替换（`ops: []` 即清空）
   net.on('m.peek', (msg) => {
     const prev = store.get().match.peek || {};

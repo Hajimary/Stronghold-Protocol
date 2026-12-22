@@ -26,15 +26,16 @@ function elapsed(since) {
 
 export function MatchmakingToggle({ room, facts, disabled, onToggle }) {
   const active = room.matchmaking;
+  const crisis = room.difficulty === 'CRISIS';
   useTicker(active ? 250 : 0);
   const reason = active && facts.isHost ? '' : unavailable(room, facts);
   const title = active ? (facts.isHost ? t('取消匹配') : t('匹配中')) : t('匹配队友');
-  const hint = active || disabled ? null : reason || t('匹配相同版本、难度和设置的队友，满 4 人自动开始。');
+  const hint = active || disabled ? null : reason || (crisis ? t('房主为敌方，匹配时随机分配') : t('匹配相同版本、难度和设置的队友，满 4 人自动开始。'));
   return html`<${Tooltip} class="rs-search" placement="bottom" text=${hint}>
     <label class=${`rs-search__toggle${active ? ' is-on' : ''}${reason || disabled ? ' is-locked' : ''}`}>
       <input type="checkbox" checked=${!!active} disabled=${!!reason || disabled} aria-label=${title}
         data-testid="room-matchmaking" onChange=${() => onToggle(!active)} />
-      <span class="rs-search__text"><b>${title}</b><small>${t('满 4 人自动开始')}</small></span>
+      <span class="rs-search__text"><b>${title}</b><small>${crisis ? t('满 5 人自动开始') : t('满 4 人自动开始')}</small></span>
       ${active ? html`<b class="rs-search__timer num" role="timer">${elapsed(active.since)}</b>` : null}
     </label>
   <//>`;
@@ -46,7 +47,7 @@ const secondsLeft = (until) => Math.min(15, Math.max(0, Math.ceil((until - serve
 export function MatchmakingStatus({ room, facts }) {
   const vote = room.matchmaking.vote;
   useTicker(vote ? 250 : 0);
-  if (!vote) return html`<span>${t('匹配中 · 未满 4 人可全员同意直接开始')}</span>`;
+  if (!vote) return html`<span>${room.difficulty === 'CRISIS' ? t('匹配中 · 提前开始将随机分配敌方并补齐 AI') : t('匹配中 · 未满 4 人可全员同意直接开始')}</span>`;
   const seconds = secondsLeft(vote.until);
   return html`<span>${t('直接开始投票：{agreed}/{total}', { agreed: vote.yes.length, total: facts.humans.length })}
     <span class="rs-search__timer num" role="timer"><${Icon} name="hourglass" />${seconds}s</span></span>`;
@@ -61,10 +62,10 @@ export function MatchStartVote() {
   const vote = room.matchmaking.vote;
   if (vote.yes.includes(me)) return null;
   const name = room.seats.find((s) => s?.playerId === vote.by)?.name || t('博士');
-  return html`<${MatchStartPrompt} key=${vote.until} name=${name} until=${vote.until} />`;
+  return html`<${MatchStartPrompt} crisis=${room.difficulty === 'CRISIS'} key=${vote.until} name=${name} until=${vote.until} />`;
 }
 
-function MatchStartPrompt({ name, until }) {
+function MatchStartPrompt({ name, until, crisis }) {
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   useTicker(250);
@@ -81,7 +82,7 @@ function MatchStartPrompt({ name, until }) {
     title=${t('「{name}」提议直接开始', { name })}
     actions=${html`<${Button} disabled=${busy} onClick=${() => answer(false)} data-testid="match-decline">${t('拒绝')}<//>
       <${Button} variant="primary" disabled=${busy} onClick=${() => answer(true)} data-testid="match-agree">${t('同意')}<//>`}>
-    <p tabindex="-1" data-autofocus>${t('全员同意后以当前阵容开始，不补 AI。拒绝或超时将继续匹配。')}</p>
+    <p tabindex="-1" data-autofocus>${crisis ? t('全员同意后随机选出一名真人作为敌方，空位由 AI 补齐。拒绝或超时将继续匹配。') : t('全员同意后以当前阵容开始，不补 AI。拒绝或超时将继续匹配。')}</p>
     <div class="rs-search__timer num" role="timer"><${Icon} name="hourglass" />${seconds}s</div>
   <//>`;
 }

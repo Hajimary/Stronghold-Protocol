@@ -477,6 +477,21 @@ the season's list. Compare rounded effective BE as in §9 with the matching ID's
 The response uses keys for native rows and inline stats for imported winners. The full supplement is outside
 static mounts, simulation data, wave generation and the match content hash.
 
+Explicit deployments use the same 926 model-backed names. The next-wave editor offers all five themes.
+The 危机降临 shop filters by the chosen theme and eligible ranks. `server/rogue/battle.js` reuses a winning
+seasonal key when that enemy can run independently. Other winners use a stable `enemy_is_…` key derived
+from the source ID and name, including forms sharing a source ID. These independent units use the selected
+base stats, immunities, movement and regular attacks. They do not have stage-specific script effects or
+a shared boss health pool. A host missing art uses the ordinary fallback.
+
+The first appearance of each extra key in the preview and the sanitized wave carries a `rogueRecord`.
+Each battle, including a replay or 联防, resolves only its own records. The browser caches these names
+and stats for match UI lookups. The season tables, generated waves and S.W.E.E.P. API remain unchanged.
+`server/rogue/damage.json` is a private index of damage types. Add
+`--handbook enemy_handbook_table.json` to the regeneration or verification command to include the index.
+A stage-local ID can use its prefab's classification. [ASSUMED] The fallback is physical damage when
+both classifications are missing, or no attack for `applyWay: NONE`.
+
 ## 10. `factions.json` — special enemies (特训敌人)
 
 | Key | Example | Meaning |

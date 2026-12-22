@@ -1,0 +1,348 @@
+// 危机降临: a server-owned, per-match formation and economy. Exercise both halves
+// against the actual generated templates, including re-entry and boss re-pairing.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { getVersionData } from '../../server/data.js';
+import { GameData } from '../../server/match/gamedata.js';
+import { buildBossWave, buildNormalWave, buildUniteWave, withBounties } from '../../server/match/waves.js';
+import { bossHpFor, bossWaveFor, normalWaveFor, waveModelKey } from '../../server/match/adminWave.js';
+import { bossPoolHp } from '../../server/match/finalAssault.js';
+import { addCrisisLoss, crisisWaveView, editCrisisWave, finalizeCrisisWave, restoreCrisisWave, settleCrisisFunds, startCrisisWave } from '../../server/match/crisisWave.js';
+import { createRng } from '../../server/sim/rng.js';
+import { PHASE } from '../../shared/constants.js';
+import { makeBattle } from '../helpers/battleHarness.js';
+import { makeMatch } from './harness.js';
+
+function fixture(version = 'act3autochess@V3_1_1') {
+  const gd = new GameData(getVersionData(version), 'mode_multi_abyss');
+  const rounds = Object.fromEntries(Object.entries(gd.mode.rounds).map(([key, cfg]) => [key, { ...cfg, combatTimeLimit: 120 }]));
+  gd.mode = { ...gd.mode, rounds };
+  const factions = ['FLY', 'ELEMENT', 'TIMES', 'DOT'];
+  const players = new Map(['p0', 'p1', 'p2'].map(playerId => [playerId, { playerId, bounties: [] }]));
+  return { gd, rng: createRng(5), factions, players, alivePlayers: () => [...players.values()], lastResults: new Map(),
+    crisis: { allowedTypes: factions }, phase: PHASE.PREP };
+}
+
+function next(m, round) {
+  m.round = round;
+  m.wave = buildNormalWave(m.gd, m.rng, m.factions, round);
+  startCrisisWave(m);
+  return crisisWaveView(m);
+}
+
+const edit = (m, op) => editCrisisWave(m, { round: m.round, ...op });
+const save = (m, ...rows) => edit(m, { action: 'save', rows });
+const adjust = (m, stat, delta) => edit(m, { action: 'adjust', stat, delta });
+function rowFor(v, e, count = 1) {
+  const { routeIndex } = v.routes.find(r => r.fly === e.fly);
+  return { enemyKey: e.enemyKey, count, routeIndex, time: 0.5, interval: 2 };
+}
+function budget(gd, wave) {
+  let sum = 0;
+  for (const s of wave.spawns) if (!s.tag) sum += s.count * (gd.enemy(s.enemyKey).rank === 'ELITE' ? 3 : 1);
+  return sum;
+}
+
+for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
+  test(version + ': R1–14 draw one budget, auto-fill only open groups, and preserve the boss', t => {
+    const h = makeMatch({ data: getVersionData(version), modeId: 'mode_multi_abyss', difficulty: 'ABYSS',
+      humans: 4, crisis: { playerId: 'attack', name: 'Attack' }, fake: true }).start();
+    const { m } = h;
+    t.after(() => m.dispose());
+    for (let r = 1; r <= 14; r++) {
+      h.toPrep(r);
+      const v = crisisWaveView(m);
+      assert.equal(v.timeLimit, 120);
+      assert.equal(v.base, budget(m.gd, m.crisis.wave.source));
+      assert.equal(v.base, v.normalCount + v.eliteCount * 3);
+      assert.equal(v.points, r);
+      assert.equal(v.spent, 0);
+      assert.ok(v.enemies.every(e => e.types.length && e.types.every(type => m.crisis.allowedTypes.includes(type))));
+      startCrisisWave(m); // re-entry must not earn another round point
+      finalizeCrisisWave(m);
+      const { spent, rows, points } = crisisWaveView(m);
+      assert.equal(points, r);
+      assert.ok(rows.length > 0);
+      assert.equal(spent, v.base);
+      assert.ok(rows.every(row => v.enemies.some(e => e.enemyKey === row.enemyKey)));
+      if (r < 14) {
+        const wave = normalWaveFor(m, m.order[0]);
+        assert.equal(wave, normalWaveFor(m, m.order[2]));
+        assert.equal(wave.spawns.length, rows.length);
+      } else {
+        for (const field of m.bossWaves) {
+          assert.equal(field.wave.spawns.filter(s => s.tag === 'boss').length, 1);
+          assert.equal(field.wave.spawns.filter(s => !s.tag).length, rows.length);
+        }
+      }
+    }
+    assert.deepEqual(h.logs.error, []);
+  });
+}
+
+test('the commander buys legal routes in real seconds. Invalid replacement is atomic and clearing refunds', () => {
+  const m = fixture();
+  const v = next(m, 12);
+  const normal = v.enemies.find(e => !e.fly && e.rank === 'NORMAL');
+  const elite = v.enemies.find(e => e.fly && e.rank === 'ELITE');
+  const row = rowFor(v, normal, 2);
+  const fly = rowFor(v, elite);
+  const original = structuredClone(m.wave);
+  const before = waveModelKey(m);
+  assert.ok(save(m, row, fly).ok);
+  assert.notEqual(waveModelKey(m), before);
+  assert.equal(crisisWaveView(m).spent, 5);
+  const wave = normalWaveFor(m);
+  assert.equal(wave.spawns[0].time, row.time * m.gd.combatTimeScale);
+  assert.equal(wave.spawns[0].interval, row.interval * m.gd.combatTimeScale);
+  assert.equal(wave.spawns[0].routeIndex, row.routeIndex);
+  assert.equal(wave.spawns[0].preview.faction, normal.types[0]);
+  assert.deepEqual(m.wave, original);
+  const withAdd = withBounties(m.gd, m.round, wave, [{ id: 'b', card: { enemyKey: row.enemyKey, count: 1, coin: 2 } }], 'p0');
+  assert.deepEqual(withAdd.slice(0, 2), wave.spawns);
+  assert.equal(withAdd[2].tag, 'bounty');
+  for (const bad of [
+    { count: 0 }, { count: 1.1 }, { count: 51 }, { enemyKey: 'enemy_forbidden' }, { routeIndex: fly.routeIndex },
+    { routeIndex: 999 }, { time: -1 }, { time: 118 }, { interval: NaN }, { mods: { hpMul: 999 } },
+  ]) assert.ok(save(m, fly, { ...row, ...bad }).error);
+  assert.ok(save(m, ...Array(60).fill({ ...fly, count: 5 })).error);
+  assert.ok(edit(m, { action: 'save', round: 11, rows: [] }).error);
+  assert.deepEqual(crisisWaveView(m).rows, [row, fly]);
+  assert.equal(crisisWaveView(m).spent, 5);
+  assert.ok(save(m).ok);
+  assert.equal(crisisWaveView(m).spent, 0);
+  m.crisis.ready = true;
+  assert.ok(save(m, row).error);
+});
+
+test('all five optional themes open once from R7, without leaders or records from other themes', () => {
+  for (const theme of ['1', '3', '4', '5', '6']) {
+    const m = fixture();
+    next(m, 6);
+    assert.ok(edit(m, { action: 'theme', theme }).error);
+    const v = next(m, 7);
+    assert.ok(edit(m, { action: 'theme', theme: '2' }).error);
+    assert.ok(edit(m, { action: 'theme', theme }).ok);
+    assert.ok(edit(m, { action: 'theme', theme: '1' }).error);
+    const { enemies } = crisisWaveView(m);
+    assert.ok(enemies.length > v.enemies.length);
+    assert.equal(new Set(enemies.map(e => e.enemyKey)).size, enemies.length);
+    assert.equal(new Set(enemies.map(e => e.name)).size, enemies.length);
+    const excluded = new Set(Object.values(m.gd.raw.enemies)
+      .filter(e => e.acTypes?.length && e.acTypes.every(type => !m.crisis.allowedTypes.includes(type))).map(e => e.name.trim()));
+    assert.ok(enemies.every(e => !excluded.has(e.name)));
+    const shared = Object.values(m.gd.raw.enemies).filter(e => e.acTypes?.includes('DOT') && e.acTypes.includes('REBORN'));
+    assert.ok(shared.length);
+    for (const e of shared) assert.deepEqual(enemies.find(x => x.name === e.name)?.types, ['DOT']);
+    assert.ok(enemies.every(e => ['ELITE', 'NORMAL'].includes(e.rank) && (e.types.length || e.theme === theme)));
+    const extra = enemies.find(e => e.enemyKey.startsWith('enemy_is_'));
+    assert.ok(extra && m.gd.enemy(extra.enemyKey));
+    const row = rowFor(v, extra);
+    assert.ok(save(m, row).ok);
+    assert.equal(normalWaveFor(m).spawns[0].enemyKey, row.enemyKey);
+    const later = next(m, 8);
+    assert.equal(later.theme, theme);
+    assert.equal(later.rows.length, 0);
+    assert.equal(later.enemies.length, enemies.length);
+  }
+});
+
+test('upgrades stack on the abyss table, can be reclaimed and persist only within this match', () => {
+  const m = fixture();
+  next(m, 1);
+  assert.ok(adjust(m, 'hp', -1).error);
+  assert.ok(adjust(m, 'hp', 1).ok);
+  assert.ok(adjust(m, 'hp', 1).error);
+  assert.ok(adjust(m, 'hp', -1).ok);
+  assert.ok(adjust(m, 'constructor', 1).error);
+  assert.ok(adjust(m, 'hp', 2).error);
+  for (let r = 2; r <= 6; r++) next(m, r);
+  const v = crisisWaveView(m);
+  const e = v.enemies.find(x => !x.fly && x.rank === 'NORMAL');
+  assert.ok(save(m, rowFor(v, e)).ok);
+  for (const stat of ['hp', 'atk', 'def', 'res', 'aspd', 'speed']) assert.ok(adjust(m, stat, 1).ok);
+  const { mods } = normalWaveFor(m).spawns[0];
+  const base = m.gd.baseEnemyScale(6);
+  assert.equal(mods.hpMul, base.hpMul * 1.1);
+  assert.equal(mods.atkMul, base.atkMul * 1.05);
+  assert.equal(mods.defMul, 1.1);
+  assert.equal(mods.resAdd, 5);
+  assert.equal(mods.aspdAdd, (base.aspdAdd || 0) + 5);
+  assert.equal(mods.speedMul, base.speedMul * 1.05);
+  const h = makeBattle({ defs: { enemies: { [e.enemyKey]: m.gd.enemy(e.enemyKey) } }, content: 'none' });
+  const enemy = h.spawn(e.enemyKey, { mods });
+  assert.equal(enemy.base.res, m.gd.enemy(e.enemyKey).stats.res + 5);
+  assert.equal(next(m, 7).points, 1);
+  assert.equal(m.gd.enemyScale(7).resAdd, 5);
+  assert.deepEqual(fixture().gd.enemyScale(6), base);
+});
+
+test('a shared boss pool scales exactly once and departures re-project escort lanes', () => {
+  const m = fixture();
+  next(m, 13);
+  m.wave = null;
+  m.round = 14;
+  const bossId = 'boss_1';
+  const build = solo => bossWaveFor(m, [], buildBossWave(m.gd, m.rng, m.factions, 14, { solo, bossId }));
+  m.bossWaves = [{ players: ['p0'], wave: build(true) }, { players: ['p1', 'p2'], wave: build(false) }];
+  startCrisisWave(m);
+  const v = crisisWaveView(m);
+  const e = v.enemies.find(x => !x.fly && x.price === 1);
+  const row = { ...rowFor(v, e), routeIndex: v.routes.find(r => !r.fly && r.side === 'R').routeIndex };
+  assert.ok(save(m, row).ok);
+  const rngState = m.rng.state();
+  assert.ok(adjust(m, 'hp', 1).ok);
+  assert.ok(adjust(m, 'atk', 1).ok);
+  assert.equal(m.rng.state(), rngState);
+  assert.equal(bossHpFor(m, bossId, 3), Math.round(bossPoolHp(m.gd, bossId, 3) * 1.1));
+  for (const wave of [...m.bossWaves.map(x => x.wave), build(true)]) {
+    const leader = wave.spawns.find(s => s.tag === 'boss');
+    const escort = wave.spawns.find(s => !s.tag);
+    assert.equal(leader.mods.hpMul, undefined);
+    assert.equal(leader.mods.atkMul, m.gd.enemyScale(14).atkMul);
+    assert.equal(escort.mods.hpMul, m.gd.enemyScale(14).hpMul);
+    assert.equal(escort.enemyKey, e.enemyKey);
+    assert.notEqual(escort.routeIndex, leader.routeIndex);
+    assert.equal(wave.routes[escort.routeIndex].motion, 'WALK');
+  }
+});
+
+test('only final unrescued bounties and actual LP debits are credited once, and cash expires', () => {
+  for (const scenario of ['alone', 'synthetic', 'saved', 'escaped', 'timeout']) {
+    const m = fixture();
+    const v = next(m, 1);
+    const ps = m.players.get('p0');
+    const { enemyKey } = v.enemies.find(e => e.rank === 'NORMAL');
+    const leak = { enemyKey, tag: 'bounty', mods: { bountyId: 'b' }, sourcePlayerId: 'p0' };
+    ps.bounties.push({ id: 'b', card: { enemyKey, payout: 'kill', coin: 3 } },
+      { id: 'p', card: { enemyKey, payout: 'perfect', coin: 9 } });
+    m.lastResults.set('p0', { leaked: [leak, { ...leak, mods: { bountyId: 'p' } }, { ...leak, counted: false }] });
+    const plan = { leaked: [leak], helpers: [m.players.get('p1')] };
+    const unspawned = buildUniteWave(m.gd, [leak], 1, m.wave.timeLimit).spawns.map(({ time, sourcePlayerId, enemyKey, tag }) =>
+      ({ time, sourcePlayerId, enemyKey, tag }));
+    const result = {
+      synthetic: scenario === 'synthetic',
+      perPlayer: { p1: { leaked: [{ ...leak, uniteRuntime: true }, ...(scenario === 'escaped' ? [leak] : [])] } },
+      unspawned: scenario === 'timeout' ? unspawned : [],
+    };
+    if (scenario === 'alone') settleCrisisFunds(m, null, null);
+    else settleCrisisFunds(m, plan, result);
+    settleCrisisFunds(m, plan, result);
+    addCrisisLoss(m, 2);
+    addCrisisLoss(m, 1);
+    const second = next(m, 2);
+    assert.equal(second.bonus, scenario === 'saved' ? 3 : 6, scenario);
+    assert.equal(second.budget, second.base + second.bonus);
+    assert.equal(next(m, 3).bonus, 0, scenario);
+  }
+});
+
+test('a commander reconnect restores the draft. Real settlement pays the source bounty and clamps loss to remaining LP', t => {
+  const h = makeMatch({
+    data: getVersionData('act3autochess@V3_1_1'), modeId: 'mode_multi_abyss', difficulty: 'ABYSS', humans: 4,
+    crisis: { playerId: 'attack', name: 'Attack' }, fake: true,
+    script: b => b.round !== 1 ? {} : b.kind === 'normal' ? { leaks: { p_0: b.spawns.length } }
+      : { survivors: { p_0: b.spawns.filter(s => s.sourcePlayerId === 'p_0').length } },
+  }).start();
+  const { m } = h;
+  t.after(() => m.dispose());
+  h.toPrep(1);
+  const send = (op, playerId = 'attack') => m.handle(playerId, {
+    t: 'g.crisis', op: { matchId: m.crisis.id, round: m.round, ...op },
+  });
+  const v = crisisWaveView(m);
+  const e = v.enemies.find(x => x.rank === 'NORMAL' && !x.fly);
+  const row = rowFor(v, e);
+  const purchase = { action: 'save', rows: [row] };
+  assert.ok(send(purchase, 'p_0').error);
+  assert.ok(send(purchase).ok);
+  assert.ok(send({ action: 'adjust', stat: 'hp', delta: 1 }).ok);
+  assert.ok(send({ action: 'ready', ready: true }).ok);
+  const completed = crisisWaveView(m);
+  assert.equal(completed.spent, completed.budget);
+  assert.ok(completed.autoRows > 0);
+  assert.deepEqual(completed.rows[0], row);
+  assert.ok(send({ action: 'ready', ready: false }).ok);
+  m.onDisconnect('attack');
+  assert.ok(send({ action: 'save', rows: [] }).error);
+  const n = h.allTo('attack', 'm.crisis').length;
+  m.onReconnect('attack');
+  assert.equal(h.allTo('attack', 'm.crisis').length, n + 1);
+  const resumed = h.lastTo('attack', 'm.crisis');
+  assert.deepEqual(resumed.rows, [row]);
+  assert.equal(resumed.spent, 1);
+  assert.equal(resumed.points, 0);
+  assert.equal(resumed.upgrades.hp, 1);
+  assert.equal(h.allTo('p_0', 'm.crisis').length, 0);
+  const ps = h.ps('p_0');
+  ps.bounties.push({ id: 'b', card: { enemyKey: e.enemyKey, payout: 'kill', count: 1, coin: 3 }, roundsLeft: 1 });
+  ps.lp = 1;
+  h.toPrep(2);
+  assert.equal(crisisWaveView(m).bonus, 4); // 1 remaining LP, 3 bounty, no carry
+  assert.equal(crisisWaveView(m).lossBonus, 1);
+  assert.equal(crisisWaveView(m).bountyBonus, 3);
+  assert.ok(send({ ...purchase, round: 1 }).error);
+  h.toPrep(3);
+  assert.equal(crisisWaveView(m).bonus, 0);
+  assert.deepEqual(h.logs.error, []);
+});
+
+test('all final encounter layouts support every sold path in solo and pair form, without billing the leader', () => {
+  for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
+    for (const [bossId] of fixture(version).gd.bossWeights()) {
+      const m = fixture(version);
+      m.round = 14;
+      const build = solo => bossWaveFor(m, [], buildBossWave(m.gd, m.rng, m.factions, m.round, { solo, bossId }));
+      const pair = build(false);
+      const solo = build(true);
+      m.bossWaves = [{ players: ['p0'], wave: solo }, { players: ['p1', 'p2'], wave: pair }];
+      startCrisisWave(m);
+      const v = crisisWaveView(m);
+      assert.equal(v.base, budget(m.gd, pair));
+      assert.deepEqual(new Set(v.routes.map(r => r.fly)), new Set([false, true]));
+      for (const { routeIndex, fly } of v.routes) {
+        const e = v.enemies.find(x => x.fly === fly && x.price === 1);
+        assert.ok(save(m, { ...rowFor(v, e), routeIndex }).ok);
+        for (const { wave } of m.bossWaves) {
+          const s = wave.spawns.find(r => !r.tag);
+          assert.ok(s, version + ' ' + bossId);
+          assert.equal(wave.routes[s.routeIndex].motion, fly ? 'FLY' : 'WALK');
+          assert.ok(!wave.spawns.some(r => r.tag && r.routeIndex === s.routeIndex));
+        }
+      }
+    }
+  }
+});
+
+test('the maximum manual draft always leaves room for automatic reinforcements. Undo keeps R7 and its orders', () => {
+  for (const bonus of [0, 131, 394, 507]) {
+    const m = fixture();
+    next(m, 6);
+    addCrisisLoss(m, bonus);
+    next(m, 7);
+    assert.ok(edit(m, { action: 'theme', theme: '5' }).ok);
+    assert.ok(adjust(m, 'speed', 1).ok);
+    const v = crisisWaveView(m);
+    const e = v.enemies.find(x => x.price === 1 && x.enemyKey.startsWith('enemy_is_'));
+    const n = Math.min(v.budget - 1, v.maxRows);
+    const rows = Array.from({ length: n }, (_, i) => ({ ...rowFor(v, e), time: i / 2 }));
+    assert.ok(save(m, ...rows).ok);
+    const draft = crisisWaveView(m);
+    assert.equal(draft.spent, n);
+    assert.ok(save(m, ...rows, ...Array(v.maxRows - n + 1).fill(rows[0])).error);
+    finalizeCrisisWave(m);
+    const final = crisisWaveView(m);
+    assert.equal(final.spent, final.budget);
+    assert.deepEqual(final.rows.slice(0, n), rows);
+    assert.equal(final.autoRows, final.rows.length - n);
+    assert.ok(final.rows.length <= 60 && final.autoRows > 0);
+    assert.ok(final.rows.reduce((s, r) => s + r.count, 0) <= final.maxUnits);
+    assert.ok(final.rows.every(r => r.time + (r.count - 1) * r.interval < final.timeLimit));
+    finalizeCrisisWave(m);
+    assert.deepEqual(crisisWaveView(m), final);
+    restoreCrisisWave(m);
+    assert.deepEqual(crisisWaveView(m), draft);
+    finalizeCrisisWave(m);
+    assert.deepEqual(crisisWaveView(m), final);
+  }
+});

@@ -132,7 +132,7 @@ export class MatchBoss {
         round: this.round,
         stageId: this.stageId,
         rect: { ...GEO.BOSS_RECT },
-        timeLimit: Infinity,
+        timeLimit: this.crisis ? this.gd.combatTimeLimit(this.round) : Infinity,
         players: inputs,
         spawns: this._sanitizeSpawns(spawns),
         routes: wave.routes,
@@ -164,7 +164,7 @@ export class MatchBoss {
     this.bossOvertimeStartReal = team.length > 1 && team.some((p) => p.isBot)
       ? this.gd.bossOvertimeAfterReal : (levelTime || this.gd.bossOvertimeAfterReal);
     this.deadline = this.sched.instant || !levelTime ? 0 : onClock(levelTime);
-    this.overtimeAt = this.sched.instant ? 0 : onClock(this.bossOvertimeStartReal);
+    this.overtimeAt = this.sched.instant || this.crisis ? 0 : onClock(this.bossOvertimeStartReal);
     if (this.clientCombat) { this._startFinalClient(hidden, restart); return; }
     this._defaultWatch();
     this.markPublic();
@@ -646,7 +646,7 @@ export class MatchBoss {
         else if (elapsed > 0) field.battle.emit?.('unitedStand', { playerId, elapsed });
       }
     } else {
-      this._applyOvertime(runner.time);
+      if (!this.crisis) this._applyOvertime(runner.time);
       if (this.teamLp <= 0 && this.bossPool.hp > 0) this._startUnitedStand(runner);
     }
     if (this.bossPool && this.bossPool.ops && this._finalEnding !== 'forced') {
@@ -669,6 +669,7 @@ export class MatchBoss {
     // the end condition the server registered first decides (client-side combat: _endFinal — pool 0 → victory, team LP 0
     // → defeat); a boss field's final result may never turn a defeat into a victory (user playtest #6 item 5)
     let victory = this._finalEnding ? this._finalEnding === 'cleared' : this.bossPool.hp <= 0;
+    if (this.crisis && this.teamLp <= 0) victory = false;
     for (const f of this.fields) {
       const res = resultOf(f);
       this._collectSimErrors(f, res);

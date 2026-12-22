@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { DATA_DIR, ROOT, getVersionData } from '../server/data.js';
 import { versionById } from '../shared/versions.js';
 import { createStaticHandler } from '../server/http/static.js';
+import { createDataStore } from '../public/js/data.js';
 import { projectCodex } from '../public/js/screens/rogueCodex.js';
 
 test('rogue codex HTTP serves only enabled third-season minima and revalidates local art', async (t) => {
@@ -28,7 +29,7 @@ test('rogue codex HTTP serves only enabled third-season minima and revalidates l
   t.after(() => srv.close());
   await once(srv, 'listening');
   const get = (url, opts) => fetch('http://127.0.0.1:' + srv.address().port + url, opts);
-  for (const url of ['/server/rogue/roster.json', '/data/rogue/roster.json', '/api/rogue-codex/roster.json',
+  for (const url of ['/server/rogue/roster.json', '/server/rogue/damage.json', '/data/rogue/roster.json', '/api/rogue-codex/roster.json',
     '/api/rogue-codex/act2autochess.json', '/api/rogue-codex/act3autochess@V3_1_1.json']) {
     const res = await get(url);
     assert.equal(res.status, 404, url);
@@ -72,4 +73,25 @@ test('the selected record is shared by native aliases without merging localized 
   assert.equal(byNativeKey.get('c').stats.atk, 900);
   assert.equal(all[2].name, '丙');
   assert.equal(local.stats.atk, 900);
+});
+
+test('an explicit wave supplies UI lookups for the right half without changing the installed roster', () => {
+  const ui = createDataStore();
+  const upper = 'act3autochess@V3_1';
+  const lower = 'act3autochess@V3_1_1';
+  const native = { key: 'enemy_abc', stats: { maxHp: 111 } };
+  const content = id => ({ id, values: { config: { version: { id } }, enemies: { [native.key]: native } } });
+  const extra = { key: 'enemy_is_abc', sourceVersion: upper, stats: { maxHp: 99 } };
+  const remember = record => ui.rememberWaveEnemies([{ enemyKey: record.key, rogueRecord: record }]);
+  remember(extra);
+  ui.setContent(content(lower));
+  assert.equal(ui.lookup('enemies', extra.key), null);
+  ui.setContent(content(upper));
+  remember({ ...extra, key: native.key });
+  assert.equal(ui.lookup('enemies', extra.key), extra);
+  assert.equal(ui.lookup('enemies', native.key), native);
+  assert.equal(ui.lookupRaw('enemies', extra.key), null);
+  assert.deepEqual(ui.list('enemies'), [native]);
+  ui.clearWaveEnemies();
+  assert.equal(ui.lookup('enemies', extra.key), null);
 });

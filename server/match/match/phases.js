@@ -4,6 +4,8 @@
 // a normal wave or the boss pairing — planned before the players' round start).
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { startCrisisWave } from '../crisisWave.js';
+import { openCrisisLeader } from '../crisis.js';
 import { LAST_KNIGHT, KNIGHT_BOND } from '../../../shared/lastKnight.js';
 import { PHASE, ERR } from '../../../shared/constants.js';
 import { BELLONE } from '../../../shared/bellone.js';
@@ -116,6 +118,7 @@ export class MatchPhases {
   }
 
   maybeEndInfo() {
+    if (this.crisis && this.crisis.step !== 'play') return;
     if (this.phase !== PHASE.INFO_CHECK || this.setupVote || this._infoAdvanceTimer) return;
     if (this.order.every((p) => p.isBot || p.left || p.infoReady)) {
       this.setDeadline(0);
@@ -360,7 +363,7 @@ export class MatchPhases {
     const knight = this.order.find(ps => ps.bandId === LAST_KNIGHT);
     if (knight) {
       knight.renown = 6;
-      if (this.disabledBonds.includes(KNIGHT_BOND) || this.staticInactiveBonds.includes(KNIGHT_BOND)) {
+      if (!this.crisis && (this.disabledBonds.includes(KNIGHT_BOND) || this.staticInactiveBonds.includes(KNIGHT_BOND))) {
         this.gd.modeInactiveBonds.delete(KNIGHT_BOND);
         this.staticInactiveBonds = this.staticInactiveBonds.filter(b => b !== KNIGHT_BOND);
         this._rebuildDraftPool(this.disabledBonds.filter(b => b !== KNIGHT_BOND));
@@ -504,7 +507,11 @@ export class MatchPhases {
     // Every round, including boss rounds. [ASSUMED] Expire nonblocking windows at the next round.
     for (const w of this.offerWin) this._closeOffer(w);
     this.offersDispose(); // A test-console round jump must discard the older continuation too.
-    const step = () => { this._startRoundAfterOffers(r); afterStart?.(); };
+    const begin = () => { this._startRoundAfterOffers(r); afterStart?.(); };
+    const step = () => {
+      if (this.crisis && r === this.gd.bossRound && !this.bossId) openCrisisLeader(this, begin);
+      else begin();
+    };
     if (this.openOfferWindow('battleCheck', r) !== 'open') { step(); return; }
     this._offerResume = step;
   }
@@ -545,6 +552,7 @@ export class MatchPhases {
     } else {
       this.wave = buildNormalWave(this.gd, this.rngWaves, this.factions, r);
     }
+    if (this.crisis) { this.crisis.ready = false; startCrisisWave(this); }
     for (const ps of alive) ps.startRound(r);
     for (const ps of alive) this.dispatch(ps, 'onRoundStart', { round: r });
     // an eliminated player's pending 信标 gift still goes to its teammate (effects flagged afterElimination; GitHub #86)

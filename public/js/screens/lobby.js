@@ -50,7 +50,8 @@ import { TestMark } from '../ui/testConsole.js';
 import { ResumeMatchButton } from '../ui/resumeMatch.js';
 import { AccountDialog, AdminPanel } from '../ui/adminPanel.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
-import { DIFFICULTIES, DIFFICULTY_NAMES, DIFFICULTY_COLORS, ROOM_CODE_LEN, MAX_SEATS, spectatorSeatLimit, modeIdFor, ERR } from '../../../shared/constants.js';
+import { roomDifficulties } from '../../../shared/versions.js';
+import { DIFFICULTIES, ROOM_DIFFICULTIES, DIFFICULTY_NAMES, DIFFICULTY_COLORS, ROOM_CODE_LEN, MAX_SEATS, spectatorSeatLimit, modeIdFor, ERR } from '../../../shared/constants.js';
 import { html, confirmDialog, Button, Icon, MicroLabel, Modal, PingPill, Spinner, DifficultyIcon, TextField } from '../ui/components.js';
 import { Sprite, Img } from '../ui/gameComponents.js';
 import { uiUrl, medalIconUrl } from '../ui/assetUrls.js';
@@ -154,6 +155,11 @@ const MODE_CARDS = [
  * @returns {{ code: string, desc: string, effects: string[], rounds: number, hidden: boolean, stageNote: string }}
  */
 export function difficultyInfo(roomMode, difficulty) {
+  if (roomMode === 'coop' && difficulty === 'CRISIS') {
+    const abyss = difficultyInfo('coop', 'ABYSS');
+    return { ...abyss, code: 'AC-MP-5', hidden: false, desc: t('四名卫戍队员迎战一名敌方指挥官'),
+      effects: [t('双方先禁用盟约或敌人'), t('每回合布置 80 秒，作战 120 秒')] };
+  }
   const fallback = MODE_TEXT[roomMode === 'solo' ? 'single' : 'multi'][difficulty] || { code: '', desc: '', effects: [] };
   // modeIdFor() lower-cases the difficulty: never call it with a value the server did not validate.
   const m = DIFFICULTIES.includes(difficulty) ? getMode(modeIdFor(roomMode, difficulty)) : null;
@@ -653,6 +659,7 @@ function ProtocolArt({ difficulty, season = null }) {
   // 规程: its season key art (the 乌萨斯 monument) where 盟约 shows Rhodes Island's 选择模拟协议 picture, when extracted
   const reg = season === REGULATION ? localAsset(REGULATION_ART, 'bg_season_on') : null;
   if (reg) return html`<div class="proto-reg-art" data-difficulty=${difficulty}><img src=${reg} alt="" /></div>`;
+  if (difficulty === 'CRISIS') difficulty = 'ABYSS';
   return html`<${ProtocolScene} difficulty=${difficulty} art=${uiUrl(data.get('assets'), `modeChoice/${PROTOCOL_ART[difficulty]}_rhodes_island`)} />`;
 }
 
@@ -767,7 +774,8 @@ export function regRows(roomMode, ladder, difficulties) {
       return { id: m.id, name: info.name, color: info.color, difficulty: typeof m.difficulty === 'string' ? m.difficulty : info.difficulty, code: info.code, info };
     });
   }
-  return DIFFICULTIES.filter((d) => difficulties.includes(d)).reverse().map((d) => {
+  const order = roomMode === 'coop' ? ROOM_DIFFICULTIES : DIFFICULTIES;
+  return order.filter((d) => difficulties.includes(d)).reverse().map((d) => {
     const info = difficultyInfo(roomMode, d);
     return { id: d, name: t(DIFFICULTY_NAMES[d]), color: DIFFICULTY_COLORS[d], difficulty: d, code: info.code, info };
   });
@@ -833,7 +841,7 @@ export function RegulationProtocol({ roomMode, difficulty, onDifficulty, onClose
     e.currentTarget.parentElement?.querySelector(`.rp-row[data-mode="${next.id}"]`)?.focus();
   };
   const label = action || t('开始模拟');
-  const sceneD = DIFFICULTIES.includes(glyph) ? glyph : 'FUNNY';
+  const sceneD = glyph === 'CRISIS' ? 'ABYSS' : DIFFICULTIES.includes(glyph) ? glyph : 'FUNNY';
   const goArt = localAsset(OUTER, 'confirm_btn_bg');
   const off = sel?.info?.offBonds || [];
   return html`<${Modal} open=${true} onClose=${onClose} class="proto proto--reg" veilClass="proto-veil" cover="full">
@@ -846,7 +854,7 @@ export function RegulationProtocol({ roomMode, difficulty, onDifficulty, onClose
       </header>
       <div class="rp-main">
         <section class="rp-stage" aria-hidden="true">
-          <div key=${`${glyph}:${color}`} class="rp-stage__pic"><${RegHolo} difficulty=${glyph}
+          <div key=${`${glyph}:${color}`} class="rp-stage__pic"><${RegHolo} difficulty=${glyph === 'CRISIS' ? 'ABYSS' : glyph}
             fallbackArt=${uiUrl(data.get('assets'), `modeChoice/${PROTOCOL_ART[sceneD]}_rhodes_island`)} /></div>
         </section>
         <section class="rp-side">
@@ -980,7 +988,7 @@ export function LobbyScreen() {
   useData('config', 'assets', 'local');
   const [difficulty, setDifficulty] = useState(() => {
     const d = loadPref('lobby.difficulty', 'FUNNY');
-    return DIFFICULTIES.includes(d) ? d : 'FUNNY';
+    return ROOM_DIFFICULTIES.includes(d) ? d : 'FUNNY';
   });
   // 「不限时」 for the next timed solo (DESIGN §35.23.10; default off). The room's 模拟设置 is the authority once the
   // room exists; this pref is what the lobby card and the create message say before that.
@@ -1031,7 +1039,7 @@ export function LobbyScreen() {
   // null while that version's data is not on screen: the card states no time rule and the dialog hides the switch
   const soloTimed = soloTimedOf(versionLoading ? null : cfg, version);
   const solo = offeredDifficulties(versionLoading ? null : cfg, 'solo');
-  const coop = offeredDifficulties(versionLoading ? null : cfg, 'coop');
+  const coop = roomDifficulties(version, 'coop', offeredDifficulties(versionLoading ? null : cfg, 'coop'));
   const shownSolo = fallbackDifficulty(solo, difficulty);
   const shownCoop = fallbackDifficulty(coop, difficulty);
   const ladder = ladderModes(versionLoading ? null : cfg, 'solo');

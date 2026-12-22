@@ -66,6 +66,15 @@ export function versionById(id) {
 }
 
 /**
+ * Room-only variants are added after looking up the official modes. 危机降临 needs 规程's coop 终极模拟.
+ * @param {string} version @param {string} mode @param {readonly string[]} offered
+ */
+export function roomDifficulties(version, mode, offered) {
+  return mode === 'coop' && versionById(version)?.season === 'act3autochess' && offered.includes('ABYSS')
+    ? [...offered, 'CRISIS'] : offered;
+}
+
+/**
  * The file-system name of a version: the last segment of its dir, or its id for the default ('act2autochess').
  * @param {OfficialVersion} entry
  * @returns {string}

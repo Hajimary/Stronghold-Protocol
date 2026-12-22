@@ -6,6 +6,9 @@ import { createRng, deriveSeed } from '../sim/rng.js';
 import { bossPairSalt, bossPoolHp, pairPlayers } from './finalAssault.js';
 import { buildNormalWave, buildBossWave, classOf, isFlyKey, previewInfo, roundMods } from './waves.js';
 import { OK, fail } from './match/common.js';
+import { rogueBattleEnemies, standalone } from '../rogue/battle.js';
+import { projectRows } from './waveRoutes.js';
+import { crisisBossWave, crisisBossHp } from './crisisWave.js';
 
 const pending = new WeakMap();
 const active = new WeakMap();
@@ -13,7 +16,6 @@ const active = new WeakMap();
 const bossTotals = new WeakMap();
 // [ASSUMED] Leave headroom for both rounds' combined damage under the 1e13 report limit.
 const MAX_BOSS_HP = 1e12;
-const partKeys = new WeakMap();
 const multipliers = ['hpMul', 'atkMul', 'defMul', 'resMul', 'speedMul'];
 const rowKeys = ['enemyKey', 'count', 'time', 'interval', 'routeIndex'];
 const rowOf = ({ enemyKey, count, time, interval, routeIndex }) => ({ enemyKey, count, time, interval, routeIndex });
@@ -21,25 +23,6 @@ const defaults = round => ({ scaleRound: round, hpMul: 1, atkMul: 1, defMul: 1, 
 const within = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
 const exact = (v, keys) => !!v && typeof v === 'object' && !Array.isArray(v)
   && Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v, k));
-
-// Season tables also list friendly summons and scripted boss attachments as direct
-// references (effect exclusions or branch entries). They cannot take an independent lane.
-const attached = new Set([
-  'enemy_9012_acloon', 'enemy_9024_acsgnt', 'enemy_9025_aclts', 'enemy_9026_acltm', 'enemy_9038_achest',
-  'enemy_9016_acstmr', 'enemy_9027_acfnca', 'enemy_9028_acfncb',
-]);
-
-function standalone(gd, key, enemy) {
-  if (!enemy || enemy.hitArea || enemy.tokenOnly || attached.has(key)) return false;
-  if (!partKeys.has(gd)) {
-    const keys = new Set();
-    for (const wave of Object.values(gd.raw.waves || {})) {
-      for (const s of wave.spawns || []) if (s.tag === 'part') keys.add(s.key ?? s.enemyKey);
-    }
-    partKeys.set(gd, keys);
-  }
-  return !partKeys.get(gd).has(key);
-}
 
 // The editor may add a copy of a small leader. The actual encounter and its lanes stay fixed.
 function fixed(gd, s) {
@@ -54,6 +37,12 @@ function catalogue(gd) {
     // inactiveEnemies limits random generation. notCountInTotal controls scoring only.
     enemies.push({ enemyKey, name: typeof e.name === 'string' ? e.name : enemyKey, fly: isFlyKey(gd, enemyKey),
       elite: e.rank === 'ELITE', leader: e.rank === 'BOSS' });
+  }
+  const index = new Map(enemies.map(e => [e.enemyKey, e]));
+  for (const extra of rogueBattleEnemies(gd)) {
+    const previous = index.get(extra.enemyKey);
+    if (previous) previous.themes = extra.themes;
+    else enemies.push({ ...extra, imported: true });
   }
   return enemies;
 }
@@ -85,23 +74,6 @@ function lanes(gd, wave, boss) {
   return routes.sort((a, b) => Number(!!a.onlyEnemy) - Number(!!b.onlyEnemy));
 }
 
-// The same group can switch between a pair and a solo template after another player leaves.
-// Resolve both layouts before accepting the save, so a re-pair cannot send a unit down a boss-only path.
-function projectRows(rows, source, routes) {
-  const mapped = [];
-  for (const row of rows) {
-    const src = source.find(r => r.routeIndex === row.routeIndex);
-    const similar = r => r.fly === src.fly && r.onlyEnemy === src.onlyEnemy && r.gate === src.gate;
-    const sameSide = r => similar(r) && r.side === src.side;
-    const index = source.filter(sameSide).indexOf(src);
-    const choices = routes.filter(sameSide);
-    const lane = choices[index] ?? choices[0] ?? routes.find(similar) ?? routes.find(r => r.fly === src.fly && !r.onlyEnemy);
-    if (!lane) return null;
-    mapped.push({ ...row, routeIndex: lane.routeIndex });
-  }
-  return mapped;
-}
-
 // The most recently saved anchor wins if two previously separate groups are paired together.
 function planFor(plans, players) {
   let result;
@@ -120,7 +92,10 @@ function nextField(m, ps) {
     hidden ? null : m.bossPairs).find(g => g.includes(ps)) : [ps];
   if (!players) return null;
   const rng = m.rngWaves.clone();
-  const bossId = hidden ? m.hiddenBossId : m.bossId;
+  // An R13 preview precedes the commander’s R14 choice. Use a legal provisional
+  // template and project explicit edits to all remaining leaders on save.
+  const bossId = hidden ? m.hiddenBossId : m.bossId ?? m.crisis?.bosses?.[0];
+  if (m.crisis && (m.crisis.step !== 'play' || (boss && !bossId))) return null;
   const solo = m.isSolo || players.length === 1;
   const wave = boss ? buildBossWave(gd, rng, m.factions, round, { bossId, solo }) : buildNormalWave(gd, rng, m.factions, round);
   if (!wave.templateId || !wave.routes.length) return null;
@@ -143,10 +118,11 @@ function fieldView(m, field) {
       return { round: r, hpMul, atkMul, speedMul, aspdAdd };
     });
   return {
-    round, boss, difficulty: gd.difficulty, edited: !!plan || hp !== null, curve, scale: plan ? { ...plan.scale } : defaults(round),
+    round, boss, difficulty: m.crisis ? 'CRISIS' : gd.difficulty, edited: !!plan || hp !== null, curve, scale: plan ? { ...plan.scale } : defaults(round),
     ...(boss ? { bossHealth: {
       name: gd.boss(field.bossId)?.name || field.bossId,
-      defaultHp: bossPoolHp(gd, field.bossId, m.alivePlayers().length),
+      ...(m.crisis && !m.bossId ? { provisional: true } : {}),
+      defaultHp: crisisBossHp(m, bossPoolHp(gd, field.bossId, m.alivePlayers().length)),
       hp, maxHp: MAX_BOSS_HP,
     } } : {}),
     rows: plan ? plan.layouts.get(wave.templateId).map(rowOf) : wave.spawns.filter(s => !fixed(gd, s)).map(rowOf),
@@ -180,7 +156,7 @@ function validRows(rows, view) {
 
 /** An explicit total already includes every field and player. Never apply a headcount factor to it. */
 export function bossHpFor(m, bossId, aliveCount, round = m.round) {
-  return bossTotals.get(m)?.get(round) ?? bossPoolHp(m.gd, bossId, aliveCount);
+  return bossTotals.get(m)?.get(round) ?? crisisBossHp(m, bossPoolHp(m.gd, bossId, aliveCount));
 }
 
 function editBossHp(m, ps, op) {
@@ -213,8 +189,11 @@ export function editWave(m, ps, op) {
     const rows = op.rows.map(rowOf);
     const layouts = new Map([[field.wave.templateId, rows]]);
     if (field.boss && !m.isSolo) {
-      const alt = buildBossWave(m.gd, m.rngWaves.clone(), m.factions, field.round, { bossId: field.bossId, solo: !field.solo });
-      if (alt.templateId !== field.wave.templateId) {
+      const leaders = m.crisis && !m.bossId ? m.crisis.bosses : [field.bossId];
+      for (const bossId of leaders) for (const solo of [false, true]) {
+        if (bossId === field.bossId && solo === field.solo) continue;
+        const alt = buildBossWave(m.gd, m.rngWaves.clone(), m.factions, field.round, { bossId, solo });
+        if (layouts.has(alt.templateId)) continue;
         const projected = projectRows(rows, view.routes, lanes(m.gd, alt, true));
         if (!projected) return fail('INVALID_EDIT');
         layouts.set(alt.templateId, projected);
@@ -284,7 +263,9 @@ function applyPlan(m, wave, plan) {
 
 export function normalWaveFor(m, ps) {
   const plan = ps && active.get(m)?.get(ps.playerId);
-  if (!plan || !m.wave) return m.wave;
+  if (!m.wave) return m.wave;
+  if (!plan) return m.crisis?.wave?.normal ?? m.wave;
+  if (m.crisis) return applyPlan(m, m.wave, plan); // upgrades can change during prep
   // Like m.wave, this shared template is read-only. Personal additions are built anew in each field.
   plan.normalWave ??= applyPlan(m, m.wave, plan);
   return plan.normalWave;
@@ -292,7 +273,9 @@ export function normalWaveFor(m, ps) {
 
 export function bossWaveFor(m, players, wave) {
   const plan = planFor(active.get(m), players);
+  if (m.crisis) return crisisBossWave(m, wave, plan && (source => applyPlan(m, source, plan)));
   return plan ? applyPlan(m, wave, plan) : wave;
 }
 
-export const waveModelKey = (m, ps) => active.has(m) && ps ? '|' + ps.playerId : '';
+export const waveModelKey = (m, ps) => (active.has(m) && ps ? '|' + ps.playerId : '')
+  + (m.crisis?.wave ? '|crisis:' + m.crisis.wave.revision : '');

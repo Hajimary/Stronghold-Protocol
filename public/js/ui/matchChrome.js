@@ -81,12 +81,19 @@ export function ExitModal({ open, onClose, solo, onAway }) {
   // a spectator seat (community report #26) only leaves its seat: nothing of the match is given up
   const spectator = useStore((s) => isSpectating(s.room, s.me.playerId));
   const observing = useStore((s) => !!s.room?.adminObserverId);
+  const commander = useStore((s) => !!s.match.public?.crisis && s.match.public.crisis.playerId === s.me.playerId);
   const quit = async () => {
     setBusy('quit');
     await quitMatch();
     setBusy(null);
     onClose();
   };
+  if (commander) {
+    return html`<${Modal} open=${open} onClose=${onClose} tone="red" title=${t('离开模拟')} width="6.8rem"
+      actions=${html`<${Button} variant="secondary" onClick=${onClose}>${t('取消')}<//>
+        <${Button} variant="danger" loading=${busy === 'quit'} onClick=${quit}>${t('放弃模拟')}<//>`}>
+      <p>${t('指挥官放弃模拟后，卫戍方立即获胜。')}</p><//>`;
+  }
   if (spectator) {
     return html`<${Modal} open=${open} onClose=${onClose} tone="red" title=${t('离开观战')} micro="LEAVE SPECTATING" width="6.8rem"
       actions=${html`<${Button} variant="secondary" onClick=${onClose}>${t('取消')}<//>

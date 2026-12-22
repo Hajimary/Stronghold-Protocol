@@ -7,6 +7,7 @@ import { PHASE, GEO } from '../../../shared/constants.js';
 import { deriveSeed } from '../../sim/rng.js';
 import { personalAdditions, withBounties } from '../waves.js';
 import { normalWaveFor } from '../adminWave.js';
+import { withRogueRecords } from '../../rogue/battle.js';
 import { planUnite } from '../unite.js';
 import { FieldRunner, DeadBattle } from '../fields.js';
 import { DELAYS, applyTempLayers, matchBattleOptions } from './common.js';
@@ -39,9 +40,11 @@ export class MatchCombat {
       if (ownerPlayerId && spec.ownerPlayerId == null) spec.ownerPlayerId = ownerPlayerId;
       const coins = spec.bounty && typeof spec.bounty === 'object' ? Math.trunc(Number(spec.bounty.coins) || 0) : 0;
       if (coins > 0 && spec.mods.bountyId == null && spec.mods.bountyCoins == null) spec.mods.bountyCoins = coins;
+      // Only the server's catalog can provide battle definitions.
+      if (Object.hasOwn(spec, 'rogueRecord')) delete spec.rogueRecord;
       out.push(spec);
     }
-    return out;
+    return withRogueRecords(this.gd, out);
   }
 
   _normalBattle(ps) { return this.newBattle(this._normalOpts(ps)); }

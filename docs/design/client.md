@@ -1673,3 +1673,13 @@ The personal report and peak record use two rows of five slots, expanding to six
 Both forms of 少主 and 军师 show six equipment slots in two rows. Details and history replay show all equipped
 items for these units, including duplicates. Visible bonds are no longer limited to six. Stored full records
 allow 32 bonds and retain up to six items per Bellone unit. Existing history compaction rules still apply.
+
+### 危机降临（§37.494）
+
+第三期上半、下半的同盟模拟各加一项紫色的第五难度。手动房把创建者放在 P5，前四席为卫戍。进入匹配时全员显示待分配，满五人或全体同意提前开局后，从真人中随机指定一名指挥官。卫戍可用 AI 补齐，指挥官必须是真人。仍有五人时不能切换到只容纳四人的玩法。
+
+开局各自在两个列表中各选五项，提交后锁定。卫戍方按真人投票决定禁用的领袖和特训类型。敌方选择的盟约沿用终极模拟的干员禁用规则，确认本局信息时显示受影响的干员。第 14 回合选定领袖前，简报不显示猜测的领袖。匹配结果和战斗时钟沿用标准消息，战斗顶部显示本局难度，卫戍整备时可见敌方准备状态。
+
+指挥界面使用独立的禁选、整备与结算视图。整备页显示本轮预算拆分、可用特训与主题、每批的路线缩略图、出场秒数、间隔及六项属性。服务器确认后再显示变更，取消准备退回自动补怪前的手动编队。第 7 回合起可确认一个主题，全局不可更换。作战时复用观战画面，可切换卫戍战场。断线重连恢复指挥状态。主动退出需确认由卫戍方获胜。
+
+管理员「修改下一回合」的三期候选可按五个主题及领袖筛选，并可用原始敌人编号搜索。图鉴条目只随明确的部署传入战场。战斗贴图缺失时沿用客户端通用显示。第 13 回合预排终局会标明领袖待选，保存的批次随领袖与单双人战场映射路线。

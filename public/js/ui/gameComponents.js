@@ -175,7 +175,7 @@ export function UnitThumb({ kind = 'chess', id, golden, size = 'md', tier, showT
     name = tk?.name || '';
   } else if (kind === 'enemy') {
     const e = data.lookup('enemies', id);
-    src = enemyIconUrl(m, id);
+    src = enemyIconUrl(m, id) || (e?.sourceKey && (enemyIconUrl(m, e.iconId) || enemyIconUrl(m, e.sourceKey)));
     name = e?.name || '';
   }
   const glyph = [...(name || '?')][0] || '?';

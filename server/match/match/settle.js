@@ -3,6 +3,7 @@
 // view carries) and RESULT (finish: m.result to every human still here, onEnd).
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { settleCrisisFunds, addCrisisLoss } from '../crisisWave.js';
 import { PHASE } from '../../../shared/constants.js';
 import { UNITED, applyUnitedLoss } from '../../../shared/united.js';
 import { youngLoss } from '../../../shared/bellone.js';
@@ -25,6 +26,7 @@ export class MatchSettle {
     const cap = this.gd.lpCapPerRound;
     // a 联防 battle that could not run at all (synthetic result) must not wipe the leakers' losses: charge their own leaks
     const uniteRan = !!(plan && uniteResult && !uniteResult.synthetic);
+    if (this.crisis) settleCrisisFunds(this, plan, uniteResult);
     const survivors = uniteRan ? uniteSurvivors(plan, uniteResult) : null;
     // The 联防's outcome as data for the SETTLE view (m.public.uniteResult, views.js; GitHub #235, PR #112 by @Convey123):
     // each client pops the official result box from it (ui/gameLogic/phases.js uniteResultBox) — `through` = the leakers'
@@ -53,6 +55,7 @@ export class MatchSettle {
       const shared = ps.bandId === UNITED && uniteRan && plan.helpers.includes(ps) ? this.uniteResultView?.through || 0 : 0;
       const loss = applyUnitedLoss(ps, Math.min(cap, leakers + shared) + youngLoss(ps, r) + youngLoss(ps, up));
       if (this.uniteResultView) this.uniteResultView.losses[ps.playerId] = loss;
+      if (this.crisis) addCrisisLoss(this, Math.min(Math.max(0, ps.lp), loss));
       ps.lp -= loss;
       ps.stats.lpLost += loss;
       ps.stats.leaks += counted;
@@ -170,6 +173,10 @@ export class MatchSettle {
       result.test = true;
       result.testActions = this.testActions;
       if (this.testReplayable === false) result.testReplayable = false;
+    }
+    if (this.crisis) {
+      result.difficulty = 'CRISIS';
+      result.crisis = { playerId: this.crisis.playerId, name: this.crisis.name, defenderVictory: !!victory };
     }
     this.lastResultMsg = result;
     this.markPublic();

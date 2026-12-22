@@ -26,7 +26,7 @@ export function RegModeGlyph({ kind, class: cls = '' }) {
 }
 
 /** Which glyph a difficulty draws (入门协议's TRAINING has no row here: its rook stands in). */
-const GLYPH_KIND = { FUNNY: 'FUNNY', TRAINING: 'FUNNY', FAST: 'FAST', NORMAL: 'NORMAL', HARD: 'HARD', ABYSS: 'ABYSS' };
+const GLYPH_KIND = { FUNNY: 'FUNNY', TRAINING: 'FUNNY', FAST: 'FAST', NORMAL: 'NORMAL', HARD: 'HARD', ABYSS: 'ABYSS', CRISIS: 'ABYSS' };
 
 /** The rook of 标准模拟 (crown with three merlons, neck, body, collar, bell, base). */
 const ROOK = 'M36 6h7v6h4V6h6v6h4V6h7v14H36zM35 22h30l-4 6H39zM40 30h20l3 32H37zM33 64h34v6H33zM31 72h38l5 10H26zM22 84h56v9H22z';

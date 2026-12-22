@@ -51,7 +51,7 @@ import { createRng } from './rng.js';
 import { Grid } from './grid.js';
 import { ProjectileSystem } from './projectiles.js';
 import { remainingDistance } from './ai.js';
-import { toDataSource, normalizeRoute, normalizeStage } from './simdata.js';
+import { toDataSource, withWaveEnemies, normalizeRoute, normalizeStage } from './simdata.js';
 import { installContent } from './content/index.js';
 import { BattlePlayers } from './battle/players.js';
 import { BattleLifecycle } from './battle/lifecycle.js';
@@ -86,7 +86,7 @@ export class Battle {
     this.recordEvents = opts.recordEvents !== false;
     /** When false the battle only ends by time limit / boss pool / forceEnd (tests, sandboxes). */
     this.autoFinish = opts.autoFinish !== false;
-    this.data = toDataSource(opts.data);
+    this.data = withWaveEnemies(toDataSource(opts.data), opts.spawns);
     let stage = opts.stage ?? (opts.stageId ? this.data.getStage(opts.stageId) : null);
     if (stage && !stage._norm) stage = normalizeStage(stage.id ?? opts.stageId, stage);
     this.stage = stage || { id: 'empty', rows: [], devices: [] };

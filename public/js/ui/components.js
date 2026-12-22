@@ -1031,6 +1031,7 @@ export function PingPill({ ms, online = true, class: cls }) {
 export function DifficultyIcon({ difficulty, class: cls }) {
   useData('assets');
   const [badSrc, setBadSrc] = useState(null);
+  if (difficulty === 'CRISIS') { difficulty = 'ABYSS'; cls = cx('dicon--crisis', cls); }
   const ui = DIFFICULTY_NAMES[difficulty] ? data.get('assets')?.ui : null;
   const src = ui && typeof ui === 'object' ? ui[`modeIcon/mode_${String(difficulty).toLowerCase()}_icon`] : null;
   if (typeof src === 'string' && src && badSrc !== src) {

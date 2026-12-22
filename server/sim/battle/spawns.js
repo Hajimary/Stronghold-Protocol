@@ -79,7 +79,7 @@ export class BattleSpawns {
   }
 
   /**
-   * Spawn an enemy now. opts: { routeIndex, route, pos:[r,c], mods:{hpMul,atkMul,defMul,resMul,speedMul,aspdAdd,roundEnemyExcludeEffect}, tag,
+   * Spawn an enemy now. opts: { routeIndex, route, pos:[r,c], mods:{hpMul,atkMul,defMul,resMul,resAdd,speedMul,aspdAdd,roundEnemyExcludeEffect}, tag,
    * sourcePlayerId, ownerPlayerId, bounty:{coins,ownerPlayerId}, countInTotal, inTotal }
    */
   spawnEnemy(enemyKey, opts = {}) {
@@ -119,7 +119,7 @@ export class BattleSpawns {
       id: ++this._idSeq, side: 'enemy', kind: 'enemy', def, defId: def.key ?? enemyKey, name: def.name,
       x: start[1], y: start[0], motion: def.motion,
       base: {
-        maxHp: def.maxHp * mm(round.hpMul, true), atk: def.atk * mm(round.atkMul), def: def.def * mm(m0.defMul), res: def.res * mm(m0.resMul),
+        maxHp: def.maxHp * mm(round.hpMul, true), atk: def.atk * mm(round.atkMul), def: def.def * mm(m0.defMul), res: def.res * mm(m0.resMul) + fin(m0.resAdd, 0),
         aspd: def.aspd + fin(round.aspdAdd, 0), bat: def.bat, blockCnt: 0, moveSpeed: def.moveSpeed * mm(round.speedMul), spRecovery: 0,
         tauntLevel: def.tauntLevel, massLevel: def.massLevel, hpRecoveryPerSec: def.hpRecoveryPerSec, rangeRadius: def.rangeRadius,
       },

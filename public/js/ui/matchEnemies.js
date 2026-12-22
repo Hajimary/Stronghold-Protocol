@@ -49,7 +49,7 @@ function leaderDetails({ mode, pub, boss, stage, pool }) {
 
 /** 规程's right column: portrait, 敌方领袖 over the name, then one row per special enemy. No skill lines on the face. */
 function regulationEnemies({ boss, bossEnemy, m, mode, pub, stage, pool, types, factions, idScope }) {
-  const name = boss?.name || bossEnemy?.name || t('未知领袖');
+  const name = boss?.name || bossEnemy?.name || (pub.crisis ? t('第 14 回合由敌方选择') : t('未知领袖'));
   return html`<div class="brief-enemies brief-enemies--reg">
     <div class="brief-enemy">
       <${Tooltip} text=${leaderDetails({ mode, pub, boss, stage, pool })} tap=${true} block=${true} class="reg-boss__tt" tipClass="reg-boss__tip">

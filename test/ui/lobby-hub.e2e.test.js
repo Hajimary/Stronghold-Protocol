@@ -437,7 +437,7 @@ describe('hub lobby (real server, headless Chrome)', { skip: !ENABLED && 'set SP
       });
       assert.deepEqual(room, { mode: 'coop', version: REG, bots: 0, humans: 1 });
       assert.equal(await page.$eval('.room-loadout .btn__label', (el) => el.textContent.trim()), '物资调配处', 'the room\'s top-bar button (§37.402)');
-      // the room's pill opens the same 请选择模拟难度: 终极 → 标准 (no 入门协议), the room's difficulty chosen, 确认
+      // the room's pill opens the same 请选择模拟难度: 危机降临 → 标准 (no 入门协议), the room's difficulty chosen, 确认
       await press(page, '.rs-pill__diff');
       await page.waitForSelector('.modal__box.proto [data-testid="reg-picker"]', { visible: true });
       st = await page.evaluate(() => ({
@@ -445,7 +445,7 @@ describe('hub lobby (real server, headless Chrome)', { skip: !ENABLED && 'set SP
         on: document.querySelector('.rp-row.is-on')?.dataset.mode === globalThis.__SP__.store.get().room.difficulty,
         start: document.querySelector('.rp-start__label')?.textContent.trim(),
       }));
-      assert.deepEqual(st, { rows: ['ABYSS', 'HARD', 'NORMAL', 'FUNNY'], on: true, start: '确认' });
+      assert.deepEqual(st, { rows: ['CRISIS', 'ABYSS', 'HARD', 'NORMAL', 'FUNNY'], on: true, start: '确认' });
       await page.click('.rp-row[data-mode="HARD"]');
       await press(page, '.modal__box.proto .rp-start');
       await page.waitForFunction(() => globalThis.__SP__.store.get().room?.difficulty === 'HARD', { timeout: 10000 });

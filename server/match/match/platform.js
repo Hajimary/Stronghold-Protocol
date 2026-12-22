@@ -4,6 +4,7 @@
 // = elimination (_quit), dispose.
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { openBans, crisisIntent, sendCommander } from '../crisis.js';
 import { C2S } from '../../../shared/protocol.js';
 import { PHASE, ERR } from '../../../shared/constants.js';
 import { syntheticResult } from '../fields.js';
@@ -26,7 +27,8 @@ export class MatchPlatform {
         this.finish({ victory: false, reason: 'error' });
         return;
       }
-      this.enterInfoCheck();
+      if (this.crisis) openBans(this);
+      else this.enterInfoCheck();
     });
   }
 
@@ -36,6 +38,13 @@ export class MatchPlatform {
    * @returns {{ ok: true } | { error: string, detail?: string }}
    */
   handle(playerId, msg) {
+    if (this.crisis && msg?.t === 'g.crisis') {
+      if (!this.players.has(playerId) && this.crisis.playerId !== playerId) return fail(ERR.NOT_IN_ROOM);
+      let outcome = fail(ERR.INTERNAL);
+      this.guard(() => { outcome = crisisIntent(this, playerId, msg.op); });
+      return outcome;
+    }
+    if (this.crisis && this.crisis.step !== 'play') return fail(ERR.WRONG_PHASE);
     const ps = this.players.get(playerId) || this.spectators.get(playerId);
     if (!ps || ps.isBot || ps.left) return fail(ERR.NOT_IN_ROOM);
     return this._handleSeatIntent(ps, msg);
@@ -100,7 +109,7 @@ export class MatchPlatform {
     ps._botPrepToken = (ps._botPrepToken || 0) + 1;
     this.cancelSeatRehearsal(botId);
     Object.assign(ps, { isBot: false, autoplay: false, connected: true, ready: false, name });
-    this.loneHuman = this.order.filter((p) => !p.isBot && !p.left).length === 1;
+    this.loneHuman = !this.crisis && this.order.filter((p) => !p.isBot && !p.left).length === 1;
     ps.aiTakeoverRound = this.round;
     this.markPublic();
     ps.dirty();
@@ -202,6 +211,10 @@ export class MatchPlatform {
   }
 
   onDisconnect(playerId) {
+    if (this.crisis?.playerId === playerId) {
+      this.guard(() => { this.crisis.connected = false; this.removeSpectator(playerId); this.markPublic(); });
+      return;
+    }
     const ps = this.players.get(playerId);
     if (!ps || ps.isBot || this.disposed) return;
     this.guard(() => {
@@ -220,6 +233,15 @@ export class MatchPlatform {
   }
 
   onReconnect(playerId) {
+    if (this.crisis?.playerId === playerId) {
+      this.guard(() => {
+        this.crisis.connected = true;
+        this._resync(this._spectator(playerId));
+        sendCommander(this);
+        this.markPublic();
+      });
+      return;
+    }
     const ps = this.players.get(playerId);
     if (!ps || ps.isBot || ps.left || this.disposed) return;
     this.guard(() => {
@@ -257,6 +279,15 @@ export class MatchPlatform {
   }
 
   onLeave(playerId) {
+    if (this.crisis?.playerId === playerId) {
+      // Permanent departure forfeits. A dropped socket merely uses the existing deadlines.
+      this.guard(() => {
+        this.removeSpectator(playerId);
+        this.crisis.connected = false;
+        this.finish({ victory: true, reason: 'commanderLeft' });
+      });
+      return;
+    }
     const ps = this.players.get(playerId);
     if (!ps || ps.isBot || ps.left || this.disposed) return;
     this.guard(() => {
@@ -279,7 +310,7 @@ export class MatchPlatform {
         this.teamLp = 0;
         this.runner.forceAll('forced');
       }
-      if (!this.order.some((p) => !p.isBot && !p.left)) {
+      if (!this.crisis && !this.order.some((p) => !p.isBot && !p.left)) {
         this.finish({ victory: false, reason: 'abandoned' });
         return;
       }

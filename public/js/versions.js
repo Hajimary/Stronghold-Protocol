@@ -20,7 +20,7 @@
 // Texts go through t() (docs/I18N.md).
 
 import { DEFAULT_VERSION, LOBBY_DEFAULT_VERSION, VERSIONS, versionById, versionSlug } from '../../shared/versions.js';
-import { DIFFICULTIES, modeIdFor } from '../../shared/constants.js';
+import { DIFFICULTIES, ROOM_DIFFICULTIES, modeIdFor } from '../../shared/constants.js';
 import { t, N_ } from '../../shared/i18n.js';
 import { loadPref, savePref, selectRoute, store as appStore } from './store.js';
 
@@ -254,13 +254,13 @@ export function ladderPick(ladder, pick, difficulty) {
 /**
  * The difficulty to use when `d` is not offered — the server's rule (protocol §4): the highest offered one below it, else
  * the lowest offered. `d` itself when it is offered.
- * @param {string[]} offered @param {string} d
+ * @param {readonly string[]} offered @param {string} d
  */
 export function fallbackDifficulty(offered, d) {
-  const list = DIFFICULTIES.filter((x) => offered.includes(x));
+  const list = ROOM_DIFFICULTIES.filter((x) => offered.includes(x));
   if (!list.length || list.includes(d)) return d;
-  const i = DIFFICULTIES.indexOf(d);
-  const below = list.filter((x) => DIFFICULTIES.indexOf(x) < i);
+  const i = ROOM_DIFFICULTIES.indexOf(d);
+  const below = list.filter((x) => ROOM_DIFFICULTIES.indexOf(x) < i);
   return below.length ? below[below.length - 1] : list[0];
 }
 

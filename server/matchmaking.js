@@ -1,6 +1,6 @@
 // Whole-party matchmaking lives in the lobby process. A team keeps its room until it
 // fits an older one. The queue contains Room objects, never reusable alliance codes.
-import { ERR, MAX_SEATS } from '../shared/constants.js';
+import { ERR } from '../shared/constants.js';
 
 const VOTE_MS = 15_000;
 const OK = Object.freeze({ ok: true });
@@ -61,7 +61,7 @@ function start(lobby, room) {
   const seats = room.activeHumans();
   const ready = seats.map(s => s.ready);
   for (const seat of seats) seat.ready = true;
-  const result = lobby.start(lobby.registry.byId(room.hostId));
+  const result = lobby.start(lobby.registry.byId(room.hostId), true);
   if (result.error) {
     // A full room that cannot start must be able to retry, leave, or change settings.
     seats.forEach((s, i) => { s.ready = ready[i]; });
@@ -102,7 +102,7 @@ function findTeam(lobby, room) {
     room.matchmaking = { since: lobby.now(), vote: null };
     lobby.matchmakingQueue.add(room);
   }
-  const free = MAX_SEATS - room.activeHumans().length;
+  const free = room.seats.length - room.activeHumans().length;
   if (!free) return start(lobby, room);
   // Usually this room joined last. After a departure it can be the older
   // compatible room, in which case its code, host and queue position survive.

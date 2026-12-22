@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getVersionData } from '../server/data.js';
 import { bossPoolHp } from '../server/match/finalAssault.js';
+import { buildUniteWave } from '../server/match/waves.js';
 import { restartCombat } from '../server/match/adminRestart.js';
 import { aiDigest } from '../server/match/aiDigest.js';
 import { validHostMessage } from '../server/match/host/ipc.js';
@@ -543,3 +544,133 @@ test('the solo training boss uses its configured round and one final HP total', 
   m.startFinalAssault(false);
   assert.equal(m.bossPool.hp, 12345);
 });
+
+for (const version of versions) {
+  test(version + ' accepts all five handbook themes, scoping extra records to the edited wave and its leaks', t => {
+    const { h, m } = fixture(t, { version });
+    const [a, b] = m.order;
+    const before = m.nextEnemiesFor(a);
+    const view = read(m, a);
+    const themed = view.wave.enemies.filter(e => e.themes?.length);
+    assert.equal(themed.length, 926);
+    assert.equal(new Set(themed.map(e => e.name.trim())).size, 926);
+    assert.equal(new Set(themed.map(e => e.enemyKey)).size, 926);
+    assert.equal(themed.filter(e => e.leader).length, 113);
+    assert.deepEqual(['1', '3', '4', '5', '6'].map(id => themed.filter(e => e.themes.includes(id)).length),
+      [175, 245, 309, 400, 379]);
+    assert.ok(themed.every(e => m.gd.enemy(e.enemyKey) && view.wave.routes.some(l => !l.onlyEnemy && e.fly === l.fly)));
+    assert.ok(!themed.some(e => e.name === '淤困之茧'));
+    const boss = themed.find(e => e.name === '卡德霍，黑流之源');
+    const { enemyKey } = boss;
+    assert.deepEqual(boss.themes, ['6']);
+    assert.equal(boss.sourceKey, 'enemy_2145_cadejo');
+    const extra = m.gd.enemy(enemyKey);
+    assert.equal(extra.stats.atk, 900);
+    assert.equal(m.gd.raw.enemies[enemyKey], undefined);
+    assert.equal(m.ds.getEnemy(enemyKey), null);
+    const flyer = themed.find(e => e.fly && e.imported && !e.leader);
+    const spawn = { ...row(view), enemyKey, count: 1 };
+    const rows = [spawn, { ...spawn, time: 2 }, { ...row(view, true), enemyKey: flyer.enemyKey, count: 1, time: 0 }];
+    assert.equal(write(m, a, view, save([{ ...spawn, rogueRecord: extra }])).error, 'INVALID_EDIT');
+    assert.equal(write(m, a, view, save(rows)).ok, true);
+    assert.deepEqual(m.nextEnemiesFor(a), before);
+    m.startRound(2);
+    h.toPrep(2);
+    const preview = m.nextEnemiesFor(a);
+    assert.deepEqual(m.prepFieldMeta(a).nextEnemies, preview);
+    assert.equal(preview.filter(s => s.rogueRecord).length, 2);
+    assert.equal(preview[0].rogueRecord.name, boss.name);
+    assert.ok(!m.nextEnemiesFor(b).some(s => s.rogueRecord));
+    assert.equal(m._sanitizeSpawns([{ ...spawn, rogueRecord: { stats: { atk: 1 } } }])[0].rogueRecord.stats.atk, 900);
+    const local = m._normalBattle(a);
+    m.startCombat();
+    const spec = JSON.parse(JSON.stringify(m.fields[0].spec));
+    assert.equal(spec.spawns.filter(s => s.rogueRecord).length, 2);
+    assert.ok(spec.spawns[0].mods.independentLeader);
+    assert.ok(!m.fields[1].spec.spawns.some(s => s.rogueRecord));
+    const replay = createBattleFromSpec(spec, m.ds);
+    for (const battle of [local, replay]) {
+      battle.step();
+      const unit = battle.enemies.find(e => e.defId === enemyKey);
+      assert.equal(unit.base.atk, extra.stats.atk * m.gd.enemyScale(2).atkMul);
+      assert.ok(battle.enemies.some(e => e.defId === flyer.enemyKey && e.isFlying));
+      assert.equal(battle.data.getEnemy(enemyKey).name, boss.name);
+      assert.deepEqual(battle.fieldMeta().nextEnemies, preview);
+      assert.deepEqual(battle.errors, []);
+    }
+    const leaked = [{ enemyKey, sourcePlayerId: a.playerId, mods: spec.spawns[0].mods }];
+    const wave = buildUniteWave(m.gd, leaked, 1, 60);
+    const uniteSpawns = m._sanitizeSpawns(wave.spawns);
+    assert.equal(uniteSpawns[0].rogueRecord.stats.atk, 900);
+    const unite = createBattleFromSpec({ ...spec, kind: 'unite', spawns: uniteSpawns, routes: wave.routes }, m.ds);
+    assert.equal(unite.data.getEnemy(enemyKey).atk, 900);
+    assert.equal(m.ds.getEnemy(enemyKey), null);
+    assert.deepEqual(unite.errors, []);
+  });
+}
+
+for (const version of versions) {
+  test(version + ' crisis R13 moderator edits follow a different R14 leader and survive a solo regroup', t => {
+    const h = makeMatch({ data: getVersionData(version), difficulty: 'ABYSS', humans: 4, seed: 137,
+      instant: false, crisis: { playerId: 'attack', name: 'Attack' } }).start().toPrep(1);
+    const { m } = h;
+    t.after(() => {
+      m.dispose();
+      h.sched.dispose();
+      assert.deepEqual(h.logs.error, []);
+    });
+    const [a] = m.order;
+    for (const p of m.order) { p.lp = 20; p.belloneHunted = true; }
+    const send = op => m.handle('attack', { t: 'g.crisis', op: { matchId: m.crisis.id, ...op } });
+    m.startRound(13);
+    h.toPrep(13);
+    const rng = m.rngWaves.state();
+    const view = read(m, a);
+    const [first, chosen] = m.crisis.bosses;
+    assert.equal(view.wave.difficulty, 'CRISIS');
+    assert.equal(view.wave.bossHealth.provisional, true);
+    assert.equal(view.wave.bossHealth.name, m.gd.boss(first).name);
+    const rows = [false, true].map(fly => {
+      const route = view.wave.routes.find(r => r.fly === fly && !r.onlyEnemy && r.side === 'R');
+      const enemy = view.wave.enemies.find(e => e.fly === fly && e.imported && e.leader);
+      return { enemyKey: enemy.enemyKey, count: 1, time: 0, interval: 1, routeIndex: route.routeIndex };
+    });
+    const draft = write(m, a, view, save(rows, 'room'));
+    assert.deepEqual(draft.wave.rows, rows);
+    assert.equal(write(m, a, draft, bossHp(987654)).ok, true);
+    assert.equal(m.rngWaves.state(), rng);
+    assert.equal(m.bossId, null);
+    m.order.at(-1).lp = 0;
+    m.eliminateBroken();
+    m.startRound(14);
+    assert.equal(m.crisis.step, 'leader');
+    assert.ok(!read(m, a).wave);
+    assert.ok(send({ action: 'leader', bossId: m.crisis.bans.bosses[0] }).error);
+    assert.ok(send({ action: 'leader', bossId: chosen }).ok);
+    h.toPrep(14);
+    assert.equal(m.bossId, chosen);
+    assert.ok(send({ action: 'adjust', round: 14, stat: 'hp', delta: 1 }).ok);
+    assert.ok(send({ action: 'ready', round: 14, ready: true }).ok);
+    assert.deepEqual(m.bossWaves.map(g => g.players.length).sort(), [1, 2]);
+    for (const g of m.bossWaves) {
+      const preview = m.nextEnemiesFor(m.players.get(g.players[0]));
+      assert.equal(preview.find(s => s.boss).enemyKey, m.gd.boss(chosen).enemyKey);
+      assert.deepEqual(preview.filter(s => s.rogueRecord).map(s => s.enemyKey), rows.map(s => s.enemyKey));
+    }
+    m.startFinalAssault(false);
+    assert.equal(m.bossPool.maxHp, 987654);
+    for (const { battle } of m.fields) {
+      const { spawns, routes } = battle.opts;
+      const fixed = spawns.filter(s => s.tag === 'boss' || s.tag === 'part');
+      const escorts = spawns.filter(s => s.rogueRecord);
+      assert.equal(fixed.find(s => s.tag === 'boss').enemyKey, m.gd.boss(chosen).enemyKey);
+      assert.equal(escorts.length, rows.length);
+      for (const [i, s] of escorts.entries()) {
+        assert.deepEqual(shape(s), { ...rows[i], routeIndex: s.routeIndex });
+        assert.equal(routes[s.routeIndex].motion, i ? 'FLY' : 'WALK');
+        assert.ok(s.mods.independentLeader);
+        assert.ok(!fixed.some(f => f.routeIndex === s.routeIndex));
+      }
+    }
+  });
+}

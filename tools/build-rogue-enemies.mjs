@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node tools/build-rogue-enemies.mjs [--check] <index.json>
+// node tools/build-rogue-enemies.mjs [--check] [--handbook enemy_handbook_table.json] <index.json>
 // Input: the five-theme enemy audit. Keep the numerical variants and their provenance outside
 // the public data mounts and the simulation's content hash. No asset bytes, URLs or flavour text.
 
@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 
 const output = new URL('../server/rogue/roster.json', import.meta.url);
+const damageFile = new URL('./damage.json', output);
 const ranks = { 普通: 'NORMAL', 精英: 'ELITE', 领袖: 'BOSS' };
 
 // Audit field → project field and fallback used by buildEnemies in tools/build-data.mjs.
@@ -87,19 +88,44 @@ function serialize({ version, scenes, variants }) {
   return `{"version":${JSON.stringify(version)},"scenes":[\n${rows(scenes)}\n],"variants":[\n${rows(variants)}\n]}\n`;
 }
 
+// Same handbook damage classes as buildEnemies. A stage-local ID may point to a base prefab.
+// Only the numeric audit's model-backed units need the additional classification.
+export function damageClasses(roster, handbook) {
+  const names = { PHYSIC: 'phys', MAGIC: 'arts', HEAL: 'heal', NO_DAMAGE: 'none', TRUE: 'true', ELEMENT: 'element' };
+  const byKey = new Map();
+  for (const v of roster.variants) {
+    if (!v.hasModel) continue;
+    const key = handbook.enemyData[v.id] ? v.id : v.prefabKey;
+    const types = handbook.enemyData[key]?.damageType || [];
+    if (!types.length) continue;
+    assert.ok(types.every(id => Object.hasOwn(names, id)), 'Unknown damage type for ' + key);
+    byKey.set(key, types.map(id => names[id]));
+  }
+  return Object.fromEntries([...byKey].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+}
+
+async function writeOrCheck(file, text, check) {
+  if (check) {
+    if (await readFile(file, 'utf8') !== text) throw new Error('Stale ' + file.pathname);
+  } else {
+    await mkdir(new URL('.', file), { recursive: true });
+    const tmp = new URL(file.href + '.tmp-' + process.pid);
+    await writeFile(tmp, text);
+    await rename(tmp, file);
+  }
+}
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const { positionals, values } = parseArgs({ allowPositionals: true, options: { check: { type: 'boolean' } } });
-  if (positionals.length !== 1) throw new Error('Usage: node tools/build-rogue-enemies.mjs [--check] <index.json>');
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: { check: { type: 'boolean' }, handbook: { type: 'string' } } });
+  if (positionals.length !== 1) throw new Error('Usage: node tools/build-rogue-enemies.mjs [--check] [--handbook enemy_handbook_table.json] <index.json>');
   const source = JSON.parse(await readFile(positionals[0], 'utf8'));
   const roster = buildRogueEnemies(source);
-  const text = serialize(roster);
-  if (values.check) {
-    if (await readFile(output, 'utf8') !== text) throw new Error('Stale server/rogue/roster.json');
-  } else {
-    await mkdir(new URL('.', output), { recursive: true });
-    const tmp = new URL(`roster.json.tmp-${process.pid}`, output);
-    await writeFile(tmp, text);
-    await rename(tmp, output);
+  await writeOrCheck(output, serialize(roster), values.check);
+  if (values.handbook) {
+    const handbook = JSON.parse(await readFile(values.handbook, 'utf8'));
+    const damage = damageClasses(roster, handbook);
+    const lines = Object.entries(damage).map(([id, types]) => JSON.stringify(id) + ':' + JSON.stringify(types));
+    await writeOrCheck(damageFile, '{\n' + lines.join(',\n') + '\n}\n', values.check);
   }
   const { scenes, variants } = roster;
   const refs = variants.reduce((n, v) => n + v.refs.length, 0);

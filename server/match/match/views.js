@@ -4,6 +4,7 @@
 // coming enemies; in a boss round's prep on the player's half of the boss field).
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { publicCrisis } from '../crisis.js';
 import { knightView } from '../knightPromotion.js';
 import { itemProgress, equippedItemProgress } from '../itemProgress.js';
 import { garrisonShowTags, itemShowTags } from '../showTags.js';
@@ -15,6 +16,7 @@ import { bossFieldSpawns, personalAdditions, previewOf, withBounties } from '../
 import { applyDuckOpening, duckParams } from '../../sim/content/bands/meta.js';
 import { makeCtx } from '../effectsMeta.js';
 import { normalWaveFor } from '../adminWave.js';
+import { withRogueRecords } from '../../rogue/battle.js';
 import { UNITED, unitedLoss, UNITED_STAND_SECONDS } from '../../../shared/united.js';
 import { BELLONE, youngLoss } from '../../../shared/bellone.js';
 import { timelineAt } from '../fields.js';
@@ -160,6 +162,11 @@ export class MatchViews {
         return v;
       }),
     };
+    if (this.crisis) {
+      v.crisis = publicCrisis(this);
+      v.difficulty = 'CRISIS';
+      if (this.crisis.step === 'leader') v.round = this.gd.bossRound;
+    }
     if (this.offers.length) v.offers = this.offerViews();
     if (this.teamLp != null) v.teamLp = Math.max(0, Math.round(this.teamLp));
     if (this.unitedStand) v.unitedStand = { playerId: this.unitedStand.playerId, duration: UNITED_STAND_SECONDS };
@@ -360,7 +367,7 @@ export class MatchViews {
         kind: group ? 'boss' : 'normal', spawns, waveSpawns: wave.spawns, routes: wave.routes, side,
       }, params(p) || params(holder));
     });
-    return previewOf(spawns);
+    return withRogueRecords(this.gd, previewOf(spawns));
   }
 
   /** A 自选 piece's pick (like the sim's UnitInfo.diy): a scout's card composes the operator from it (shared/diy.js). */

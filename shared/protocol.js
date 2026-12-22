@@ -1,7 +1,7 @@
 // Normative message catalogue (DESIGN §8). Used by server (validation) and client (building requests).
 // Every client→server message is `{ t, rid?, ...fields }`. Unknown `t` or invalid fields ⇒ ERR.BAD_MSG.
 
-import { BOND_LAYER_CAP, DIFFICULTIES, NAME_MAX_LEN, ROOM_CODE_LEN, MAX_SEATS, EMOTES, GEO, REHEARSAL_MAX_CANDIDATES } from './constants.js';
+import { BOND_LAYER_CAP, ROOM_DIFFICULTIES, NAME_MAX_LEN, ROOM_CODE_LEN, MAX_SEATS, EMOTES, GEO, REHEARSAL_MAX_CANDIDATES } from './constants.js';
 import { isDroppableChess } from './standIn.js';
 import { diySlotIds, validateDiyPicks } from './diy.js';
 import { cultivatedStats, isPotential, isCultivate, POTENTIAL_DEFAULT, CULTIVATE_DEFAULT, hasPotentialData } from './potential.js';
@@ -509,6 +509,28 @@ const isPluginSelection = (v) => isList(v, 32, (p) => isPlain(p) && isPluginId(p
   && (p.settings === undefined || isMap(p.settings, 32, (k) => isStr(k, 32), isScalar)));
 
 /** @type {Record<string, Record<string, (v:any)=>boolean> & { $optional?: string[] }>} */
+// Controls refer to this match (and for purchases, this round). Never accept raw simulation data.
+function crisisOperation(op) {
+  if (!isPlain(op) || !isId(op.matchId)) return false;
+  const exact = (...fields) => Object.keys(op).every(k => k === 'action' || k === 'matchId' || fields.includes(k));
+  const five = v => Array.isArray(v) && v.length === 5 && v.every(isId) && new Set(v).size === 5;
+  if (op.action === 'ban') return (exact('core', 'addon') && five(op.core) && five(op.addon))
+    || (exact('bosses', 'types') && five(op.bosses) && five(op.types));
+  if (op.action === 'leader') return exact('bossId') && isId(op.bossId);
+  if (!isInt(op.round, 1, 14)) return false;
+  switch (op.action) {
+    case 'ready': return exact('round', 'ready') && isBool(op.ready);
+    case 'theme': return exact('round', 'theme') && ['1', '3', '4', '5', '6'].includes(op.theme);
+    case 'adjust': return exact('round', 'stat', 'delta') && ['hp', 'atk', 'def', 'res', 'aspd', 'speed'].includes(op.stat)
+      && (op.delta === 1 || op.delta === -1);
+    case 'save': return exact('round', 'rows') && Array.isArray(op.rows) && op.rows.length <= 60
+      && op.rows.every(row => isPlain(row) && Object.keys(row).length === 5
+        && isStr(row.enemyKey, 256) && row.enemyKey.length > 0 && isInt(row.count, 1, 50)
+        && isNum(row.time, 0, 120) && isNum(row.interval, 0, 120) && isInt(row.routeIndex, 0, 4095));
+    default: return false;
+  }
+}
+
 export const C2S = {
   // session & lobby
   // `delta`: the client speaks the state-delta transport (shared/stateDelta.js) and wants m.public / m.private as
@@ -527,7 +549,7 @@ export const C2S = {
   // default create stays the message it was.
   // modeId: an official mode of a laddered version's room mode (规程's solo: 极速模拟 / 规程等级 n); ignored elsewhere
   // plugins: optional initial plugin list chosen in the lobby; omitted uses the server policy defaults.
-  'room.create': { mode: (v) => v === 'solo' || v === 'coop', difficulty: (v) => DIFFICULTIES.includes(v), test: (v) => v === true, version: isVersionId, soloUnlimited: isBool, modeId: isId, plugins: isPluginSelection, $optional: ['test', 'difficulty', 'version', 'soloUnlimited', 'modeId', 'plugins'] },
+  'room.create': { mode: (v) => v === 'solo' || v === 'coop', difficulty: (v) => ROOM_DIFFICULTIES.includes(v), test: (v) => v === true, version: isVersionId, soloUnlimited: isBool, modeId: isId, plugins: isPluginSelection, $optional: ['test', 'difficulty', 'version', 'soloUnlimited', 'modeId', 'plugins'] },
   'room.join': { $optional: ['testAck'], testAck: (v) => v === true, code: (v) => isStr(v, ROOM_CODE_LEN + 2) && /^[A-Za-z0-9]+$/.test(v) },
   'p2p.enable': { enabled: isBool },
   'p2p.signal': { epoch: isId, to: isId, description: isPeerDescription, candidate: isPeerCandidate, $optional: ['description', 'candidate'] },
@@ -538,7 +560,7 @@ export const C2S = {
   // a delayed ballot cannot silently start another vote or count towards its replacement.
   'room.matchmaking': { enabled: isBool },
   'room.matchStart': { agree: isBool, until: (v) => isInt(v, 1, Number.MAX_SAFE_INTEGER), $optional: ['until'] },
-  'room.setDifficulty': { difficulty: (v) => DIFFICULTIES.includes(v) },
+  'room.setDifficulty': { difficulty: (v) => ROOM_DIFFICULTIES.includes(v) },
   // the co-op room option 「AI 队友最后选择」 (GitHub #338; host, before the match): the strategy and 机变 drafts order every
   // human seat before every AI seat (server/match/match/phases.js humansFirst); room.state.aiPicksLast
   'room.setAiPicksLast': { on: isBool },
@@ -607,6 +629,7 @@ export const C2S = {
   'g.bondGroup': { idx: (v) => isInt(v, 0, 1), setupRevision: (v) => isInt(v, 0, 2 ** 31) },
   'g.infoReady': { setupRevision: (v) => isInt(v, 0, 2 ** 31), $optional: ['setupRevision'] },
   'g.rerollVote': { voteId: (v) => isInt(v, 1, 2 ** 31), agree: isBool },
+  'g.crisis': { op: crisisOperation },
   'g.band': { bandId: isId },
   // 规程 选择自编: the slots this match brings (0–2 per tier). Shape only; the match re-checks caps, bans and the roster.
   'g.diyBring': { slots: (v) => isList(v, DIY_LIMITS.slots, isId) },
@@ -717,6 +740,7 @@ export const S2C = [
   'p2p.config', 'p2p.signal', 'p2p.frame',
   'room.state', 'room.closed',
   'm.public', 'm.private', 'm.field', 'm.toast', 'm.ticker', 'm.emote', 'm.result',
+  'm.crisis',
   // m.layer { playerId, bondId, add } — own live prep layer gain; ephemeral, never replayed on resync.
   'm.layer',
   // m.unitStats { seq, round, units: [unitStatsEntry] } — the answer to g.unitStats (the requester only)

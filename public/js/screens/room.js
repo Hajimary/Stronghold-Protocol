@@ -57,6 +57,7 @@
 // Texts go through t() (docs/I18N.md).
 
 import { useEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
+import { roomDifficulties } from '../../../shared/versions.js';
 import { DIFFICULTY_NAMES, DIFFICULTY_COLORS, MAX_SEATS, spectatorSeatLimit } from '../../../shared/constants.js';
 import {
   html, Button, Icon, MicroLabel, PingPill, AvatarFrame, DifficultyIcon, Tooltip, Spinner, confirmDialog, doctorNo, Modal,
@@ -90,12 +91,12 @@ import { useRise } from '../ui/transitions.js';
 import { t, tc } from '../../../shared/i18n.js';
 
 /**
- * Seats padded to the room's capacity (co-op 4, solo 1), each null or a seat record.
+ * Seats padded to the room's capacity (co-op 4, 危机降临 4+1, solo 1), each null or a seat record.
  * @param {any} room room.state payload
  * @returns {(null | {seat:number, playerId:any, name:string, isBot:boolean, ready:boolean, connected:boolean})[]}
  */
 export function normalizeSeats(room) {
-  const cap = room?.mode === 'solo' ? 1 : MAX_SEATS;
+  const cap = room?.mode === 'solo' ? 1 : room?.difficulty === 'CRISIS' ? MAX_SEATS + 1 : MAX_SEATS;
   const src = Array.isArray(room?.seats) ? room.seats : [];
   const out = [];
   for (let i = 0; i < cap; i++) {
@@ -121,6 +122,7 @@ export function roomFacts(room, myId) {
   // treats the host as ready — "已就绪 0/1" next to "准许进入模拟" would contradict itself.
   const isReady = (s) => !!s.ready || s.playerId === room?.hostId;
   const readyHumans = humans.filter(isReady).length;
+  const enoughSeats = room?.difficulty !== 'CRISIS' || (occupied.length === MAX_SEATS + 1 && !seats[MAX_SEATS]?.isBot);
   const othersReady = others.every((s) => s.ready && s.connected !== false);
   // a room with gameplay plugins (DESIGN §32.6) or another official version (§35.23): every player's page has loaded and
   // checked its content (the host's too); `modded` (非官方) is the plugins' alone
@@ -130,7 +132,8 @@ export function roomFacts(room, myId) {
   return {
     seats, occupied, humans, mine, isHost, readyHumans, isReady,
     emptySeats: seats.filter((s) => !s).length,
-    canStart: isHost && othersReady && !!mine && contentReady && (!room?.content?.trusted || humans.every(s => room.content.trusted.consent[s.seat])),
+    enoughSeats,
+    canStart: isHost && enoughSeats && othersReady && !!mine && contentReady && (!room?.content?.trusted || humans.every(s => room.content.trusted.consent[s.seat])),
     othersReady,
     modded,
     needsContent: loadsContent,
@@ -323,15 +326,18 @@ function CardPicker({ current, list, others = [], byChar = null, pending = false
 function SeatCard({ seat, index, room, facts, myId, busy, onAddBot, onRemoveBot, onKick, onInvite, portrait = null, portraitDefault = null, operator = null, onPickCard = null, onSpectate = null, fresh = false }) {
   const [badArt, setBadArt] = useState([]);
   const coop = room.mode !== 'solo';
+  const enemy = room.difficulty === 'CRISIS' && index === MAX_SEATS && !room.matchmaking;
+  const role = room.difficulty === 'CRISIS' ? (room.matchmaking ? t('待分配') : enemy ? t('敌方') : t('卫戍')) : '';
+  const strip = html`<header class="rseat__strip">${role ? html`<b>${role}</b>` : html`<i></i>`}<span class="num">P${index + 1}</span></header>`;
   // the 转场 flash: a seat that turns ready (or becomes the host's), and an AI teammate added while the room is open
   // (`fresh`: this card mounted after the room was already on screen)
   const flash = useRise(!!seat && (seat.ready || seat.isBot || seat.playerId === room.hostId), 700, fresh);
   if (!seat) {
-    const canAdd = coop && facts.isHost && !room.matchmaking;
+    const canAdd = coop && facts.isHost && !room.matchmaking && !enemy;
     const invitable = coop && !facts.spectating && !room.matchmaking;
-    return html`<article class="seat seat--empty rseat rseat--empty" style=${`--i:${index}`}>
+    return html`<article class=${`seat seat--empty rseat rseat--empty${enemy ? ' is-enemy' : ''}`} style=${`--i:${index}`}>
       <span class="rseat__clip" aria-hidden="true"></span>
-      <header class="rseat__strip"><i></i><span class="num">P${index + 1}</span></header>
+      ${strip}
       <div class="rseat__art">
         ${invitable
           ? html`<button type="button" class="rseat__invite" onClick=${onInvite} title=${t('复制同盟密钥以邀请队友')}>
@@ -355,10 +361,10 @@ function SeatCard({ seat, index, room, facts, myId, busy, onAddBot, onRemoveBot,
   const canPick = isMe && !seat.isBot && !!onPickCard;
   // an AI teammate's name without its 「AI·」 prefix on a phone (room.css; botNameParts)
   const botPrefix = botNameParts(seat);
-  return html`<article class=${`seat rseat${isMe ? ' is-me' : ''}${isHostSeat ? ' is-host' : ''}${seat.isBot ? ' is-bot' : ''}${art ? ' has-art' : ''}${lit ? ' is-lit' : ''}${flash ? ' is-flash' : ''} is-${state}`}
+  return html`<article class=${`seat rseat${enemy ? ' is-enemy' : ''}${isMe ? ' is-me' : ''}${isHostSeat ? ' is-host' : ''}${seat.isBot ? ' is-bot' : ''}${art ? ' has-art' : ''}${lit ? ' is-lit' : ''}${flash ? ' is-flash' : ''} is-${state}`}
       style=${`--i:${index}`}>
     <span class="rseat__clip" aria-hidden="true"></span>
-    <header class="rseat__strip"><i></i><span class="num">P${index + 1}</span></header>
+    ${strip}
     <div class="seat__art rseat__art">
       ${art
         ? html`<img key=${art} class="seat__portrait" src=${art} alt="" draggable=${false} onError=${() => setBadArt((b) => (b.includes(art) ? b : [...b, art]))} />`
@@ -617,6 +623,8 @@ export function RoomScreen() {
   const online = conn.status === 'online';
   const coop = room.mode !== 'solo';
   const facts = roomFacts(room, me.playerId);
+  const crisis = room.difficulty === 'CRISIS';
+  const needSeats = facts.enoughSeats ? '' : t('需 4 名卫戍队员和 1 名真人敌方指挥官');
   const myReady = !!facts.mine?.ready;
   const matching = room.matchmaking;
   const startVote = matching?.vote;
@@ -703,6 +711,8 @@ export function RoomScreen() {
       ? html`<span class="t-lo">${t('等待所有博士载入「{version}」的数据', { version: versionLabel(roomVersion(room)) })}</span>`
     : facts.needsContent && !facts.contentReady
       ? html`<span class="t-lo">${t('等待所有博士载入房间的插件内容')}</span>`
+    : needSeats
+      ? html`<span class="t-lo">${needSeats}</span>`
     : facts.isHost
       ? facts.canStart
         ? html`<span class="t-mint">${t('*同盟人数达标，准许进入模拟')}</span>`
@@ -744,6 +754,7 @@ export function RoomScreen() {
     }
     const d = protoPick || room.difficulty;
     if (d === room.difficulty && !pluginMode) { closeProto(); return; }
+    if (crisis && facts.occupied.length > MAX_SEATS) { toast(t('切换难度前请先空出一个席位'), 'warn'); return; }
     if (!(await setDifficulty(d))) return;
     savePref('lobby.difficulty', d);
     // the plugin mode is gone: said, as a same-difficulty 确认 changes nothing else the host sees (§35.51; §35.18's nit)
@@ -752,7 +763,8 @@ export function RoomScreen() {
   };
   // the difficulties the room's version offers (its config's modes, versions.js) — the page shows that version's data
   // once it is loaded; until then (or for a gameplay plugin room's own modes) all four
-  const protoDifficulties = offeredDifficulties(pageVersion() === roomVersion(room) ? getConfig() : null, room.mode);
+  const protoDifficulties = roomDifficulties(roomVersion(room), room.mode,
+    offeredDifficulties(pageVersion() === roomVersion(room) ? getConfig() : null, room.mode));
   // a 规程 room outside 设置「经典界面」 wears the official look: its picker is 请选择模拟难度 (screens/lobby.js
   // RegulationProtocol, §37.397) and its top-bar 干员调配 is named 物资调配处 like the lobby's plate (§37.402)
   const officialProto = seasonOf(roomVersion(room)) === REGULATION_SEASON && !classicUi;
@@ -872,7 +884,7 @@ export function RoomScreen() {
         ${matching ? html`<${GoButton} label=${startVote?.yes.includes(me.playerId) ? t('已同意') : t('直接开始')}
           loading=${busy === 'match-start'} disabled=${!online || !!busy || !facts.mine || !!startVote} onClick=${matchStart} />`
           : facts.isHost
-          ? html`<${Tooltip} text=${facts.canStart ? null : vote ? t('切换版本投票进行中，请等投票结束') : !facts.contentReady ? (facts.versionRoom ? t('仍有博士未载入「{version}」的数据', { version: versionLabel(curVersion) }) : t('仍有博士未载入房间的插件内容')) : t('仍有博士未准备就绪')}>
+          ? html`<${Tooltip} text=${facts.canStart ? null : needSeats || (vote ? t('切换版本投票进行中，请等投票结束') : !facts.contentReady ? (facts.versionRoom ? t('仍有博士未载入「{version}」的数据', { version: versionLabel(curVersion) }) : t('仍有博士未载入房间的插件内容')) : t('仍有博士未准备就绪'))}>
               <${GoButton} label=${t('开始模拟')} loading=${busy === 'start'} disabled=${!facts.canStart || !online || busy === 'start' || !!vote} onClick=${start} />
             <//>`
           : facts.spectating

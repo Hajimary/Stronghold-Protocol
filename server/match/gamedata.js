@@ -12,6 +12,7 @@
 // that still carries them is ignored).
 
 import { getConfig, getMode } from '../data.js';
+import { rogueEnemy } from '../rogue/battle.js';
 import { isShopItem } from '../sim/simdata.js';
 import { mergeData } from '../../shared/plugins/dataUtils.js';
 import { standInRecord } from '../../shared/standIn.js';
@@ -221,7 +222,7 @@ export class GameData {
   band(id) { return own(this.raw.bands, id); }
   garrison(id) { return own(this.raw.garrisons, id); }
   effect(id) { return own(this.raw.effects, id); }
-  enemy(key) { return own(this.raw.enemies, key); }
+  enemy(key) { return own(this.raw.enemies, key) ?? rogueEnemy(this, key); }
   wave(id) { return own(this.raw.waves, id); }
   stage(id) { return own(this.raw.stages, id); }
   boss(id) { return own(this.raw.bosses, id); }
@@ -483,9 +484,10 @@ export class GameData {
     };
   }
 
-  /** Enemy multipliers of round r = the official table (baseEnemyScale; no custom multiplier). */
+  /** The official table plus any commander upgrades on this match's private GameData. */
   enemyScale(r) {
-    return this.baseEnemyScale(r);
+    const base = this.baseEnemyScale(r);
+    return this.crisisScale ? this.crisisScale(base) : base;
   }
 
   timer(key) {

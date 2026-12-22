@@ -12,6 +12,8 @@
 //     host changes it in the room — the event's 联合模拟 creates the room first (research 06 §3.2), the starting
 //     difficulty is not recorded [ASSUMED: 标准, the first one unlocked; the event room research 06 §3.2 describes shows
 //     ♜ 标准模拟 in its footer pill]. The game's own lobby always sends the remembered one.
+//   * 危机降临: P5 is the host in a private room, a random human for a matchmade game. Only the four guards
+//     (including optional AI teammates) are combat players. The commander keeps normal lobby membership.
 //   * Host-only: room.setDifficulty, room.setAiPicksLast, room.setSoloUnlimited, room.addBot, room.removeBot, room.kick,
 //     room.start.
 //     ▸ Changing the difficulty or the AI-picks-last option (co-op only) un-readies the other humans.
@@ -246,7 +248,7 @@ import { aiTakeover, resetAiTakeover, reconcileAiTakeover, afterReconcile } from
 import { AdminObservers } from './adminObservers.js';
 import { cancelSearch, searchState, setSearch, voteToStart, searchAfterLeave } from './matchmaking.js';
 import { randomBytes, randomInt } from 'node:crypto';
-import { DIFFICULTIES, ERR, MAX_SEATS, MAX_SPECTATORS, ROOM_CODE_LEN, acceptedSpectatorSeats, modeIdFor } from '../shared/constants.js';
+import { DIFFICULTIES, ROOM_DIFFICULTIES, ERR, MAX_SEATS, MAX_SPECTATORS, ROOM_CODE_LEN, acceptedSpectatorSeats, modeIdFor } from '../shared/constants.js';
 import { checkLoadout, checkLoadoutOps, cultivationCharIds, checkNotOwned, checkDiyPicks, charPotentialChanges, checkSkinSelection, operatorCharIds } from '../shared/protocol.js';
 import { encode, isErrCode, sendRaw, sendSession } from './net.js';
 import { getData as defaultGetData, lookup } from './data.js';
@@ -258,7 +260,7 @@ const VANILLA_KITTED = new Set(KITTED_CHARS);
 import { isContentHash } from '../shared/plugins/identity.js';
 import { ruleOption } from '../shared/plugins/rules.js';
 import { msg, wireMessage } from '../shared/i18n.js';
-import { DEFAULT_VERSION } from '../shared/versions.js';
+import { DEFAULT_VERSION, roomDifficulties } from '../shared/versions.js';
 import { CARD_ROSTER, cardEntries, parseCardRoster } from '../shared/cardRoster.js';
 import { parseTestModeEnv, testModeGate, unrecognizedTestMode } from './testMode.js';
 
@@ -434,7 +436,7 @@ export class Room {
     /** @type {string | null} */
     this.hostId = null;
     /** @type {(Seat | null)[]} */
-    this.seats = new Array(MAX_SEATS).fill(null);
+    this.seats = new Array(difficulty === 'CRISIS' ? MAX_SEATS + 1 : MAX_SEATS).fill(null);
     /** @type {{ playerId: string, name: string, connected: boolean, content?: 'ready' | 'failed' | null, contentGen?: number }[]} spectator seats, ≤ maxSpectators (header) */
     this.spectators = [];
     /** How many spectator seats this room offers. Lobby.create stamps the server's cap; a bare Room keeps the default. */
@@ -492,6 +494,31 @@ export class Room {
 
   /** @param {string} playerId @returns {{ playerId: string, name: string, connected: boolean, content?: 'ready' | 'failed' | null, contentGen?: number } | null} */
   spectatorOf(playerId) { return this.spectators.find((s) => s.playerId === playerId) || null; }
+
+  /** Only 危机降临 has a fifth (enemy) seat. A downgrade must never eject a player. */
+  resizeFor(difficulty) {
+    if (difficulty === 'CRISIS') {
+      if (this.seats.length === MAX_SEATS) this.seats.push(null);
+    } else if (this.seats.length > MAX_SEATS) {
+      const to = this.freeSeat();
+      if (to < 0) return false;
+      const enemy = this.seats.pop();
+      if (enemy) { enemy.seat = to; this.seats[to] = enemy; }
+    }
+    return true;
+  }
+
+  /** P5 is the host between games. For a matchmade game only, swap the drawn human into that slot. */
+  assignCommander(playerId = this.hostId) {
+    if (this.difficulty !== 'CRISIS' || this.match) return;
+    const next = this.seatOf(playerId);
+    if (!next || next.seat === MAX_SEATS) return;
+    const prior = this.seats[MAX_SEATS];
+    this.seats[next.seat] = prior;
+    if (prior) prior.seat = next.seat;
+    next.seat = MAX_SEATS;
+    this.seats[MAX_SEATS] = next;
+  }
 
   /** Lowest free seat index, or -1. */
   freeSeat() { return this.seats.indexOf(null); }
@@ -1000,7 +1027,8 @@ export class Lobby {
     if (!this.versionAvailable(version)) return fail(ERR.VERSION_UNSUPPORTED, 'the data of this version is not available');
     // left out: the default (header); the protocol refuses any other value that is not a difficulty; one the version
     // lacks is lowered (终极 → 绝境)
-    const difficulty = this.fallbackDifficulty(version, mode, DIFFICULTIES.includes(asked) ? asked : DEFAULT_DIFFICULTY);
+    if (asked === 'CRISIS' && !this.offered(version, mode).includes(asked)) return fail(ERR.BAD_TARGET);
+    const difficulty = this.fallbackDifficulty(version, mode, ROOM_DIFFICULTIES.includes(asked) ? asked : DEFAULT_DIFFICULTY);
     const cur = this.roomOf(session);
     if (cur && cur.match) return fail(ERR.ROOM_STARTED, 'leave your running match first');
     if (this.rooms.size >= this.opts.maxRooms) return fail(ERR.INTERNAL, 'too many rooms');
@@ -1054,6 +1082,7 @@ export class Lobby {
     room.ownerKey = key;
     room.seats[0] = this.humanSeat(0, session, room);
     room.hostId = session.playerId;
+    room.assignCommander();
     this.rooms.set(code, room);
     session.roomCode = code;
     session.notice = null;
@@ -1203,12 +1232,15 @@ export class Lobby {
     if (room.matchmaking) return fail(ERR.WRONG_PHASE);
     // the room's version offers it (header "Official versions": 第二期上半 / 第一期 have no 终极)
     if (!this.offered(room.version, room.mode).includes(difficulty)) return fail(ERR.BAD_TARGET, 'not a mode of this version');
+    if (room.versionVote && (difficulty === 'CRISIS' || room.difficulty === 'CRISIS')) return fail(ERR.VERSION_VOTE);
+    if (!room.resizeFor(difficulty)) return fail(ERR.ROOM_FULL);
     this.dropReplay(room, session.playerId);
     // a laddered room (规程's solo) moves to the first official mode of that difficulty
     const modeId = this.laddered(room.version, room.mode) ? this.ladderMode(room.version, room.mode, difficulty, null) : null;
     // a plugin mode chosen (header "Gameplay plugins") carries its own difficulty: picking one leaves it
     if (room.difficulty !== difficulty || room.content?.modeId || room.modeId !== modeId) {
       room.difficulty = difficulty;
+      room.assignCommander();
       room.modeId = modeId;
       if (room.content?.modeId) { const rest = { ...room.content }; delete rest.modeId; room.content = Object.freeze(rest); }
       for (const s of room.seats) if (s && !s.isBot && s.playerId !== room.hostId) s.ready = false;
@@ -1461,7 +1493,7 @@ export class Lobby {
     }
     // a laddered room's official modes are the ones above: mode_single_<difficulty> is no mode there (规程 has none)
     const official = laddered ? undefined : DIFFICULTIES.find((d) => modeIdFor(room.mode, d) === modeId);
-    let difficulty = room.difficulty;
+    let difficulty = room.difficulty === 'CRISIS' ? 'ABYSS' : room.difficulty;
     let content = room.content;
     if (official) {
       // the room's version offers it (header "Official versions")
@@ -1476,6 +1508,7 @@ export class Lobby {
       if (content.modeId !== modeId) content = Object.freeze({ ...content, modeId });
     }
     if (difficulty === room.difficulty && content === room.content) return OK;
+    if (!room.resizeFor(difficulty)) return fail(ERR.ROOM_FULL);
     this.dropReplay(room, session.playerId);
     room.difficulty = difficulty;
     room.content = content;
@@ -1566,7 +1599,7 @@ export class Lobby {
    */
   offered(v, mode) {
     if (!this.versions || v === DEFAULT_VERSION) return DIFFICULTIES;
-    return this.versions.offered(v, /** @type {'solo' | 'coop'} */ (mode));
+    return roomDifficulties(v, mode, this.versions.offered(v, /** @type {'solo' | 'coop'} */ (mode)));
   }
 
   /** The official modes of a version's room mode (versions.modesOf), [] without the service. */
@@ -1608,7 +1641,7 @@ export class Lobby {
   fallbackDifficulty(v, mode, d) {
     const offered = this.offered(v, mode);
     if (!offered.length || offered.includes(d)) return d;
-    const below = DIFFICULTIES.slice(0, Math.max(0, DIFFICULTIES.indexOf(d))).reverse().find((x) => offered.includes(x));
+    const below = ROOM_DIFFICULTIES.slice(0, Math.max(0, ROOM_DIFFICULTIES.indexOf(d))).reverse().find((x) => offered.includes(x));
     return below || offered[0];
   }
 
@@ -1626,6 +1659,7 @@ export class Lobby {
     if (!this.versionEnabled(version)) return fail(ERR.VERSION_UNKNOWN);
     if (!this.offered(version, room.mode).length) return fail(ERR.VERSION_UNSUPPORTED, `${version} has no ${room.mode} rooms`);
     if (version === room.version) return fail(ERR.ALREADY);
+    if (room.difficulty === 'CRISIS' && room.freeSeat() < 0 && !this.offered(version, room.mode).includes('CRISIS')) return fail(ERR.ROOM_FULL);
     if (room.versionVote) return fail(ERR.VERSION_VOTE);
     const now = this.now();
     if (now - room.versionProposeAt < this.opts.versionProposeGapMs || now < room.versionRetryAt) return fail(ERR.RATE);
@@ -1744,11 +1778,13 @@ export class Lobby {
         return 'error' in r ? r : fail(ERR.VERSION_UNSUPPORTED);
       } else this.warnOnce(`[lobby] ${room.code} plugins (${ids.join(', ')}) dropped on the switch to ${version}: ${'error' in r ? r.error : '?'}${'detail' in r && r.detail ? ` (${r.detail})` : ''}`);
     }
+    const difficulty = this.fallbackDifficulty(version, room.mode, room.difficulty);
+    if (!room.resizeFor(difficulty)) { this.broadcastState(room); return fail(ERR.ROOM_FULL); }
     room.version = version;
     // 「不限时」 belongs to a timed solo only (header): a co-op room, or a version whose solo is not timed, drops it.
     // Switching between the two 第一期 versions keeps it.
     if (room.mode !== 'solo' || !this.versionSoloTimed(version)) room.soloUnlimited = false;
-    room.difficulty = this.fallbackDifficulty(version, room.mode, room.difficulty);
+    room.difficulty = difficulty;
     room.modeId = this.laddered(version, room.mode) ? this.ladderMode(version, room.mode, room.difficulty, room.modeId) : null;
     room.content = next;
     this.holdContent(next);
@@ -1783,14 +1819,19 @@ export class Lobby {
     this.dropReplay(room, session.playerId);
     if (room.mode === 'solo') return fail(ERR.ROOM_FULL, 'solo rooms cannot have AI teammates');
     const idx = room.freeSeat();
-    if (idx < 0) return fail(ERR.ROOM_FULL);
+    if (idx < 0 || idx >= MAX_SEATS) return fail(ERR.ROOM_FULL);
+    this.insertBot(room, idx);
+    this.broadcastState(room);
+    return OK;
+  }
+
+  /** Also used to fill the vacant guard seats after a unanimous early matchmaking start. */
+  insertBot(room, idx) {
     const used = new Set(room.seats.filter((s) => s && s.isBot).map((s) => s.name));
     const name = BOT_NAMES.find((n) => !used.has(n)) || `AI·${idx + 1}`;
     let playerId;
     do playerId = 'ai_' + randomBytes(4).toString('hex'); while (room.seatOf(playerId));
     room.seats[idx] = { seat: idx, playerId, name, isBot: true, ready: true, connected: true, left: false };
-    this.broadcastState(room);
-    return OK;
   }
 
   removeBot(session, { seat }) {
@@ -1831,7 +1872,7 @@ export class Lobby {
     return OK;
   }
 
-  start(session) {
+  start(session, matched = false) {
     const room = this.roomOf(session);
     if (!room) return fail(ERR.NOT_IN_ROOM);
     if (room.hostId !== session.playerId) return fail(ERR.NOT_HOST);
@@ -1854,6 +1895,21 @@ export class Lobby {
     if (key && this.opts.maxMatchesPerAddr > 0 && this.countRooms((r) => !!r.match && r.matchKey === key) >= this.opts.maxMatchesPerAddr) {
       this.limitWarn(`match limit (${this.opts.maxMatchesPerAddr}) reached for ${session.addr}`);
       return fail(ERR.RATE, 'too many running matches from your network');
+    }
+    if (matched && room.difficulty === 'CRISIS') {
+      // Only the server's matchmaking start can draw the opposing side. A player request never passes this flag.
+      room.assignCommander(humans[randomInt(humans.length)].playerId);
+      const filled = [];
+      for (let i = 0; i < MAX_SEATS; i++) if (!room.seats[i]) {
+        this.insertBot(room, i);
+        filled.push(i);
+      }
+      const result = this.startMatch(room, key);
+      if (result.error) {
+        for (const i of filled) room.seats[i] = null;
+        room.assignCommander();
+      }
+      return result;
     }
     return this.startMatch(room, key);
   }
@@ -2192,6 +2248,8 @@ export class Lobby {
   /** @param {Room} room @param {string | null} [key] per-network limit key of the starter */
   startMatch(room, key = null) {
     if (room.test && !this.testEnabled) return fail(ERR.TEST_DISABLED);
+    const enemy = room.difficulty === 'CRISIS' ? room.seats[MAX_SEATS] : null;
+    if (room.difficulty === 'CRISIS' && (!enemy || enemy.isBot || !enemy.connected || room.freeSeat() >= 0)) return fail(ERR.NOT_READY);
     // another official version's match runs in that version's match host — never here, where every module singleton
     // holds 第二期下半's data (header "Official versions"); a test that gave its own MatchClass runs it in place
     const versioned = room.version !== DEFAULT_VERSION;
@@ -2205,7 +2263,8 @@ export class Lobby {
     if (host) host.ready = true;
     // the room's data: its content set's in a room with gameplay plugins (header "Gameplay plugins")
     const data = this.dataFor(room);
-    const seats = room.seats.filter(Boolean).map((s) => {
+    // P5 is a first-class room member (ready, reconnect, leave, replay), never a combatant on a guard board.
+    const seats = room.seats.slice(0, MAX_SEATS).filter(Boolean).map((s) => {
       // a setting checked for another content is filtered to this room's data (header "Gameplay plugins")
       const own = s.isBot ? null : this.seatSettings(room, s, data);
       return {
@@ -2223,17 +2282,18 @@ export class Lobby {
     });
     // lastPublic / results: the latest m.public broadcast and the m.result frames (encoded), kept for the replay.
     const ctx = { live: true, ended: false, disposed: false, match: null, lastPublic: null, sharedResult: null, results: new Map() };
-    let seed = 0;
+    let seed;
     try { seed = this.seedFn() >>> 0; } catch { seed = randomInt(2 ** 32); }
     const modded = room.modded;
     try {
       const opts = {
         roomCode: room.code,
         mode: room.mode,
-        difficulty: room.difficulty,
+        difficulty: enemy ? 'ABYSS' : room.difficulty,
+        ...(enemy ? { crisis: { playerId: enemy.playerId, name: enemy.name, seat: enemy.seat, connected: enemy.connected } } : {}),
         // a plugin mode the host chose (header "Gameplay plugins"), a laddered room's official mode (规程's solo), else the
         // official mode of the difficulty
-        modeId: room.content?.modeId || room.modeId || modeIdFor(room.mode, room.difficulty),
+        modeId: enemy ? modeIdFor('coop', 'ABYSS') : room.content?.modeId || room.modeId || modeIdFor(room.mode, room.difficulty),
         // 「AI 队友最后选择」 (GitHub #338): fixed for the match
         aiPicksLast: room.mode !== 'solo' && room.aiPicksLast === true,
         seats,
@@ -2324,6 +2384,7 @@ export class Lobby {
     for (const s of room.spectators) if (!s.connected) this.startGrace(room, s);
     const host = room.hostId ? room.seatOf(room.hostId) : null;
     if (!host || host.isBot || host.left) this.migrateHost(room);
+    else room.assignCommander();
     if (room.activeHumans().length === 0) this.disposeRoom(room, 'empty');
     else {
       this.broadcastState(room);
@@ -2653,6 +2714,7 @@ export class Lobby {
     const pick = humans.find((s) => s.connected) || humans[0] || null;
     const prev = room.hostId;
     room.hostId = pick ? pick.playerId : null;
+    room.assignCommander();
     if (pick && prev !== pick.playerId) this.log.info(`[lobby] ${room.code} host → ${pick.name}`);
     // a host change voids the version vote (header "Official versions") — defensive: while a vote is open (no match) the
     // host only changes by leaving, kick or grace timeout, whose freed seat voided it already (removeMember)

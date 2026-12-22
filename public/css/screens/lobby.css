@@ -1719,6 +1719,11 @@ button.ally-card:disabled .ally-card__bar { filter: grayscale(.5) brightness(.8)
 /* the rows above the chosen one — the harder ones — grey, as the recording draws them (their edge strip keeps its colour) */
 .rp-row.is-above { color: #6c6e6e; }
 .rp-row.is-above .rp-glyph { opacity: .75; }
+/* The fifth difficulty shares the fourth's layout. Tint only the local images, leaving the vector grid
+   and the glyph in the selected difficulty's own color. */
+.rp-row[data-mode="CRISIS"].is-above { color: var(--d-color); }
+.proto__body[data-difficulty="CRISIS"] :is(.rp-holo image, .ps-ship image, .proto-reg-art img),
+img.dicon--crisis { filter: hue-rotate(-78deg); }
 /* each row's strip at the screen's right edge */
 .rp-row::after { content: ''; position: absolute; right: 0; top: .1rem; bottom: .1rem; width: .06rem; background: var(--d-color); opacity: .85; }
 /* the chosen row: a wide banner in its colour from its glyph to the edge, scattered × marks at the right */

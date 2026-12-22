@@ -49,6 +49,7 @@ import { localizeUnited } from '../../shared/unitedData.js';
 import { localizeLastKnight } from '../../shared/lastKnightData.js';
 import { localizeBellone } from '../../shared/belloneData.js';
 import { applyFileOverlay } from '../../shared/i18nData.js';
+import { rogueRecordOf } from '../../shared/rogueWave.js';
 import { canonicalLang } from '../../shared/i18nPacks.js';
 
 /** Known data files (name → URL basename). Unknown names are allowed too (`/data/<name>.json`). */
@@ -153,6 +154,7 @@ export function createDataStore(opts = {}) {
   const disarmTimer = opts.clearTimeout || ((id) => clearTimeout(id));
   /** @type {Map<string, { status: 'loading'|'ready'|'missing', promise: Promise<any>, value: any, index: Map<string, any>|null }>} */
   const entries = new Map();
+  const waveEnemies = new Map();
   const listeners = new Set();
   const warned = new Set();
   /** Current locale ('zh' = the files as they are) and the downloaded overlays by language (shared/i18nData.js). */
@@ -461,10 +463,22 @@ export function createDataStore(opts = {}) {
     getRaw: (name) => entries.get(name)?.value ?? null,
     /** 'idle' | 'loading' | 'ready' | 'missing' */
     status: (name) => entries.get(name)?.status ?? 'idle',
+    // Explicitly deployed handbook entries only. Keep them out of lists and raw content files.
+    rememberWaveEnemies(rows) {
+      if (!Array.isArray(rows)) return;
+      for (const row of rows) {
+        const record = rogueRecordOf(row);
+        if (record) waveEnemies.set(record.key, record);
+      }
+    },
+    clearWaveEnemies() { waveEnemies.clear(); },
     /** Record by id from a loaded file (null when unknown / not loaded). */
     lookup(name, id) {
       if (id == null) return null;
-      return index(name)?.get(String(id)) ?? null;
+      const native = index(name)?.get(String(id));
+      if (native || name !== 'enemies') return native ?? null;
+      const extra = waveEnemies.get(id);
+      return extra && extra.sourceVersion === entries.get('config')?.value?.version?.id ? extra : null;
     },
     /**
      * Record by id from a loaded file exactly as downloaded (its Chinese texts), whatever the locale — what the server

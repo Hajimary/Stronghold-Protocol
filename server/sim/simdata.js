@@ -39,6 +39,7 @@
 //                     server/data.js getData() used by sim/content/support serves it).
 //   getSimData()      the injected data (browser) or the generated data (Node), or null.
 
+import { rogueRecordOf } from '../../shared/rogueWave.js';
 import { resolveRecordLoadout, composeStats, composeTalents, loadoutRecord } from '../../shared/loadoutRecord.js';
 import { atPotential, isPotential, POTENTIAL_DEFAULT, cultivateMul } from '../../shared/potential.js';
 import { standInRecord } from '../../shared/standIn.js';
@@ -858,6 +859,26 @@ export function toDataSource(data) {
   if (data instanceof DataSource) return data;
   if (typeof data.getChess === 'function' && typeof data.getEnemy === 'function') return data;
   return new DataSource(data, getDefaultSource());
+}
+
+/**
+ * Extra enemies are local to this field. Read every definition before queuing: several lanes or
+ * groups can point to the same key and only one spawn carries it, including in a replay.
+ */
+export function withWaveEnemies(ds, spawns) {
+  let defs;
+  for (const row of spawns ?? []) {
+    const record = rogueRecordOf(row);
+    if (!record || defs?.has(record.key) || ds.rawEnemy?.(record.key)) continue;
+    defs ??= new Map();
+    defs.set(record.key, freezeDef(normalizeEnemy(record.key, record)));
+  }
+  if (!defs) return ds;
+  const view = Object.create(ds);
+  view.getEnemy = key => defs.get(key) ?? ds.getEnemy(key);
+  view.rawEnemy = key => defs.get(key)?.raw ?? ds.rawEnemy?.(key) ?? null;
+  if (isLoadoutView(ds)) view.loadoutConflicts = ds.loadoutConflicts;
+  return view;
 }
 
 /**

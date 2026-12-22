@@ -24,7 +24,7 @@ export function SetupReroll({ pub }) {
   };
   // Any seated player may open or cancel the vote; without a seat (a spectator) there is nothing to reroll, while a
   // running vote stays read-only for them.
-  if (!vote && !me) return null;
+  if (pub.crisis || (!vote && !me)) return null;
   return html`<section class="brief-reroll" aria-label=${t('重刷本局')} aria-live="polite">
     <div class="brief-reroll__text">
       <strong>${vote ? t('重刷本局投票：{agreed}/{total}', { agreed: vote.agreed.length, total: vote.voters.length }) : t('重刷本局')}</strong>

@@ -297,6 +297,10 @@ export function countdownState(deadline, now, total, warnAt = 10) {
  * @param {string|null} [myId]
  */
 export function phaseTotalSeconds(pub, config, myId = null) {
+  if (pub?.crisis) {
+    if (pub.phase === PHASE.PREP) return 80;
+    if ([PHASE.COMBAT, PHASE.UNITE, PHASE.FINAL_ASSAULT].includes(pub.phase)) return 120;
+  }
   if (!isObj(pub)) return null;
   const timers = isObj(config?.timers) ? config.timers : {};
   const mode = isObj(config?.modes) ? config.modes[pub.modeId] : null;

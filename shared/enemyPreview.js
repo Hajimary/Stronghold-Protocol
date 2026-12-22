@@ -1,4 +1,5 @@
 import { HUNT_TAG } from './belloneHunt.js';
+import { rogueRecordOf } from './rogueWave.js';
 
 // An opening replacement such as Duck Lord keeps the original gate, but has its own identity.
 export function spawnFaction(s) {
@@ -24,6 +25,8 @@ export function previewOf(spawns) {
     const pv = s.preview && typeof s.preview === 'object' ? s.preview : {};
     out.push({
       enemyKey: s.enemyKey,
+      // A spectator joining a server-run field can miss both prep and the client spec.
+      ...(rogueRecordOf(s) ? { rogueRecord: s.rogueRecord } : {}),
       faction: spawnFaction(s),
       count: Math.max(1, Math.trunc(Number(s.count) || 1)),
       gate: pv.gate === 'upper' ? 'upper' : 'lower',
