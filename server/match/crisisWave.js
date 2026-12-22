@@ -4,7 +4,7 @@ import { ERR, GEO, PHASE, gateOf } from '../../shared/constants.js';
 import { createCrisisMap, crisisPath } from '../../shared/crisisRoutes.js';
 import { CRISIS_SPAWN_GAP, crisisFreeSlots } from '../../shared/crisisSchedule.js';
 import { PLUGIN_ACTION_UNITS, PLUGIN_SPAWN_ENTRIES } from '../../shared/plugins/limits.js';
-import { defaultCrisisOffer } from '../crisisPricing.js';
+import { defaultCrisisOffer, isCrisisTroop } from '../crisisPricing.js';
 import { rogueBattleEnemies, standalone } from '../rogue/battle.js';
 import { projectRows } from './waveRoutes.js';
 import { buildUniteWave, classOf, isFlyKey, previewInfo, roundMods } from './waves.js';
@@ -150,7 +150,7 @@ export function crisisBossHp(m, hp) {
 
 function roster(m, theme = m.crisis.theme) {
   const { gd, crisis: c } = m;
-  const sellable = rank => rank === 'NORMAL' || (rank === 'ELITE' && c.wave.breakdown.eliteCount > 0);
+  const sellable = e => isCrisisTroop(e) && (e.rank !== 'ELITE' || c.wave.breakdown.eliteCount > 0);
   const blocked = new Set();
   const byName = new Map();
   for (const [enemyKey, e] of Object.entries(gd.raw.enemies)) {
@@ -163,12 +163,12 @@ function roster(m, theme = m.crisis.theme) {
       blocked.add(name);
       continue;
     }
-    if (!sellable(e.rank)) continue;
+    if (!sellable(e)) continue;
     byName.set(name, { enemyKey, name, rank: e.rank, fly: isFlyKey(gd, enemyKey), types, theme: null });
   }
   if (theme) {
     for (const { enemyKey, rank, name, fly, themes } of rogueBattleEnemies(gd)) {
-      if (!sellable(rank) || !themes.includes(theme) || (blocked.has(name) && !byName.has(name))) continue;
+      if (!themes.includes(theme) || (blocked.has(name) && !byName.has(name)) || !sellable(gd.enemy(enemyKey))) continue;
       // The handbook already selected the lowest power among native and imported versions.
       const types = byName.get(name)?.types ?? [];
       byName.set(name, { enemyKey, name, rank, fly, types, theme });

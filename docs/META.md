@@ -1658,7 +1658,7 @@ as `public/assets/audio/bgm/united-stand.mp3` on the game server.
 
 `scheduleKnightBounties` 用房间种子、回合和座位派生独立随机序列。每份合同独立抽取界面经过的整秒数，再按实际倍速转回战斗时间。倒计时 45 秒时可抽到第 1 至 19 秒，允许同秒出场。若自定义回合没有可选的整秒，则开战时出场。每份合同只借用宿主路线。预览和重演均从原合同重新生成，不改变合同顺序与常规波次的随机序列。直接与临时精锐指令都跳过策略骑士，装备限制仍检查两档博士投影。
 
-## 危机降临（§37.494、§37.496、§37.498、§37.499、§37.500、§37.502）
+## 危机降临（§37.494、§37.496、§37.498、§37.499、§37.500、§37.502、§37.503）
 
 Only the two third-season co-op versions offer the room difficulty `CRISIS`. The lobby keeps five seats. The
 private-room host takes the last seat and can add AI defenders manually. At least one defender is required.
@@ -1709,6 +1709,10 @@ have no shop stock, operators, LP, AI vote or share in a final pair. This mode r
   and eligible elite rows. If the original paid wave has zero elites, exclude elites from training,
   themes, saved orders and automatic fill regardless of bonus funds. A training enemy shared by several
   types can be bought through a surviving type.
+* Only mobile ordinary and elite forms can enter the commander pool. Check base movement speed before
+  merging names or applying upgrades and price rules. Training and theme offers, manual orders and
+  auto-fill all use this pool. Unavailable overrides are hidden in the balance editor and retained
+  on disk. The budget still counts the original wave. The codex and manual moderator spawns are unchanged.
 * [ASSUMED] The initial PvP shop scale in `server/crisisPricing.js` uses the chosen form's unmodified
   panel. Start at 1 and add one for each threshold (8500, 13500, 20000, 30000, 45000) reached by
   `maxHp + 10 * atk + 8 * def + 120 * res`. Apply any named minimum tier for special mechanics,

@@ -483,7 +483,7 @@ still identify old battle keys. A former winner no longer offered in the list re
 The PRTS title identifies a source page independently of the display name, icon and model.
 
 Explicit deployments use the same 925 model-backed names. The next-wave editor offers all five themes.
-The 危机降临 shop filters by the chosen theme and eligible ranks. `server/rogue/battle.js` reuses a winning
+The 危机降临 shop filters by the chosen theme, eligible ranks and positive base movement speed. `server/rogue/battle.js` reuses a winning
 seasonal key when that enemy can run independently. Other winners use a stable `enemy_is_…` key derived
 from the source ID and name, including forms sharing a source ID. These independent units use the selected
 base stats, immunities, movement and regular attacks. The verified 626 records also carry the matching

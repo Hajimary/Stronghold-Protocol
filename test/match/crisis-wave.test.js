@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getVersionData } from '../../server/data.js';
 import { GameData } from '../../server/match/gamedata.js';
+import { rogueBattleEnemies } from '../../server/rogue/battle.js';
 import { buildBossWave, buildNormalWave, buildUniteWave, withBounties } from '../../server/match/waves.js';
 import { bossHpFor, bossWaveFor, normalWaveFor, waveModelKey } from '../../server/match/adminWave.js';
 import { bossPoolHp } from '../../server/match/finalAssault.js';
@@ -78,6 +79,36 @@ function simulateOrder(m, wave, spawn) {
 }
 
 for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
+  test(version + ': stationary theme units never enter the shop, saved orders or automatic fill', () => {
+    const excluded = new Set();
+    for (const theme of ['4', '5', '6']) {
+      const m = fixture(version);
+      const fixed = rogueBattleEnemies(m.gd).filter(e => !e.leader && e.themes.includes(theme)
+        && m.gd.enemy(e.enemyKey).stats.moveSpeed === 0);
+      // Even a saved price and positive stock from an earlier release must not bring these back.
+      m.crisis.balance = { enemies: Object.fromEntries(fixed.map(e => [e.name, { price: 1, limit: 60, unlock: 1 }])) };
+      next(m, 6);
+      next(m, 7);
+      assert.ok(edit(m, { action: 'theme', theme }).ok);
+      assert.ok(crisisWaveView(m).enemies.every(e => m.gd.enemy(e.enemyKey).stats.moveSpeed > 0));
+      const v = next(m, 8);
+      assert.ok(v.eliteCount > 0);
+      if (theme === '5') assert.ok(v.enemies.some(e => e.name === '风遁宗师')); // 0.2 is still mobile.
+      for (const e of fixed) {
+        excluded.add(e.name);
+        assert.ok(!v.enemies.some(other => other.name === e.name));
+        assert.ok(save(m, rowFor(v, e)).error, e.name);
+      }
+      assert.equal(crisisWaveView(m).spent, 0);
+      finalizeCrisisWave(m);
+      const filled = crisisWaveView(m);
+      assert.ok(filled.rows.length > 0);
+      assert.ok(filled.rows.every(row => m.gd.enemy(row.enemyKey).stats.moveSpeed > 0));
+      assertReceipt(filled);
+    }
+    assert.deepEqual(excluded, new Set(['未装配刀片', '防护背心', '冲击式施术单元', '圣徒像', '圣徒祈祷像', '注亡拟嗣', '饮泣之刺']));
+  });
+
   test(version + ': R1–14 draw one budget, auto-fill only open groups, and preserve the boss', t => {
     const h = makeMatch({ data: getVersionData(version), modeId: 'mode_multi_abyss', difficulty: 'ABYSS',
       humans: 4, crisis: { playerId: 'attack', name: 'Attack' }, fake: true }).start();
@@ -211,6 +242,27 @@ test('invalid waypoints cannot replace a valid formation or change its budget', 
   assert.equal(waveModelKey(m), key);
   assert.equal(crisisWaveView(m).spent, 1);
   assert.deepEqual(crisisWaveView(m).rows, [row]);
+});
+
+test('a stationary training unit in the source wave still funds a mobile substitute', () => {
+  // The original first spawn has no training types. Make it eligible in both runs except for speed.
+  for (const moveSpeed of [0.2, 0]) {
+    const m = fixture();
+    m.round = 1;
+    m.wave = buildNormalWave(m.gd, m.rng, m.factions, m.round);
+    const { enemyKey } = m.wave.spawns[0];
+    const e = m.gd.enemy(enemyKey);
+    const troop = { ...e, acTypes: ['DOT'], stats: { ...e.stats, moveSpeed } };
+    m.gd.raw = { ...m.gd.raw, enemies: { ...m.gd.raw.enemies, [enemyKey]: troop } };
+    startCrisisWave(m);
+    const v = crisisWaveView(m);
+    assert.equal(v.enemies.some(offer => offer.enemyKey === enemyKey), moveSpeed > 0);
+    assert.equal(v.base, budget(m.gd, m.wave));
+    finalizeCrisisWave(m);
+    const filled = crisisWaveView(m);
+    assert.equal(filled.spent, v.base);
+    assert.ok(filled.rows.every(row => m.gd.enemy(row.enemyKey).stats.moveSpeed > 0));
+  }
 });
 
 test('zero elite conversions lock both training and theme elites even with LP and bounty funds', () => {

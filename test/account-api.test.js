@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import WebSocket from 'ws';
@@ -326,6 +326,24 @@ test('live editor checks role, origin, instance, human seat and session on the r
   assert.equal((await pending).status, 401);
   assert.equal(calls.length, 4);
   room.match = null;
+});
+
+test('old prices for stationary enemies stay dormant across crisis editor saves', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sp-crisis-legacy-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'crisis.json');
+  const versions = { ids: ['act3autochess@V3_1', 'act3autochess@V3_1_1'], entry: versionById, data: getVersionData };
+  const enemies = { '圣徒像': { price: 1 }, '未装配刀片': { limit: 10 }, '风遁宗师': { unlock: 9 } };
+  writeFileSync(file, JSON.stringify({ version: 1, revision: 2, config: { budgets: {}, lossRate: 1, bountyRate: 1, enemies } }));
+  const editor = createCrisisBalance({ file, publicDir: dir, versions });
+  const view = editor.view();
+  assert.ok(!view.enemies.some(e => ['圣徒像', '未装配刀片'].includes(e.name)));
+  assert.deepEqual(view.config.enemies, { '风遁宗师': { unlock: 9 } });
+  assert.throws(() => editor.save({ revision: 2, config: { ...view.config, enemies } }), { code: 'INVALID_EDIT' });
+  view.config.budgets[8] = 40;
+  const saved = editor.save({ revision: 2, config: view.config });
+  assert.deepEqual(saved.config, view.config);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).config.enemies, enemies);
 });
 
 test('crisis balance requires the admin, validates all overrides, and snapshots only at the next match', async t => {

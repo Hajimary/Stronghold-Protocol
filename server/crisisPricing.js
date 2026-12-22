@@ -4,6 +4,12 @@
 // to the codex power, the original wave's budget, or an enemy's battle record.
 const cutoffs = [8500, 13500, 20000, 30000, 45000];
 
+// Check each body before merging names. A stationary prop cannot follow a commander route,
+// even with speed upgrades. Use the same movement fallback as normalizeEnemy.
+export function isCrisisTroop({ rank, stats }) {
+  return (rank === 'NORMAL' || rank === 'ELITE') && (stats.moveSpeed ?? stats.spd ?? 1) > 0;
+}
+
 // Exceptional mechanics not represented by the four panel stats. Values are
 // [minimum base tier, stock per round]. Use the same name as the editor so
 // different training sources and a later theme cannot supply additional stock.

@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { defaultCrisisOffer } from './crisisPricing.js';
+import { defaultCrisisOffer, isCrisisTroop } from './crisisPricing.js';
 import { rogueBattleEnemies, rogueEnemy, standalone } from './rogue/battle.js';
 
 const object = x => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -48,7 +48,7 @@ function catalog(versions, icon) {
   const typeNames = {};
   function add(key, name, record, fly, types, themes) {
     const { rank } = record;
-    if (!name || !['NORMAL', 'ELITE'].includes(rank)) return;
+    if (!name || !isCrisisTroop(record)) return;
     const offer = defaultCrisisOffer(record);
     const row = names.get(name) ?? { name, rank, fly, icon: null, types: [], themes: [],
       defaultPrice: offer.price, defaultLimit: offer.limit };
@@ -98,8 +98,11 @@ export function createCrisisBalance({ file, versions, publicDir, assetIndex }) {
     return cache;
   }
   function view() {
-    const { typeNames, enemies } = roster();
-    return { revision: state.revision, config: structuredClone(state.config), typeNames, enemies };
+    const { typeNames, enemies, names } = roster();
+    // Old prices for retired units must not block an unrelated save or appear in the editor.
+    const config = structuredClone(state.config);
+    for (const name of Object.keys(config.enemies)) if (!names.has(name)) delete config.enemies[name];
+    return { revision: state.revision, config, typeNames, enemies };
   }
   return {
     snapshot: () => structuredClone(state.config),
@@ -110,6 +113,10 @@ export function createCrisisBalance({ file, versions, publicDir, assetIndex }) {
       const { names } = roster();
       if (!names.size || !validConfig(body.config, names)) fail('INVALID_EDIT');
       const next = { version: 1, revision: state.revision + 1, config: structuredClone(body.config) };
+      // Retain dormant overrides on disk. The editor only controls names currently in the pool.
+      for (const [name, rule] of Object.entries(state.config.enemies)) {
+        if (!names.has(name)) next.config.enemies[name] = rule;
+      }
       write(file, next);
       state = next;
       return view();
