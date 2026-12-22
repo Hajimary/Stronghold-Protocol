@@ -1,14 +1,12 @@
 // Only explicit purchases / admin edits may introduce handbook records into a battle. These records
 // have field-local keys, so a cheaper row cannot replace a native spawn of the very same enemy ID.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { ROGUE_PREFIX } from '../../shared/rogueWave.js';
 import { versionById } from '../../shared/versions.js';
-import { buildRogueCodex, loadRogueRosterSync } from './codex.js';
+import { attackStats, buildRogueCodex, loadRogueRosterSync } from './codex.js';
 
 const catalogs = new WeakMap();
 const partKeys = new WeakMap();
-let damage;
 
 // Season tables also list friendly summons and scripted boss attachments as direct
 // references (effect exclusions or branch entries). They cannot take an independent lane.
@@ -36,14 +34,11 @@ function independentRecord(row, native, version) {
     + '_' + createHash('sha256').update(row.name).digest('hex').slice(0, 10);
   const e = row.stats ? row : native;
   const { stats, rank, level, applyWay, handbookIndex } = e;
-  const rangeRadius = applyWay === 'MELEE' ? 0 : Math.max(0, stats.rawRangeRadius ?? stats.rangeRadius ?? 0);
-  const dmgTypes = stats.dmgTypes || damage[row.key] || damage[e.prefabKey] || [];
-  const dmgType = applyWay === 'NONE' ? 'none' : dmgTypes[0] || 'phys';
   // A scripted giant or attachment gets a standalone, ordinary body. Never run its native
   // boss / summon callbacks or share its life pool just because the handbook name matches.
   return {
     key, name: row.name, sourceKey: row.key, sourceVersion: version, rank, level, applyWay, handbookIndex,
-    stats: { ...stats, rangeRadius, dmgTypes, dmgType },
+    stats: row.stats ?? attackStats(native),
     isFlyEnemy: stats.motion === 'FLY', be: row.power,
     spine: e.prefabKey || e.spine || row.key, iconId: e.iconKey || e.iconId || row.key,
   };
@@ -55,10 +50,11 @@ export function rogueBattleEnemies(gd) {
   if (versionById(version)?.season !== 'act3autochess') return [];
   const hit = catalogs.get(gd);
   if (hit) return hit.rows;
-  damage ??= JSON.parse(readFileSync(new URL('./damage.json', import.meta.url), 'utf8'));
+  // The battle uses the same attack projection as the codex, without the display-only metadata.
+  const { scenes, variants, damage } = loadRogueRosterSync();
   const rows = [];
   const records = new Map();
-  for (const row of buildRogueCodex(loadRogueRosterSync(), gd.raw)) {
+  for (const row of buildRogueCodex({ scenes, variants, damage }, gd.raw)) {
     if (!row.themes.length) continue;
     const native = gd.raw.enemies[row.key];
     let e = native;

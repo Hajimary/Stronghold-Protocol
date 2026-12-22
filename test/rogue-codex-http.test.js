@@ -29,7 +29,8 @@ test('rogue codex HTTP serves only enabled third-season minima and revalidates l
   t.after(() => srv.close());
   await once(srv, 'listening');
   const get = (url, opts) => fetch('http://127.0.0.1:' + srv.address().port + url, opts);
-  for (const url of ['/server/rogue/roster.json', '/server/rogue/damage.json', '/data/rogue/roster.json', '/api/rogue-codex/roster.json',
+  for (const url of ['/server/rogue/roster.json', '/server/rogue/damage.json', '/server/rogue/details.json',
+    '/data/rogue/roster.json', '/api/rogue-codex/roster.json', '/api/rogue-codex/details.json',
     '/api/rogue-codex/act2autochess.json', '/api/rogue-codex/act3autochess@V3_1_1.json']) {
     const res = await get(url);
     assert.equal(res.status, 404, url);
@@ -41,6 +42,13 @@ test('rogue codex HTTP serves only enabled third-season minima and revalidates l
   assert.ok(etag);
   const rows = await res.json();
   assert.ok(rows.every((r) => !('refs' in r || 'variants' in r || 'hasModel' in r || 'scenes' in r)));
+  const berry = rows.find(r => r.name === '浆果虫');
+  assert.deepEqual(berry.stage, { code: '5_1-5', title: '驱虫' });
+  assert.deepEqual(berry.defaults, ['atk']);
+  assert.deepEqual(berry.tags, ['infection']);
+  assert.deepEqual(berry.stats.dmgTypes, ['none']);
+  assert.equal(berry.stats.rangeRadius, 0);
+  assert.equal(rows.find(r => r.name === '坎诺特').page, '坎诺特(黑流树海)');
   assert.equal(rows.filter((r) => r.name === '卡德霍，黑流之源').length, 1);
   assert.equal(rows.find((r) => r.name === '卡德霍，黑流之源').icon, null);
   assert.equal(rows.some((r) => r.name === '年代印痕'), false);

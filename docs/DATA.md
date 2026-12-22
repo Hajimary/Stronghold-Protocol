@@ -492,6 +492,21 @@ and stats for match UI lookups. The season tables, generated waves and S.W.E.E.P
 A stage-local ID can use its prefab's classification. [ASSUMED] The fallback is physical damage when
 both classifications are missing, or no attack for `applyWay: NONE`.
 
+**Handbook metadata (§37.495).** To verify the complete snapshot, run
+`node tools/build-rogue-enemies.mjs --check --handbook enemy_handbook_table.json --database enemy_database.json --levels levels/obt index.json`.
+Omit `--check` to regenerate it. Use the five-theme audit and the corresponding CN data revision above.
+`server/rogue/details.json` stores differences by enemy ID and, for conflicting forms, by ID and stage code.
+Tags and block cost follow database level inheritance and then scene overrides. The page title comes from
+the audited PRTS mapping. An alternate prefab can supply an index only for an exact name match.
+The 31 visible names without an independent index keep their enemy ID.
+
+The selected stats retain an example source stage from that exact variant (prefer main wave, then branch,
+then first reference). Native winners keep their own stats and only receive a verified page title.
+`defaults` records the audit's explicit zero substitutions. `unset` marks unspecified attributes, including
+the default block cost of one. The UI distinguishes zero from unavailable data and only shows listed
+damage classes for imports. A listed class can describe an enemy without an ordinary attack.
+The battle projection omits the presentation metadata and continues to use the original attack rules.
+
 ## 10. `factions.json` — special enemies (特训敌人)
 
 | Key | Example | Meaning |

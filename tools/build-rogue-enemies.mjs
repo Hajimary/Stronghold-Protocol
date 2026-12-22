@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// node tools/build-rogue-enemies.mjs [--check] [--handbook enemy_handbook_table.json] <index.json>
+// node tools/build-rogue-enemies.mjs [--check] [--handbook enemy_handbook_table.json]
+//   [--database enemy_database.json --levels <levels/obt>] <index.json>
 // Input: the five-theme enemy audit. Keep the numerical variants and their provenance outside
 // the public data mounts and the simulation's content hash. No asset bytes, URLs or flavour text.
 
 import assert from 'node:assert/strict';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 
 const output = new URL('../server/rogue/roster.json', import.meta.url);
 const damageFile = new URL('./damage.json', output);
+const detailFile = new URL('./details.json', output);
 const ranks = { 普通: 'NORMAL', 精英: 'ELITE', 领袖: 'BOSS' };
 
 // Audit field → project field and fallback used by buildEnemies in tools/build-data.mjs.
@@ -104,6 +107,71 @@ export function damageClasses(roster, handbook) {
   return Object.fromEntries([...byKey].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 }
 
+// Look up exactly the stage record audited for the selected stats. Stage-local rows can use
+// the same artwork as a different enemy, so neither the tags nor the page can be keyed by art.
+function referenceDetails(ref, levels, record, handbook) {
+  let tags = [];
+  let volume, count;
+  function apply(data) {
+    if (data?.enemyTags?.m_defined) tags = data.enemyTags.m_value ?? [];
+    const a = data?.attributes;
+    if (a?.blockVolume?.m_defined) volume = a.blockVolume.m_value;
+    if (a?.blockCnt?.m_defined) count = a.blockCnt.m_value;
+  }
+  assert.equal(ref.level, record.level, 'Level mismatch for ' + ref.id);
+  if (ref.useDb) {
+    assert.ok(levels?.some(l => l.level === ref.level), 'Missing database level for ' + ref.id);
+    for (const l of levels) if (l.level <= ref.level) apply(l.enemyData);
+  }
+  apply(ref.overwrittenData);
+  assert.ok(Array.isArray(tags) && tags.every(tag => /^[a-z]+$/.test(tag)), 'Unknown enemy tag for ' + ref.id);
+  const blockCnt = volume > 0 ? volume : count;
+  if (blockCnt != null) assert.ok(Number.isInteger(blockCnt) && blockCnt > 0);
+  const base = handbook.enemyData[record.prefab];
+  const code = base?.name?.trim() === record.name ? base.enemyIndex : null;
+  // Compact only the repeated defaults. A missing page is explicit, never inferred from a name.
+  const page = record.page?.trim() || null;
+  return {
+    ...(tags.length ? { tags } : {}),
+    ...(blockCnt != null ? { blockCnt } : {}),
+    ...(page !== record.name ? { page } : {}),
+    ...(!handbook.enemyData[ref.id]?.enemyIndex && code ? { handbookIndex: code } : {}),
+  };
+}
+
+// Most enemies have the same metadata at every stage. Keep exceptions by scene so a different
+// form with the same ID cannot inherit another form's PRTS title or tags.
+export async function buildRogueDetails(source, database, handbook, readScene) {
+  const byKey = new Map(database.enemies.map(({ Key, Value }) => [Key, [...Value].sort((a, b) => a.level - b.level)]));
+  const records = source.scenes.map(() => new Map());
+  for (const [id, entry] of Object.entries(source.enemies)) {
+    for (const record of entry.records) records[record.scene].set(id, record);
+  }
+  const details = new Map();
+  for (const [scene, { path, code }] of source.scenes.entries()) {
+    assert.ok(/^roguelike\/ro[13456]\/[a-zA-Z0-9_./-]+\.json$/.test(path) && !path.includes('..'), 'Invalid scene path');
+    const { enemyDbRefs } = await readScene(path);
+    const pending = records[scene];
+    for (const ref of enemyDbRefs) {
+      const record = pending.get(ref.id);
+      assert.ok(record, 'Unknown stage reference ' + ref.id + ' @ ' + code);
+      pending.delete(ref.id);
+      const info = referenceDetails(ref, byKey.get(ref.id), record, handbook);
+      if (!details.has(ref.id)) details.set(ref.id, info);
+      else if (JSON.stringify(details.get(ref.id)) !== JSON.stringify(info)) details.set(ref.id + '@' + code, info);
+    }
+    assert.equal(pending.size, 0, 'Missing stage references @ ' + code);
+  }
+  // Keep empty overrides, which clear a non-empty default for a stage.
+  const entries = [...details].filter(([key, info]) => key.includes('@') || Object.keys(info).length);
+  return Object.fromEntries(entries.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+}
+
+function serializeMap(map) {
+  const lines = Object.entries(map).map(([id, value]) => JSON.stringify(id) + ':' + JSON.stringify(value));
+  return '{\n' + lines.join(',\n') + '\n}\n';
+}
+
 async function writeOrCheck(file, text, check) {
   if (check) {
     if (await readFile(file, 'utf8') !== text) throw new Error('Stale ' + file.pathname);
@@ -116,16 +184,24 @@ async function writeOrCheck(file, text, check) {
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const { positionals, values } = parseArgs({ allowPositionals: true, options: { check: { type: 'boolean' }, handbook: { type: 'string' } } });
-  if (positionals.length !== 1) throw new Error('Usage: node tools/build-rogue-enemies.mjs [--check] [--handbook enemy_handbook_table.json] <index.json>');
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: {
+    check: { type: 'boolean' }, handbook: { type: 'string' }, database: { type: 'string' }, levels: { type: 'string' },
+  } });
+  if (positionals.length !== 1 || ((values.database || values.levels) && !(values.handbook && values.database && values.levels))) {
+    throw new Error('Usage: node tools/build-rogue-enemies.mjs [--check] [--handbook <file> [--database <file> --levels <dir>]] <index.json>');
+  }
   const source = JSON.parse(await readFile(positionals[0], 'utf8'));
   const roster = buildRogueEnemies(source);
   await writeOrCheck(output, serialize(roster), values.check);
   if (values.handbook) {
     const handbook = JSON.parse(await readFile(values.handbook, 'utf8'));
     const damage = damageClasses(roster, handbook);
-    const lines = Object.entries(damage).map(([id, types]) => JSON.stringify(id) + ':' + JSON.stringify(types));
-    await writeOrCheck(damageFile, '{\n' + lines.join(',\n') + '\n}\n', values.check);
+    await writeOrCheck(damageFile, serializeMap(damage), values.check);
+    if (values.database) {
+      const db = JSON.parse(await readFile(values.database, 'utf8'));
+      const details = await buildRogueDetails(source, db, handbook, async path => JSON.parse(await readFile(join(values.levels, path), 'utf8')));
+      await writeOrCheck(detailFile, serializeMap(details), values.check);
+    }
   }
   const { scenes, variants } = roster;
   const refs = variants.reduce((n, v) => n + v.refs.length, 0);

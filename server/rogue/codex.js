@@ -3,17 +3,21 @@
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
-const source = new URL('./roster.json', import.meta.url);
+const sources = ['roster', 'damage', 'details'].map(name => new URL('./' + name + '.json', import.meta.url));
+function parseArchive([roster, damage, details]) {
+  return { ...JSON.parse(roster), damage: JSON.parse(damage), details: JSON.parse(details) };
+}
 let archive;
 let pending;
 // A synchronous editor action cannot suspend the match. No ordinary match reads this file.
 export function loadRogueRosterSync() {
-  return archive ??= JSON.parse(readFileSync(source, 'utf8'));
+  return archive ??= parseArchive(sources.map(file => readFileSync(file, 'utf8')));
 }
 export async function loadRogueRoster() {
   if (archive) return archive;
   // A concurrent admin read may populate the cache first. Retry failed reads on the next request.
-  pending ??= readFile(source, 'utf8').then(text => archive ??= JSON.parse(text)).finally(() => { pending = null; });
+  pending ??= Promise.all(sources.map(file => readFile(file, 'utf8')))
+    .then(files => archive ??= parseArchive(files)).finally(() => { pending = null; });
   return pending;
 }
 
@@ -30,19 +34,55 @@ function compare(a, b) {
   return a.power - b.power || Number(a.imported) - Number(b.imported) || a.level - b.level;
 }
 
-export function buildRogueCodex({ scenes, variants }, { enemies, factions }, iconFor = () => null) {
+// A skill radius on a melee unit is not a ranged attack. Keep the raw value and the full
+// handbook damage list, even on units that do not use a basic attack in the simulation.
+export function attackStats({ stats, applyWay }, types = []) {
+  const rangeRadius = applyWay === 'MELEE' ? 0 : Math.max(0, stats.rawRangeRadius ?? stats.rangeRadius ?? 0);
+  const dmgTypes = [...(stats.dmgTypes ?? types)];
+  const dmgType = applyWay === 'NONE' ? 'none' : dmgTypes[0] || 'phys';
+  return { ...stats, rangeRadius, dmgTypes, dmgType,
+    ...(stats.immunities ? { immunities: structuredClone(stats.immunities) } : {}),
+    ...(stats.otherImmunities ? { otherImmunities: [...stats.otherImmunities] } : {}) };
+}
+
+// Convert audit keys to the names on the client stats object. Four-dimensional zeroes
+// from PRTS are tracked separately from ordinary unspecified prefab values.
+const fieldNames = {
+  magicResistance: 'res', baseAttackTime: 'bat', attackSpeed: 'aspd', rangeRadius: 'rawRangeRadius',
+  lifePointReduce: 'lpr', epResistance: 'elementRes', epDamageResistance: 'elementDmgRes',
+};
+const fields = (keys = []) => keys.map(key => fieldNames[key] ?? key);
+
+function provenance(entry, scenes, details) {
+  const ref = entry.refs.find(r => r.spawn?.startsWith('主波次'))
+    ?? entry.refs.find(r => r.spawn === '分支') ?? entry.refs[0];
+  const { code, title } = scenes[ref.scene];
+  const info = details[entry.id + '@' + code] ?? details[entry.id] ?? {};
+  return {
+    page: Object.hasOwn(info, 'page') ? info.page : entry.name,
+    tags: [...(info.tags || [])], handbookIndex: entry.handbookIndex ?? info.handbookIndex ?? null,
+    blockCnt: info.blockCnt, stage: { code, title }, unset: fields(entry.unset), defaults: fields(ref.defaults),
+  };
+}
+
+export function buildRogueCodex({ scenes, variants, damage, details }, { enemies, factions }, iconFor = () => null) {
   const groups = new Map();
   const factors = factions?.generation?.beFactors;
   function include(entry, imported) {
     const name = entry.name.trim();
     const id = imported ? entry.id : entry.key;
     const power = codexPower(entry.stats, factors, enemies[id]?.beFactor ?? 1);
-    const candidate = { entry, imported, power, level: entry.level ?? 0 };
-    if (!groups.has(name)) groups.set(name, { name, best: candidate, themes: new Set(), nativeKeys: [] });
+    const info = imported && details ? provenance(entry, scenes, details) : null;
+    const candidate = { entry, imported, power, level: entry.level ?? 0, info };
+    if (!groups.has(name)) groups.set(name, { name, best: candidate, themes: new Set(), nativeKeys: [], pages: new Map() });
     const group = groups.get(name);
     if (compare(candidate, group.best) < 0) group.best = candidate;
     if (imported) {
       for (const ref of entry.refs) group.themes.add(scenes[ref.scene].k);
+      if (info) {
+        const conflict = group.pages.has(entry.id) && group.pages.get(entry.id) !== info.page;
+        group.pages.set(entry.id, conflict ? null : info.page);
+      }
     } else group.nativeKeys.push(id);
   }
   const native = Object.values(enemies);
@@ -52,13 +92,23 @@ export function buildRogueCodex({ scenes, variants }, { enemies, factions }, ico
   for (const e of native) if (e.tokenOnly && groups.has(e.name.trim())) include(e, false);
 
   // Native records are already present (and localized) in the browser. Project just the chosen
-  // imported stats. Never send other variants, source references or server-only model keys.
-  return [...groups.values()].map(({ name, best, themes, nativeKeys }) => {
-    const { entry, imported, power } = best;
+  // imported stats and one representative stage. No other variants or raw references.
+  return [...groups.values()].map(({ name, best, themes, nativeKeys, pages }) => {
+    const { entry, imported, power, info } = best;
     const row = { name, themes: [...themes].sort(), nativeKeys, power };
-    if (!imported) return { ...row, key: entry.key };
+    if (!imported) {
+      // A native winner has no expedition stage. Only link an exact ID or an unambiguous namesake.
+      const unique = new Set(pages.values());
+      const page = pages.has(entry.key) ? pages.get(entry.key) : unique.size === 1 ? unique.values().next().value : null;
+      return { ...row, key: entry.key, ...(details ? { page } : {}) };
+    }
     const { id, rank, handbookIndex, prefabKey, iconKey, applyWay, stats, level } = entry;
-    return { ...row, key: id, rank, handbookIndex, prefabKey, iconKey, applyWay, stats, level,
+    const result = { ...row, key: id, rank, handbookIndex, prefabKey, iconKey, applyWay, level,
+      stats: damage ? attackStats(entry, damage[id] ?? damage[prefabKey]) : stats,
       icon: iconKey ? iconFor(iconKey) : null };
+    if (!info) return result;
+    const { blockCnt, ...description } = info;
+    if (blockCnt == null) description.unset.push('blockCnt');
+    return { ...result, ...description, stats: { ...result.stats, blockCnt: blockCnt ?? 1 } };
   });
 }

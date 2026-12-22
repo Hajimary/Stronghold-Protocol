@@ -31,6 +31,22 @@ After updating a checkout, run `npm run assets` to download them and regenerate 
 manifest keeps text stages and rarity badges, CSS discs, borders and badge backgrounds, and generic navigation arrows;
 optional decoration disappears. The UI never guesses `/assets/ui/` paths for missing entries.
 
+## Optional local enemy art for the five Integrated Strategies themes
+
+The host may supply its own enemy art under `public/assets` (the server's `/app/public/assets` in Docker).
+An icon uses `enemy/icon/<iconKey>.png`. A model uses `spine/enemy/<prefabKey>/` with a Spine 3.8 binary
+`.skel`, an `.atlas` of the same stem and all its PNG pages in that folder. Use the prefab key as the
+stem when there is more than one skeleton. Atlas page names are simple filenames, with no directory or URL.
+Any declared page size must match the PNG dimensions. Linked, incomplete or incompatible sets are skipped.
+Icons and models are independent. A missing page does not hide a valid icon.
+
+Restart after installing or changing optional files. The server inventories the two directories once and
+checks only additions missing from the base manifest against the five themes' model-backed roster.
+It parses clips and registers `enemies[prefabKey].spine` and `enemies[iconKey].icon` in the served
+`/data/assets.json`. A model shares one content hash across its skeleton, atlas and pages.
+With the hash index disabled the view uses plain URLs. This optional layer neither fetches art nor
+writes the manifest or changes the simulation's enemies. Art stays out of Git.
+
 ## Optional Bellone walk (§37.471)
 
 For an installation with the supplied Vigil base model, place the three files named

@@ -482,10 +482,19 @@ Each name has one set of stats across all its themes. Boss and training shortcut
 the original enemy keys. The report retains the regular list and offers retry if the additional data fails.
 A missing portrait shows a name tile. Imported rows without ability text say so. Match previews use their own data.
 
+**Enemy details (§37.495).** Search also covers tags, the PRTS title and the example source stage of the
+selected configuration. The detail pane lists the winning ID and level, exact stats, attack and movement
+classes, immunities, data defaults and a link to the mapped PRTS page. That link opens only on request.
+The two resistance labels follow the damage and gauge fields in [DATA](../DATA.md).
+Only the selected enemy can own a small Spine preview, capped at 30 fps and stopped on deselection.
+Reduced motion or disabled theme animations keep a still pose. Prefer the installed matching model.
+A numeric variant may preview its base or an explicit alias with a visible label. This lookup never
+changes the battle key. Missing or unreadable models leave the icon or name visible.
+
 **S.W.E.E.P. animation independence (§35.113).** The report, enemy codex, their detail panels and their Modal veils
 show content immediately, with no opacity entry animation. Paused or disabled animations must leave the report,
 its loading/error state, all tiles and newly selected details visible. Ready-data notifications keep the mounted
-report and detail nodes; an ordinary update must not restart entry effects. Nothing in the report loops: the mist is
+report and detail nodes; an ordinary update must not restart entry effects. The report has no looping CSS animation. The mist is
 still, because an endless transform animation kept the mist, the survey lines, the body and the right column on GPU
 layers of their own, and at a phone's pixel density those tiles outran the GPU tile memory (blank bands with a sharp
 edge). While the report is open the lobby under it is not drawn (a full-screen cover, next paragraph). Reduced motion

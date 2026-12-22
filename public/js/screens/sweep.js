@@ -24,7 +24,8 @@ import { Img, RichText, GIcon, factionIconProps } from '../ui/gameComponents.js'
 import { ROGUE_THEMES, useRogueCodex } from './rogueCodex.js';
 import { bandArtClass } from '../strategyArt.js';
 import { bondIconUrl, bandIconUrl, enemyIconUrl, chessAvatarUrl, itemIconUrl } from '../ui/assetUrls.js';
-import { attackInterval, fmtNum } from '../ui/gameLogic.js';
+import { CodexModel, resolveCodexModel } from './codexModel.js';
+import { STAT_ROWS, statValue, statText, combatFacts, damageNames, defaultLabels, immunityNames, raceNames, prtsUrl } from './codexFacts.js';
 import { abilityRows } from '../ui/abilityLines.js';
 import { data, useData } from '../data.js';
 import { contentSet, pageVersion, retryContentSet } from '../content.js';
@@ -48,7 +49,6 @@ const EQUIP_TIERS = [1, 2, 3, 4, 5, 6];
 const MODE_NAME = { SINGLE: N_('独立模拟'), MULTI: N_('同盟模拟') };
 const RANK = { NORMAL: N_('普通'), ELITE: N_('精英'), BOSS: N_('领袖') };
 const APPLY = { MELEE: N_('近战'), RANGED: N_('远程'), ALL: N_('近战 / 远程'), NONE: N_('不攻击') };
-const DMG = { phys: N_('物理'), arts: N_('法术'), heal: N_('治疗') };
 
 // ---- enemy grades ------------------------------------------------------------------------------------------------------
 
@@ -174,7 +174,7 @@ function Section({ name, glyph, children, count = null, tier = null }) {
 }
 
 function CodexArt({ e, m }) {
-  const src = e.icon || enemyIconUrl(m, e.iconKey || e.key) || enemyIconUrl(m, e.prefabKey)
+  const src = enemyIconUrl(m, e.iconKey || e.key) || e.icon || enemyIconUrl(m, e.prefabKey)
     || e.nativeKeys?.map((key) => enemyIconUrl(m, key)).find(Boolean);
   const fallback = e.codexName
     ? html`<span class="sw-eth__label">${e.name}</span>`
@@ -351,48 +351,63 @@ function EnemiesTab({ m, sel, onSel, onCodex, rogue }) {
 
 // ---- the enemy codex ---------------------------------------------------------------------------------------------------
 
-const STAT_ROWS = [
-  ['maxHp', N_('生命值'), 'plus'], ['moveSpeed', N_('移动速度'), 'chevrons'],
-  ['atk', N_('攻击力'), 'sword'], ['interval', N_('攻击间隔'), 'hourglass'],
-  ['def', N_('防御力'), 'shield'], ['elementRes', N_('元素抗性'), 'snow'],
-  ['res', N_('法术抗性'), 'bolt'], ['elementDmgRes', N_('损伤抵抗'), 'warn'],
-];
-
-function statValue(e, key) {
-  const s = e?.stats || {};
-  if (key === 'interval' || key === 'atk') {
-    if (e?.applyWay === 'NONE' && !(Number(s.atk) > 0)) return null; // never attacks
-    return key === 'atk' ? s.atk ?? 0 : attackInterval(s.bat, s.aspd);
-  }
-  if (key === 'moveSpeed') return Number(s.moveSpeed) > 0 ? s.moveSpeed : null;
-  return s[key] ?? 0;
+function CodexPortrait({ e, m }) {
+  const [status, onStatus] = useState('loading');
+  const model = resolveCodexModel(m, e);
+  const label = !model || status === 'missing' ? t('小人未安装')
+    : status === 'failed' ? t('小人加载失败')
+      : status === 'loading' ? t('加载中…')
+        : model.approximate ? t('同族基础外观') : t('战斗小人');
+  return html`<div class="sw-cd__portrait">
+    <span class="sw-cd__img">
+      <${CodexModel} e=${e} m=${m} onStatus=${onStatus}><${CodexArt} e=${e} m=${m} /><//>
+    </span>
+    <span class="sw-cd__status" data-state=${status} title=${model?.key}>${label}</span>
+  </div>`;
 }
-function statText(key, v) {
-  if (v == null) return '—';
-  if (key === 'interval') return `${Math.round(v * 10) / 10}s`;
-  if (key === 'moveSpeed') return String(Math.round(v * 100) / 100);
-  return fmtNum(v);
+
+function CodexSource({ e }) {
+  const link = prtsUrl(e.page);
+  const defaults = STAT_ROWS.filter(([key]) => e.defaults?.includes(key)).map(([, name]) => t(name));
+  const assumed = e.unset?.length ? defaultLabels(e) : [];
+  return html`<footer class="sw-cd__source">
+    <div>
+      <span>${e.stage ? t('属性来源 · {stage}', { stage: e.stage.title || e.stage.code }) : t('属性来源 · 卫戍协议')}</span>
+      <code>${e.key} · Lv.${e.level ?? 0}</code>
+    </div>
+    ${link ? html`<a class="sw-cd__prts" href=${link} target="_blank" rel="noopener noreferrer"
+      title=${e.page}>PRTS <span aria-hidden="true">↗</span></a>` : null}
+    ${defaults.length ? html`<small>${t('按关卡记录补零的属性有{list}。', { list: defaults.join('、') })}</small>` : null}
+    ${assumed.length ? html`<details><summary>${t('使用默认值的属性')}</summary>${assumed.join('、')}</details>` : null}
+  </footer>`;
 }
 
 function CodexDetail({ e, m }) {
   const s = e.stats || {};
   const factions = data.get('factions')?.types || {};
   const types = (Array.isArray(e.acTypes) ? e.acTypes : e.acType ? [e.acType] : []).filter((k) => factions[k]);
-  const imm = Object.entries(s.immunities || {}).filter(([, v]) => v).map(([k]) => ({ stun: t('晕眩'), silence: t('沉默'), sleep: t('沉睡'), frozen: t('冻结'), levitate: t('浮空'),
-    disarmedCombat: t('缴械'), feared: t('恐惧'), attract: t('吸引'), palsy: t('麻痹'), groundBound: t('地缚') }[k] || k));
+  const imm = immunityNames(s);
   const abil = abilityRows(e.abilities, false);
-  const dmg = (Array.isArray(s.dmgTypes) && s.dmgTypes.length ? s.dmgTypes : [s.dmgType]).filter((k) => DMG[k]).map((k) => t(DMG[k]));
-  return html`<div class="sw-cd" key=${e.codexName || e.key}>
+  const dmg = damageNames(e);
+  const panel = useRef(null);
+  useEffect(() => { if (panel.current) panel.current.scrollTop = 0; }, [e.codexName, e.key]);
+  const traits = [t(RANK[e.rank] || RANK.NORMAL)];
+  if (s.motion === 'FLY') traits.push(t('空中'));
+  else if (e.codexName) traits.push(t('地面'));
+  if (e.codexName) traits.push(...raceNames(e));
+  return html`<div class=${cx('sw-cd', e.codexName && 'sw-cd--extended')} ref=${panel}>
     <div class="sw-cd__head">
-      <span class="sw-cd__cat">${t(RANK[e.rank] || RANK.NORMAL)}${s.motion === 'FLY' ? ` · ${t('空中')}` : ''}</span>
+      <span class="sw-cd__cat">${traits.join(' · ')}</span>
       <h3 class="sw-cd__name">${e.handbookIndex ? html`<span class="sw-cd__no">${e.handbookIndex}</span>` : null}${e.name}</h3>
-      <span class="sw-cd__way">${t(APPLY[e.applyWay] || APPLY.MELEE)}${dmg.length ? ` ${dmg.join(' / ')}` : ''}</span>
+      <span class="sw-cd__way">${t(APPLY[e.applyWay] || APPLY.MELEE)}${dmg.length
+        ? ` · ${t('伤害类型')} ${dmg.join(' / ')}` : ''}</span>
       <span class="sw-cd__lp" title=${t('漏过时扣除的目标生命值')}><${Icon} name="rook" /><b class="num">${s.lpr ?? 1}</b></span>
       ${types[0] ? html`<span class="sw-cd__mark" aria-hidden="true"><${Img} ...${factionIconProps(m, factions[types[0]].icon)} /></span>` : null}
     </div>
     <div class="sw-cd__main">
       <div class="sw-cd__art">
-        <span class="sw-cd__img"><${CodexArt} e=${e} m=${m} /></span>
+        ${e.codexName ? html`<${CodexPortrait} e=${e} m=${m} />`
+          : html`<span class="sw-cd__img"><${CodexArt} e=${e} m=${m} /></span>`}
         <span class="sw-cd__mass" title=${t('重量等级：越重越难被推动或拉动')}>${t('重量')}<b class="num">${s.massLevel ?? 0}</b></span>
       </div>
       <div class="sw-cd__stats">${STAT_ROWS.map(([k, label, icon]) => {
@@ -404,6 +419,9 @@ function CodexDetail({ e, m }) {
         </span>`;
       })}</div>
     </div>
+    ${e.codexName ? html`<dl class="sw-cd__facts">
+      ${combatFacts(e).map(([k, v]) => html`<div key=${k}><dt>${k}</dt><dd class="num">${v ?? '—'}</dd></div>`)}
+    </dl>` : null}
     ${e.themes?.length ? html`<p class="sw-cd__types">
       <span class="sw-chip">${t('战力 {n}', { n: e.power.toLocaleString('en-US') })}</span>
       ${e.themes.map((k) => html`<span class="sw-chip" key=${k}>${t(ROGUE_THEMES[k])}</span>`)}
@@ -415,6 +433,7 @@ function CodexDetail({ e, m }) {
       ${abil.length ? abil.map((a, i) => html`<li key=${i}><${RichText} text=${a.text} /></li>`) : html`<li class="t-dim">${e.imported ? t('仅收录属性，未收录能力说明') : t('无特殊能力')}</li>`}
       ${imm.length ? html`<li>${t('免疫：{list}', { list: imm.join('、') })}</li>` : null}
     </ul>
+    ${e.codexName ? html`<${CodexSource} e=${e} key=${e.codexName} />` : null}
   </div>`;
 }
 
@@ -437,7 +456,7 @@ function EnemyCodex({ open, m, onClose, rogue }) {
   useEffect(() => { if (grid.current) grid.current.scrollTop = 0; }, [scope, theme, rank, q]);
   const needle = q.trim().toLowerCase();
   const list = pool.filter((e) => (rank === 'all' || e.rank === rank)
-    && (!needle || [e.name, e.handbookIndex, e.codexName, e.key].some((s) => s && String(s).toLowerCase().includes(needle))));
+    && (!needle || [e.name, e.handbookIndex, e.codexName, e.key, e.page, e.stage?.title, ...raceNames(e)].some((s) => s && String(s).toLowerCase().includes(needle))));
   const selected = rogue.catalog?.byNativeKey.get(sel)?.codexName || sel;
   const cur = list.find((e) => (e.codexName || e.key) === selected) || list[0] || null;
   const counts = Object.fromEntries(RANK_TABS.map(([k]) => [k, pool.filter((e) => k === 'all' || e.rank === k).length]));
@@ -454,7 +473,7 @@ function EnemyCodex({ open, m, onClose, rogue }) {
       </select>` : null}
       ${rogue.failed ? html`<button class="sw-scope" type="button" onClick=${rogue.retry}>${t('集成战略图鉴加载失败，重试')}</button>` : null}
       ${rogue.loading ? html`<small role="status">${t('加载中…')}</small>` : null}
-      <label class="sw-search"><${Icon} name="search" /><input type="search" value=${q} placeholder=${t('名称或编号')} onInput=${(ev) => setQ(ev.currentTarget.value)} /></label>
+      <label class="sw-search"><${Icon} name="search" /><input type="search" value=${q} placeholder=${rogue.catalog ? t('名称、编号、种类或关卡') : t('名称或编号')} onInput=${(ev) => setQ(ev.currentTarget.value)} /></label>
     </div>
     <div class="sw-codex__body">
       <div class="sw-codex__list" ref=${grid}>

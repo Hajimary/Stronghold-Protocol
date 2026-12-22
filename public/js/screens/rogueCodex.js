@@ -25,7 +25,7 @@ export function projectCodex(rows, lookup) {
     const e = row.stats ? { ...row, ...notes, name: native?.name || name,
       acTypes: native?.acTypes, acType: native?.acType, imported: true } : native;
     const inSeason = nativeKeys.some((id) => !lookup(id)?.tokenOnly);
-    const item = { ...e, key, codexName: name, nativeKeys, inSeason, themes, power };
+    const item = { ...e, key, codexName: name, nativeKeys, inSeason, themes, power, page: row.page };
     all.push(item);
     for (const id of nativeKeys) byNativeKey.set(id, item);
   }

@@ -361,9 +361,30 @@ test('S.W.E.E.P.: rogue codex filters and lowest-stat entries stay scoped to bot
         assert.equal(await c.page.$$eval('.sw-stat', (rows) => rows
           .find((row) => row.querySelector('.sw-stat__k').textContent.trim() === '攻击力')
           ?.querySelector('.sw-stat__v').textContent), '900', id);
+        assert.equal(await c.page.$$eval('.sw-cd__model canvas', els => els.length), 1, 'only one live preview');
+        assert.match(await c.page.$eval('.sw-cd__source', el => el.textContent), /永无安宁/);
+        assert.equal(await c.page.$eval('.sw-cd__prts', el => decodeURIComponent(el.href)), 'https://prts.wiki/w/卡德霍，黑流之源');
+        assert.match(await c.page.$eval('.sw-cd__facts', el => el.textContent), /攻击半径2 格/);
+        assert.match(await c.page.$eval('.sw-cd__way', el => el.textContent), /远程.*物理/);
         await shot(c, `sweep-rogue-${id}`);
 
         await rank('全部');
+        await c.page.select(theme, '5');
+        await search('浆果虫');
+        await c.page.waitForFunction(() => document.querySelector('.sw-cd__name')?.textContent.includes('浆果虫'));
+        assert.match(await c.page.$eval('.sw-cd__cat', el => el.textContent), /感染生物/);
+        assert.match(await c.page.$eval('.sw-cd__source', el => el.textContent), /补零.*攻击力/);
+        await c.page.waitForFunction(() => ['ready', 'missing'].includes(document.querySelector('.sw-cd__status')?.dataset.state));
+        assert.match(await c.page.$eval('.sw-cd__source details', el => el.textContent), /使用默认值/);
+        await c.page.select(theme, '');
+        await search('转译基底·α');
+        await c.page.waitForFunction(() => document.querySelector('.sw-cd__name')?.textContent.includes('转译基底·α'));
+        const values = await c.page.$$eval('.sw-stat', els => Object.fromEntries(els.map(el => [
+          el.querySelector('.sw-stat__k').textContent.trim(), el.querySelector('.sw-stat__v').textContent,
+        ])));
+        assert.equal(values['损伤抵抗'], '10');
+        assert.equal(values['元素抗性'], '0');
+        await shot(c, `sweep-rogue-stats-${id}`);
         await c.page.select(theme, '4');
         await search('卡德霍');
         await c.page.waitForSelector('.sw-codex__empty');

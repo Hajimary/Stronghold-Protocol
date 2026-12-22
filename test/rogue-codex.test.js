@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getVersionData } from '../server/data.js';
 import { buildRogueCodex, codexPower, loadRogueRoster } from '../server/rogue/codex.js';
+import { rogueBattleEnemies, rogueEnemy } from '../server/rogue/battle.js';
+import { buildRogueDetails } from '../tools/build-rogue-enemies.mjs';
 
 const roster = await loadRogueRoster();
 const { scenes, variants } = roster;
@@ -36,6 +38,8 @@ for (const [version, yokaiPower] of [['act3autochess@V3_1', 4000], ['act3autoche
 
     const catalog = buildRogueCodex(roster, data);
     const rows = new Map(catalog.map((row) => [row.name, row]));
+    const gd = { raw: data };
+    const deployed = new Map(rogueBattleEnemies(gd).map(e => [e.name, rogueEnemy(gd, e.enemyKey)]));
     assert.equal(rows.size, catalog.length);
     assert.equal(rows.size, 1022);
     assert.equal(rows.get('妖怪MKII').power, yokaiPower);
@@ -62,9 +66,42 @@ for (const [version, yokaiPower] of [['act3autochess@V3_1', 4000], ['act3autoche
       if (row.stats) {
         const source = group.find((v) => v.id === row.key && v.level === row.level && power(v) === row.power);
         assert.ok(source, name);
-        assert.deepEqual(row.stats, source.stats, name);
+        const { rangeRadius, dmgType, dmgTypes, blockCnt, ...raw } = row.stats;
+        assert.deepEqual(raw, source.stats, name);
+        assert.equal(rangeRadius, row.applyWay === 'MELEE' ? 0 : Math.max(0, raw.rawRangeRadius), name);
+        assert.deepEqual(dmgTypes, roster.damage[row.key] ?? roster.damage[row.prefabKey] ?? [], name);
+        assert.equal(dmgType, row.applyWay === 'NONE' ? 'none' : dmgTypes[0] || 'phys', name);
+        assert.equal(blockCnt, 1);
+        const record = deployed.get(name);
+        assert.deepEqual(record.stats, { ...raw, rangeRadius, dmgType, dmgTypes }, name);
+        assert.ok(!('stage' in record || 'page' in record || 'tags' in record));
+        const stage = source.refs.find(r => r.spawn.startsWith('主波次'))
+          ?? source.refs.find(r => r.spawn === '分支') ?? source.refs[0];
+        assert.deepEqual(row.stage, { code: scenes[stage.scene].code, title: scenes[stage.scene].title });
       } else assert.equal(data.enemies[row.key].be, row.power);
     }
+    assert.equal([...rows.values()].filter(r => r.page).length, 926);
+    assert.equal(rows.get('坎诺特').page, '坎诺特(黑流树海)');
+    assert.equal(rows.get('萨卡兹悖谬裂变学徒').page, '萨卡兹悖谬裂变学徒(虚像)');
+    assert.equal(rows.get('W').page, 'W(敌方)');
+    assert.equal(rows.get('W').stage, undefined);
+    assert.equal(rows.get('萨卡兹子裔补给车').handbookIndex, 'SCI9');
+    assert.equal(rows.get('温迪戈大盾').handbookIndex, null);
+    assert.deepEqual(rows.get('萨卡兹子裔补给车').tags, ['machine']);
+    assert.deepEqual(rows.get('浆果虫').tags, ['infection']);
+    assert.deepEqual(rows.get('浆果虫').defaults, ['atk']);
+    assert.ok(rows.get('浆果虫').unset.includes('bat'));
+    assert.equal(rows.get('浆果虫').stats.immunities.disarmedCombat, true);
+    assert.deepEqual(rows.get('巡游爵士乐手').stats.dmgTypes, ['phys', 'arts']);
+    assert.ok(rows.get('深池方阵步兵').stats.rawRangeRadius > 0);
+    assert.equal(rows.get('深池方阵步兵').stats.rangeRadius, 0);
+    assert.equal(rows.get('卡德霍，黑流之源').stats.rangeRadius, 2);
+    // Mutating one projected row cannot poison the shared archive or an existing game.
+    rows.get('浆果虫').tags.push('other');
+    rows.get('浆果虫').stats.immunities.disarmedCombat = false;
+    rows.get('巡游爵士乐手').stats.dmgTypes.pop();
+    assert.equal(deployed.get('浆果虫').stats.immunities.disarmedCombat, true);
+    assert.deepEqual(deployed.get('巡游爵士乐手').stats.dmgTypes, ['phys', 'arts']);
     assert.equal(JSON.stringify([data.enemies, data.factions, data.waves, roster]), before);
   });
 }
@@ -89,4 +126,41 @@ test('a hidden minimum cannot leak a theme, a power tie keeps the native row, an
   assert.equal(row.power, 185);
   assert.deepEqual(row.stats, stats(10, 35));
   assert.deepEqual(row.themes, ['1', '4']);
+});
+
+test('stage metadata respects level inheritance, explicit clear, local forms, and the selected reference', async () => {
+  const def = m_value => ({ m_defined: true, m_value });
+  const database = { enemies: [{ Key: 'a', Value: [
+    { level: 0, enemyData: { enemyTags: def(['sarkaz']), attributes: { blockCnt: def(2) } } },
+    { level: 1, enemyData: { enemyTags: def(['drone']) } },
+    { level: 2, enemyData: { enemyTags: def(['animated']) } },
+  ] }] };
+  // Handbooks can carry a different tag and a shared art ID can belong to a different unit.
+  const handbook = { enemyData: { art: { name: 'Other', enemyIndex: 'B', enemyTags: ['machine'] } } };
+  const scenes = ['first', 'second', 'third'].map(code => ({ k: '1', code, title: code, path: 'roguelike/ro1/' + code + '.json' }));
+  const records = scenes.map(({ title }, scene) => ({ name: 'A', level: 1, prefab: 'art', page: title, scene }));
+  const source = { scenes, enemies: { a: { records } } };
+  const overrides = [
+    { enemyTags: { m_defined: false, m_value: ['machine'] } },
+    { enemyTags: def(null), attributes: { blockVolume: def(3) } },
+    { enemyTags: def(['machine']) },
+  ];
+  const details = await buildRogueDetails(source, database, handbook, async path => {
+    const i = scenes.findIndex(s => s.path === path);
+    return { enemyDbRefs: [{ id: 'a', level: 1, useDb: i !== 2, overwrittenData: overrides[i] }] };
+  });
+  assert.deepEqual(details.a, { tags: ['drone'], page: 'first', blockCnt: 2 });
+  assert.deepEqual(details['a@second'], { page: 'second', blockCnt: 3 });
+  assert.deepEqual(details['a@third'], { tags: ['machine'], page: 'third' });
+  const refs = [{ scene: 0, spawn: '分支' }, { scene: 1, spawn: '主波次+分支', defaults: ['magicResistance'] }];
+  const stats = { maxHp: 5, atk: 0, def: 0, res: 0 };
+  const cheap = { id: 'a', level: 1, name: 'A', hasModel: true, refs, stats };
+  const costly = { ...cheap, refs: [{ scene: 2, spawn: '主波次' }], stats: { ...stats, maxHp: 10 } };
+  const [row] = buildRogueCodex({ scenes, variants: [costly, cheap], details, damage: {} }, { enemies: {} });
+  assert.equal(row.page, 'second');
+  assert.deepEqual(row.stage, { code: 'second', title: 'second' });
+  assert.deepEqual(row.tags, []);
+  assert.deepEqual(row.defaults, ['res']);
+  assert.equal(row.stats.blockCnt, 3);
+  assert.equal(row.handbookIndex, null);
 });

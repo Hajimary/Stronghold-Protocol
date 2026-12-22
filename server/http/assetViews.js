@@ -24,6 +24,7 @@ import { hashedPath } from '../../shared/assetPaths.js';
 import { MINER, UNITED } from '../../shared/united.js';
 import { hash16 } from './assetIndex.js';
 import { noopLog } from './config.js';
+import { enemyArtCandidates, readEnemyArt } from './optionalEnemyArt.js';
 import { mergeLocalChars } from '../plugins/artReferences.js';
 export { mergeLocalChars } from '../plugins/artReferences.js';
 
@@ -158,6 +159,8 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
   const minerReady = installed(spineUrls(minerModel));
   const avatarReady = installed([unitedAvatar]);
   const knightReady = installed([knightAvatar]);
+  const enemyFiles = publicDir && enemyArtCandidates(publicDir);
+  let enemyArt;
   /** @type {Map<string, { key: string, view: { body: Buffer, hash: string, hashed: number, plain: number } | null, models: string[][] }>} */
   const cache = new Map();
   /** @type {Map<string, Promise<any>>} */
@@ -177,8 +180,9 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
     const includeMiner = name === 'assets.json' && await minerReady;
     const includeAvatar = name === 'assets.json' && await avatarReady;
     const includeKnight = name === 'assets.json' && await knightReady;
-    const customArt = includeBuild || includeMiner || includeAvatar || includeKnight;
-    if (!indexed && !localStat && !customArt) return null;
+    const enemyCandidates = name === 'assets.json' && await enemyFiles;
+    let customArt = includeBuild || includeMiner || includeAvatar || includeKnight;
+    if (!indexed && !localStat && !customArt && (!enemyCandidates || enemyArt?.length === 0)) return null;
     const file = path.join(dir, name);
     const st = await fsp.stat(file).catch(() => null);
     if (!st || !st.isFile()) {
@@ -197,6 +201,18 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
       pushModels();
       return null;
     }
+    if (enemyCandidates && isObj(doc?.enemies)) {
+      // Reuse parsed clips between the plain and indexed views, even as other assets change.
+      enemyArt ??= await readEnemyArt(publicDir, enemyCandidates, doc.enemies, log).catch((e) => {
+        log.warn?.(`[assets] optional enemy art unavailable (${e.message})`);
+        return [];
+      });
+      for (const { id, kind, value } of enemyArt) {
+        const entry = doc.enemies[id] ??= {};
+        if (!entry[kind]) { entry[kind] = value; customArt = true; }
+      }
+    }
+    if (!indexed && !localStat && !customArt) return null;
     if (localStat) {
       let local;
       try { local = JSON.parse(await fsp.readFile(localFile, 'utf8')); } catch { /* optional local art */ }
