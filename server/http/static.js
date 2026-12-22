@@ -71,6 +71,7 @@ import { ROOT, noopLog } from './config.js';
 import { sendError, sendJson } from './common.js';
 import { MIME, CompressCache, IMMUTABLE_CACHE, isNotModified, serveFile, serveBuffer } from './files.js';
 import { ASSET_INDEX_ROOTS, hashedFileOpts } from './assetIndex.js';
+import { createRogueCodex } from './rogueCodex.js';
 import { serveMedia } from './media.js';
 import { createPluginRegistry, sameIdentity, statIdentity } from '../plugins/registry.js';
 import { computeVanillaContent } from '../plugins/identity.js';
@@ -121,7 +122,7 @@ const CS_FILE = /^\/cs\/([0-9a-f]{16})\/([A-Za-z0-9._\/-]{1,200})$/;
  *   views?: ReturnType<typeof import('./assetViews.js').createManifestViews> | null,
  *   visual?: ReturnType<typeof createVisualSets> | null,
  *   contents?: ReturnType<typeof import('../plugins/contentSets.js').createContentSets> | null,
- *   versions?: { file: (cs16: string, rel: string) => ({ body: Buffer, sha256: string, type: string } | null), servedDirs: () => string[] } | null }} dirs
+ *   versions?: { entry?: Function, data?: Function, file: (cs16: string, rel: string) => ({ body: Buffer, sha256: string, type: string } | null), servedDirs: () => string[] } | null }} dirs
  *   packs: the server's plugin registry (default: one over publicDir, dataDir, packsDir and pluginsDir — ROOT/packs, and
  *   the plugins/ folder beside packsDir); content: the vanilla content (default: computed from simDir, sharedDir and
  *   dataDir on first use); assetIndex / views: the content hashes and the served manifests (none: plain URLs,
@@ -167,6 +168,7 @@ export function createStaticHandler({ publicDir, dataDir, sharedDir, simDir = pa
     servedReal ||= (await Promise.all((versions?.servedDirs() || []).map((d) => fsp.realpath(d).catch(() => null)))).filter((d) => typeof d === 'string');
     return !servedReal.some((d) => real.startsWith(d + path.sep));
   };
+  const rogueCodex = createRogueCodex(versions, assetIndex);
   const shimBody = Buffer.from(DATA_SHIM_JS);
   const shimTag = `"shim-${shimBody.length.toString(16)}"`;
   const gzipCache = new CompressCache(); // brotli and gzip bodies (files.js)
@@ -194,6 +196,14 @@ export function createStaticHandler({ publicDir, dataDir, sharedDir, simDir = pa
     const hashed = splitHashedPath(decoded);
     const urlHash = hashed.hash;
     decoded = hashed.path;
+    if (decoded.startsWith('/api/rogue-codex/')) {
+      const m = /^\/api\/rogue-codex\/(act3autochess@V3_1(?:_1)?)\.json$/.exec(decoded);
+      const file = m && await rogueCodex(m[1]);
+      if (!file) { sendError(req, res, 404, '页面不存在 · Not found'); return; }
+      await serveBuffer(req, res, { body: file.body, hash: file.hash, type: MIME['.json'],
+        cacheControl: 'no-cache', key: decoded, cache: gzipCache });
+      return;
+    }
     if (decoded === '/data.js') {
       const headers = { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-cache', ETag: shimTag, 'Content-Length': shimBody.length };
       if (isNotModified(req, shimTag, new Date(0))) { delete headers['Content-Length']; res.writeHead(304, headers); res.end(); return; }

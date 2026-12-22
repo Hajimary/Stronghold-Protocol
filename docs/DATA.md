@@ -458,6 +458,25 @@ blackboards (transitively). Level = `randomEnemyAttributeDict[key].level` (0 for
 | `attackAnim` | `{"clip":"Attack","dur":1,"hit":0.533}` (`enemy_1019_jshoot` 隐形弩手) | the enemy's attack clip — the one the client plays for its attacks (data/assets.json `anims.attack.loop` of its model, not an Idle stand-in) —, its length (s) and first strike frame (`hits`, the OnAttack event; absent when the clip has none). An unblocked ranged enemy stands for this clip at each attack (sim/ai.js `attackStand`, GitHub #58) — any enemy for the rest of it after a strike once its block ends meanwhile (0.2.0) —, and every enemy attack strikes at `hit` after its swing starts — a stun before it cuts the swing (sim/ai.js `attackWindup`, 0.2.0). 213 keys; absent = no attack clip known (御4, 寒霜, the 岁 relics …: the sim keeps `ATTACK_PAUSE`). Not in the game tables: `tools/build-data.mjs enemyAttackAnim` reads the committed asset manifest (tools/fetch-assets.mjs, from the Spine skeletons) |
 | `attackMoves` | `true` | **「不停止移动」 attackers only**: the handbook ability text says it attacks on the move (“十字路口”量产型's 四向攻击) — it never stops to attack (sim/ai.js `attackStand`). No enemy of the mode has it (build-data `attacksOnTheMove`) |
 
+### Third-season handbook supplement (§37.493)
+
+`server/rogue/roster.json` contains 7,892 references from 578 stage files in themes 1, 3, 4, 5 and 6
+(CN 2.8.01, GameData `c9e02612fd2129653135c27b6e4409440caf14cf`). It retains all 1,003 IDs,
+including references outside the primary waves. Identical configurations share storage. Each reference retains
+its scene, spawn classification, provenance and override/default flags. `unset` identifies null input fields.
+Regenerate with `node tools/build-rogue-enemies.mjs <index.json>` from the five-theme audit export or pass
+`--check` to verify the committed snapshot. This input is only needed for regeneration.
+
+`hasModel` records an indexed skeleton, atlas and texture under the same prefab key at audit time.
+It makes no claim about playback or the host's installed art. All 33 IDs lacking a set stay in the server file.
+The separate `/api/rogue-codex/<version>.json` projection is available for enabled third-season versions only.
+It unions theme memberships across eligible variants by trimmed Chinese name, including a name's existing
+entries from that half. A native summon-only record can compete for a visible name but cannot add a name to
+the season's list. Compare rounded effective BE as in §9 with the matching ID's seasonal
+`beFactor` (default 1). Keep the whole lowest row. [ASSUMED] Ties prefer native, lower level, then input order.
+The response uses keys for native rows and inline stats for imported winners. The full supplement is outside
+static mounts, simulation data, wave generation and the match content hash.
+
 ## 10. `factions.json` — special enemies (特训敌人)
 
 | Key | Example | Meaning |

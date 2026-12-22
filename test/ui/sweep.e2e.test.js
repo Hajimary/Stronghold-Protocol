@@ -279,3 +279,111 @@ test('S.W.E.E.P.: paused entry animations keep the report, selections and codex 
     await c.close(); await srv.stop();
   }
 });
+
+test('S.W.E.E.P.: rogue codex filters and lowest-stat entries stay scoped to both third-season versions', {
+  skip: !enabled, timeout: 4 * 60 * 1000,
+}, async () => {
+  const srv = await startRealServer({ fast: {}, env: { SP_VERSIONS: 'all' } });
+  const P = (await import('puppeteer-core')).default;
+  const c = new Client(P, srv.base, 'sweep-rogue');
+  const third = VERSIONS.filter((v) => v.season === 'act3autochess').map((v) => v.id);
+  const theme = 'select.sw-theme-filter';
+  const labels = {
+    1: '傀影与猩红孤钻', 3: '探索者的银凇止境', 4: '萨卡兹的无终奇语', 5: '岁的界园志异', 6: '沉沦者的黑流树海',
+  };
+  const cards = '.sw-codex__list .sw-eth';
+  const search = (value) => c.page.$eval('.sw-search input', (el, text) => {
+    el.value = text;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
+  const rank = async (label) => {
+    await c.click('.sw-ranks button', label);
+    await c.page.waitForFunction((name) => document.querySelector('.sw-ranks [aria-selected="true"]')
+      ?.textContent.includes(name), {}, label);
+  };
+  const responses = new Map();
+  try {
+    await c.open();
+    c.page.on('response', (res) => {
+      const url = new URL(res.url());
+      if (url.pathname.startsWith('/api/rogue-codex/') && res.ok()) responses.set(decodeURIComponent(url.pathname), res);
+    });
+    await c.enter('图鉴验收');
+    for (const id of [...third, 'act2autochess']) {
+      await c.click('[data-testid="version-switch"]');
+      const picker = `.verpick__pick[data-version="${id}"]`;
+      await c.page.waitForSelector(picker, { visible: true });
+      await c.page.$eval(picker, (el) => el.scrollIntoView({ block: 'center' }));
+      await c.click(picker);
+      await c.click('.lobby-sweep');
+      await c.click('.sw-tab', '敌方');
+      await c.page.waitForSelector('.sw-allcodex');
+      if (third.includes(id)) {
+        // The topic shortcuts load asynchronously after the enemy report.
+        await c.page.waitForSelector('.sw-topics button', { visible: true });
+        assert.equal(await c.page.$eval('.sw-topics h3', (el) => el.textContent.trim()), '集成战略', id);
+        const rows = await responses.get(`/api/rogue-codex/${id}.json`).json();
+        const counts = Object.fromEntries(Object.entries(labels).map(([k, label]) =>
+          [label, rows.filter((e) => e.themes.includes(k)).length]));
+        const buttons = await c.page.$$eval('.sw-topics button', (els) => els.map((el) => [
+          el.firstChild.textContent.trim(), Number(el.querySelector('.num').textContent),
+        ]));
+        assert.equal(buttons.length, 5, id);
+        assert.deepEqual(Object.fromEntries(buttons), counts, id);
+        await c.page.$eval('.sw-topics', (el) => el.scrollIntoView({ block: 'center' }));
+        await shot(c, `sweep-topics-${id}`);
+        await c.click('.sw-topics button', labels[6]);
+        await c.page.waitForSelector(theme, { visible: true });
+        assert.equal(await c.page.$eval(theme, (el) => el.value), '6', id);
+        assert.equal(await c.page.$$eval(cards, (els) => els.length), counts[labels[6]], id);
+        await c.click('.sw-codex .sw-back');
+        await c.page.waitForSelector('.sw-codex', { hidden: true });
+      } else {
+        assert.equal(await c.page.$('.sw-topics'), null, id);
+      }
+      await c.page.$eval('.sw-allcodex', (el) => el.scrollIntoView({ block: 'center' }));
+      await c.click('.sw-allcodex');
+      await c.page.waitForSelector('.sw-cd__name', { visible: true });
+
+      if (third.includes(id)) {
+        await c.page.waitForSelector(`${theme}:enabled option[value="6"]`);
+        assert.equal(await c.page.$eval(theme, (el) => el.value), '', id);
+        assert.deepEqual(await c.page.$$eval(`${theme} option`, (opts) => opts.map((o) => o.value).sort()),
+          ['', '1', '3', '4', '5', '6', 'season'], id);
+        await c.page.select(theme, 'season');
+        assert.equal(await c.page.$$eval(cards, (els) => els.length), id.endsWith('_1_1') ? 314 : 315, id);
+        await c.page.select(theme, '6');
+        await rank('领袖');
+        assert.ok(await c.page.$$eval(cards, (els) => els.length > 0 && els.every((e) => e.classList.contains('is-boss'))), id);
+        await search('卡德霍');
+        await c.page.waitForFunction(() => document.querySelector('.sw-cd__name')?.textContent.includes('卡德霍'));
+        assert.equal(await c.page.$$eval(cards, (els) => els.length), 1, id);
+        assert.equal(await c.page.$$eval('.sw-stat', (rows) => rows
+          .find((row) => row.querySelector('.sw-stat__k').textContent.trim() === '攻击力')
+          ?.querySelector('.sw-stat__v').textContent), '900', id);
+        await shot(c, `sweep-rogue-${id}`);
+
+        await rank('全部');
+        await c.page.select(theme, '4');
+        await search('卡德霍');
+        await c.page.waitForSelector('.sw-codex__empty');
+        await search('');
+        await c.page.waitForSelector(cards);
+        await search('年代印痕');
+      } else {
+        assert.equal(await c.page.$(theme), null, id);
+        await search('卡德霍');
+      }
+      await c.page.waitForSelector('.sw-codex__empty');
+      assert.equal(await c.page.$$eval(cards, (els) => els.length), 0, id);
+      await c.click('.sw-codex .sw-back');
+      await c.page.waitForSelector('.sw-codex', { hidden: true });
+      await close(c);
+    }
+    assert.deepEqual(new Set(responses.keys()), new Set(third.map((id) => `/api/rogue-codex/${id}.json`)));
+    // The source-only checkout has no optional art or web fonts.
+    assert.deepEqual(problemsOf([c]).filter((p) => !/\/(assets|media|fonts)\/|\/\/fonts\.(googleapis|gstatic)\.com\//.test(p)), []);
+  } finally {
+    await c.close(); await srv.stop();
+  }
+});

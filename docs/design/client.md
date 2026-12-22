@@ -475,6 +475,13 @@ S.W.E.E.P. also waits for the selected official version to match the checked set
 belong to the previous version while the new set downloads. During that interval it shows 正在读取报告…; a failed
 version check shows 版本数据校验失败 and 重试 (§35.112).
 
+**Third-season enemy codex (§37.493).** In both halves, selecting 敌方资料 loads a read-only catalog for
+that version. The five 集成战略 shortcuts open the same list as 敌方图鉴 with a theme preselected. The category,
+rank and name or number filters intersect. 卫戍协议 restricts the result to names from the selected half.
+Each name has one set of stats across all its themes. Boss and training shortcuts resolve the same row via
+the original enemy keys. The report retains the regular list and offers retry if the additional data fails.
+A missing portrait shows a name tile. Imported rows without ability text say so. Match previews use their own data.
+
 **S.W.E.E.P. animation independence (§35.113).** The report, enemy codex, their detail panels and their Modal veils
 show content immediately, with no opacity entry animation. Paused or disabled animations must leave the report,
 its loading/error state, all tiles and newly selected details visible. Ready-data notifications keep the mounted

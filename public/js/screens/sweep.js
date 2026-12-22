@@ -18,9 +18,10 @@
 // codex first, then the report; the focus returns to the lobby's button). The tab is remembered (sp.pref).
 // Styles: css/screens/sweep.css (sw-*).
 
-import { useMemo, useState } from '../../vendor/hooks.module.js';
+import { useEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
 import { html, Button, Icon, Modal, TierChip, roman } from '../ui/components.js';
 import { Img, RichText, GIcon, factionIconProps } from '../ui/gameComponents.js';
+import { ROGUE_THEMES, useRogueCodex } from './rogueCodex.js';
 import { bandArtClass } from '../strategyArt.js';
 import { bondIconUrl, bandIconUrl, enemyIconUrl, chessAvatarUrl, itemIconUrl } from '../ui/assetUrls.js';
 import { attackInterval, fmtNum } from '../ui/gameLogic.js';
@@ -172,12 +173,21 @@ function Section({ name, glyph, children, count = null, tier = null }) {
   </section>`;
 }
 
+function CodexArt({ e, m }) {
+  const src = e.icon || enemyIconUrl(m, e.iconKey || e.key) || enemyIconUrl(m, e.prefabKey)
+    || e.nativeKeys?.map((key) => enemyIconUrl(m, key)).find(Boolean);
+  const fallback = e.codexName
+    ? html`<span class="sw-eth__label">${e.name}</span>`
+    : html`<${GIcon} name="skull" />`;
+  return html`<${Img} src=${src} fallback=${fallback} />`;
+}
+
 /** A small enemy thumbnail with its 图鉴 number in the corner. */
 function EnemyThumb({ e, m, on = false, onClick = null, size = 'sm' }) {
   const Tag = onClick ? 'button' : 'span';
   return html`<${Tag} type=${onClick ? 'button' : undefined} class=${cx('sw-eth', `sw-eth--${size}`, on && 'is-on', e.rank === 'BOSS' && 'is-boss', e.rank === 'ELITE' && 'is-elite')}
-      onClick=${onClick} title=${e.name}>
-    <${Img} src=${enemyIconUrl(m, e.key)} fallback=${html`<${GIcon} name="skull" />`} />
+      onClick=${onClick} title=${e.name} aria-label=${e.name}>
+    <${CodexArt} e=${e} m=${m} />
     ${e.handbookIndex ? html`<span class="sw-eth__no">${e.handbookIndex}</span>` : null}
   <//>`;
 }
@@ -310,10 +320,10 @@ function EnemyPanel({ sel, m, onCodex }) {
   </div>`;
 }
 
-function EnemiesTab({ m, sel, onSel, onCodex }) {
+function EnemiesTab({ m, sel, onSel, onCodex, rogue }) {
   const bosses = bossList();
   const types = typeList();
-  const total = codexEnemies(data.list('enemies') || []).length;
+  const total = rogue.catalog?.all.length ?? codexEnemies(data.list('enemies') || []).length;
   return html`
     <${Section} name=${t('领袖')} glyph=${html`<${GIcon} name="skull" />`} count=${bosses.length}>
       ${bosses.map((b) => html`<${Tile} key=${b.bossId} kind="boss" on=${sel.kind === 'boss' && sel.id === b.bossId} onClick=${() => onSel({ kind: 'boss', id: b.bossId })} title=${b.name}>
@@ -329,7 +339,14 @@ function EnemiesTab({ m, sel, onSel, onCodex }) {
     <//>
     <button type="button" class="sw-allcodex" onClick=${() => onCodex({ title: null, keys: null, key: null })}>
       <${GIcon} name="skull" /><span><b>${t('敌方图鉴')}</b><small>${t('全部 {n} 种敌人 · 评级与实际数值', { n: total })}</small></span><${Icon} name="chevronRight" />
-    </button>`;
+    </button>
+    ${rogue.catalog ? html`<div class="sw-topics">
+      <h3>${t('集成战略')}</h3>
+      ${Object.entries(ROGUE_THEMES).map(([id, label]) => html`<button key=${id} type="button"
+        onClick=${() => onCodex({ theme: id })}>${t(label)}<b class="num">${rogue.catalog.all.filter((e) => e.themes.includes(id)).length}</b></button>`)}
+    </div>` : null}
+    ${rogue.loading ? html`<p class="sw-topic-note" role="status">${t('加载中…')}</p>` : null}
+    ${rogue.failed ? html`<button class="sw-scope" type="button" onClick=${rogue.retry}>${t('集成战略图鉴加载失败，重试')}</button>` : null}`;
 }
 
 // ---- the enemy codex ---------------------------------------------------------------------------------------------------
@@ -361,10 +378,11 @@ function CodexDetail({ e, m }) {
   const s = e.stats || {};
   const factions = data.get('factions')?.types || {};
   const types = (Array.isArray(e.acTypes) ? e.acTypes : e.acType ? [e.acType] : []).filter((k) => factions[k]);
-  const imm = Object.entries(s.immunities || {}).filter(([, v]) => v).map(([k]) => ({ stun: t('晕眩'), silence: t('沉默'), sleep: t('沉睡'), frozen: t('冻结'), levitate: t('浮空') }[k] || k));
+  const imm = Object.entries(s.immunities || {}).filter(([, v]) => v).map(([k]) => ({ stun: t('晕眩'), silence: t('沉默'), sleep: t('沉睡'), frozen: t('冻结'), levitate: t('浮空'),
+    disarmedCombat: t('缴械'), feared: t('恐惧'), attract: t('吸引'), palsy: t('麻痹'), groundBound: t('地缚') }[k] || k));
   const abil = abilityRows(e.abilities, false);
   const dmg = (Array.isArray(s.dmgTypes) && s.dmgTypes.length ? s.dmgTypes : [s.dmgType]).filter((k) => DMG[k]).map((k) => t(DMG[k]));
-  return html`<div class="sw-cd" key=${e.key}>
+  return html`<div class="sw-cd" key=${e.codexName || e.key}>
     <div class="sw-cd__head">
       <span class="sw-cd__cat">${t(RANK[e.rank] || RANK.NORMAL)}${s.motion === 'FLY' ? ` · ${t('空中')}` : ''}</span>
       <h3 class="sw-cd__name">${e.handbookIndex ? html`<span class="sw-cd__no">${e.handbookIndex}</span>` : null}${e.name}</h3>
@@ -374,7 +392,7 @@ function CodexDetail({ e, m }) {
     </div>
     <div class="sw-cd__main">
       <div class="sw-cd__art">
-        <span class="sw-cd__img"><${Img} src=${enemyIconUrl(m, e.key)} fallback=${html`<${GIcon} name="skull" />`} /></span>
+        <span class="sw-cd__img"><${CodexArt} e=${e} m=${m} /></span>
         <span class="sw-cd__mass" title=${t('重量等级：越重越难被推动或拉动')}>${t('重量')}<b class="num">${s.massLevel ?? 0}</b></span>
       </div>
       <div class="sw-cd__stats">${STAT_ROWS.map(([k, label, icon]) => {
@@ -386,11 +404,15 @@ function CodexDetail({ e, m }) {
         </span>`;
       })}</div>
     </div>
+    ${e.themes?.length ? html`<p class="sw-cd__types">
+      <span class="sw-chip">${t('战力 {n}', { n: e.power.toLocaleString('en-US') })}</span>
+      ${e.themes.map((k) => html`<span class="sw-chip" key=${k}>${t(ROGUE_THEMES[k])}</span>`)}
+    </p>` : null}
     ${e.descRaw || e.desc ? html`<${RichText} as="p" text=${e.descRaw || e.desc} class="sw-cd__desc" />` : null}
     ${types.length ? html`<p class="sw-cd__types">${types.map((k) => html`<span key=${k} class="sw-chip"><${Img} ...${factionIconProps(m, factions[k].icon)} />${factions[k].name}</span>`)}</p>` : null}
     <h4 class="sw-cd__h">${t('能力')}</h4>
     <ul class="sw-cd__abil">
-      ${abil.length ? abil.map((a, i) => html`<li key=${i}><${RichText} text=${a.text} /></li>`) : html`<li class="t-dim">${t('无特殊能力')}</li>`}
+      ${abil.length ? abil.map((a, i) => html`<li key=${i}><${RichText} text=${a.text} /></li>`) : html`<li class="t-dim">${e.imported ? t('仅收录属性，未收录能力说明') : t('无特殊能力')}</li>`}
       ${imm.length ? html`<li>${t('免疫：{list}', { list: imm.join('、') })}</li>` : null}
     </ul>
   </div>`;
@@ -399,28 +421,44 @@ function CodexDetail({ e, m }) {
 const RANK_TABS = [['all', N_('全部')], ['NORMAL', N_('普通')], ['ELITE', N_('精英')], ['BOSS', N_('领袖')]];
 
 /** The enemy codex over the report: a list at the left, the detail at the right. */
-function EnemyCodex({ open, m, onClose }) {
+function EnemyCodex({ open, m, onClose, rogue }) {
+  const [theme, setTheme] = useState(open.theme || '');
   const [rank, setRank] = useState('all');
   const [q, setQ] = useState('');
   const [scope, setScope] = useState(open.keys);
   const [sel, setSel] = useState(open.key);
-  const all = useMemo(() => codexEnemies(data.list('enemies') || []), [data.get('enemies')]);
-  const pool = scope ? scope.map((k) => data.lookup('enemies', k)).filter(Boolean) : all;
+  const all = useMemo(() => rogue.catalog?.all ?? codexEnemies(data.list('enemies') || []), [rogue.catalog, data.get('enemies')]);
+  const pool = useMemo(() => {
+    if (scope) return [...new Set(scope.map((k) => rogue.catalog?.byNativeKey.get(k) || data.lookup('enemies', k)).filter(Boolean))];
+    if (!theme || !rogue.catalog) return all;
+    return all.filter((e) => theme === 'season' ? e.inSeason : e.themes.includes(theme));
+  }, [scope, theme, all, rogue.catalog]);
+  const grid = useRef(null);
+  useEffect(() => { if (grid.current) grid.current.scrollTop = 0; }, [scope, theme, rank, q]);
   const needle = q.trim().toLowerCase();
   const list = pool.filter((e) => (rank === 'all' || e.rank === rank)
-    && (!needle || String(e.name || '').toLowerCase().includes(needle) || String(e.handbookIndex || '').toLowerCase().includes(needle)));
-  const cur = list.find((e) => e.key === sel) || list[0] || null;
+    && (!needle || [e.name, e.handbookIndex, e.codexName, e.key].some((s) => s && String(s).toLowerCase().includes(needle))));
+  const selected = rogue.catalog?.byNativeKey.get(sel)?.codexName || sel;
+  const cur = list.find((e) => (e.codexName || e.key) === selected) || list[0] || null;
   const counts = Object.fromEntries(RANK_TABS.map(([k]) => [k, pool.filter((e) => k === 'all' || e.rank === k).length]));
   return html`<${Modal} open=${true} onClose=${onClose} class="sw-codex" veilClass="sw-veil" cover="full" closeOnBackdrop=${false}>
     <div class="sw-codex__top">
       <button type="button" class="sw-back" onClick=${onClose} aria-label=${t('返回')} title=${t('返回 (Esc)')}><${Icon} name="chevronLeft" /></button>
       <span class="sw-codex__title">${t('敌方图鉴')}</span>
       ${scope ? html`<button type="button" class="sw-scope" onClick=${() => setScope(null)} title=${t('显示全部敌人')}>${open.title || t('筛选')}<${Icon} name="close" /></button>` : null}
+      ${rogue.catalog && !scope ? html`<select class="sw-theme-filter" aria-label=${t('敌人分类')} value=${theme}
+        onChange=${(ev) => { setTheme(ev.currentTarget.value); setSel(null); }}>
+        <option value="">${t('全部分类')}</option>
+        <option value="season">${t('卫戍协议')}</option>
+        ${Object.entries(ROGUE_THEMES).map(([id, label]) => html`<option key=${id} value=${id}>${t(label)}</option>`)}
+      </select>` : null}
+      ${rogue.failed ? html`<button class="sw-scope" type="button" onClick=${rogue.retry}>${t('集成战略图鉴加载失败，重试')}</button>` : null}
+      ${rogue.loading ? html`<small role="status">${t('加载中…')}</small>` : null}
       <label class="sw-search"><${Icon} name="search" /><input type="search" value=${q} placeholder=${t('名称或编号')} onInput=${(ev) => setQ(ev.currentTarget.value)} /></label>
     </div>
     <div class="sw-codex__body">
-      <div class="sw-codex__list">
-        ${list.length ? list.map((e) => html`<${EnemyThumb} key=${e.key} e=${e} m=${m} size="md" on=${cur?.key === e.key} onClick=${() => setSel(e.key)} />`)
+      <div class="sw-codex__list" ref=${grid}>
+        ${list.length ? list.map((e) => html`<${EnemyThumb} key=${e.codexName || e.key} e=${e} m=${m} size="md" on=${cur === e} onClick=${() => setSel(e.codexName || e.key)} />`)
           : html`<p class="sw-codex__empty">${t('没有符合条件的敌人')}</p>`}
       </div>
       <div class="sw-codex__side">
@@ -502,6 +540,9 @@ export function SweepReport({ onClose }) {
   const [enemySel, setEnemySel] = useState(null);
   const [itemSel, setItemSel] = useState(null);
   const [codex, setCodex] = useState(null);
+  useEffect(() => { setCodex(null); setEnemySel(null); }, [version]);
+  const showRogue = ready && tabOn === 'enemies' && versionById(version)?.season === 'act3autochess';
+  const rogue = useRogueCodex(showRogue ? version : null);
 
   // defaults once the data is there: the first tile of each tab
   const bonds = ready ? (data.list('bonds') || []).filter((b) => b && b.bondId).sort((a, b) => (a.identifier ?? 99) - (b.identifier ?? 99)) : [];
@@ -534,7 +575,7 @@ export function SweepReport({ onClose }) {
     right = html`<${EquipTab} m=${m} groups=${groups} sel=${row?.item.id} onSel=${setItemSel} />`;
   } else {
     left = eSel ? html`<${EnemyPanel} key=${`${eSel.kind}:${eSel.id}`} sel=${eSel} m=${m} onCodex=${setCodex} />` : null;
-    right = html`<${EnemiesTab} m=${m} sel=${eSel || {}} onSel=${setEnemySel} onCodex=${setCodex} />`;
+    right = html`<${EnemiesTab} rogue=${rogue} m=${m} sel=${eSel || {}} onSel=${setEnemySel} onCodex=${setCodex} />`;
   }
 
   // the codex is the report's sibling, not its child: the report's body lifts its children over the backdrop
@@ -558,5 +599,5 @@ export function SweepReport({ onClose }) {
       <div class="sw-right">${right}</div>
     </main>
   <//>
-  ${codex ? html`<${EnemyCodex} key=${`${codex.title}|${codex.key}`} open=${codex} m=${m} onClose=${() => setCodex(null)} />` : null}`;
+  ${ready && codex ? html`<${EnemyCodex} rogue=${rogue} key=${`${version}|${codex.title}|${codex.key}`} open=${codex} m=${m} onClose=${() => setCodex(null)} />` : null}`;
 }
