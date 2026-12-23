@@ -6,6 +6,9 @@ import { editInventory, inspectInventory } from './adminInventory.js';
 import { canRestart, restartCombat } from './adminRestart.js';
 import { editWave, inspectWave } from './adminWave.js';
 import { editBounties, inspectBounties } from './adminBounty.js';
+import { canEditFollowers, editFollowers, inspectFollowers } from './adminFollowers.js';
+
+const sections = ['wave', 'bounty', 'followers'];
 
 // A restart changes the fight for the whole room without changing its round or phase.
 // Invalidate old editors for all seats together. A new Match always starts at revision zero.
@@ -19,14 +22,15 @@ function editMode(m, ps) {
 
 function apply(m, ps, op, mode, revision) {
   try {
-    // A wave is a single, validated plan for the following round. It never restarts or flushes this field.
+    // Future plans leave the current field and every pending player choice alone.
     const result = mode === 'wave' ? editWave(m, ps, op)
-      : mode === 'bounty' ? editBounties(m, op) : editInventory(ps, op, true);
+      : mode === 'bounty' ? editBounties(m, op)
+      : mode === 'followers' ? editFollowers(ps, op) : editInventory(ps, op, true);
     if (!result.ok) return result;
     revisions.set(m, revision + 1);
     // The test input journal does not contain privileged HTTP commands.
     if (m.test) m.testReplayable = false;
-    if (mode === 'wave') return result;
+    if (mode === 'wave' || mode === 'followers') return result;
     if (mode === 'bounty') {
       // A pending player click may arrive before the next throttled public frame.
       if (op.round === m.round && m.phase === PHASE.SP_DRAFT) m.flush(true);
@@ -41,7 +45,7 @@ function apply(m, ps, op, mode, revision) {
     m.reportError('admin edit', e);
     return { error: 'EDIT_FAILED' };
   } finally {
-    if (mode !== 'wave' && mode !== 'bounty') {
+    if (!sections.includes(mode)) {
       try { m.flush(); } catch (e) { m.reportError('admin flush', e); }
     }
   }
@@ -52,15 +56,15 @@ export function handleAdminMatch(m, playerId, request) {
   const ps = m.players.get(playerId);
   if (!ps || ps.isBot || ps.left) return { error: 'NOT_FOUND' };
   if (!request || typeof request.actor !== 'string' || !request.actor.trim() || request.actor.length > NAME_MAX_LEN
-      || (request.section !== undefined && request.section !== 'wave' && request.section !== 'bounty')
+      || (request.section !== undefined && !sections.includes(request.section))
       || Object.keys(request).some(k => !['actor', 'op', 'phase', 'round', 'revision', 'section'].includes(k))) return { error: 'INVALID_EDIT' };
   const { actor, op } = request;
   const wave = request.section === 'wave';
   const bounty = request.section === 'bounty';
   if (op !== undefined) {
-    if ((op?.kind === 'wave') !== wave || (op?.kind === 'bounty') !== bounty) return { error: 'INVALID_EDIT' };
-    // Moving from prep to combat keeps the same target wave. Crossing the round boundary never does.
-    if ((!wave && !bounty && request.phase !== m.phase) || request.round !== m.round) return { error: 'STALE_MATCH' };
+    if (request.section !== (sections.includes(op?.kind) ? op.kind : undefined)) return { error: 'INVALID_EDIT' };
+    // The next round stays the same across phase changes. A live draft must still be open.
+    if ((!request.section && request.phase !== m.phase) || request.round !== m.round) return { error: 'STALE_MATCH' };
     if (bounty && op.round === m.round && request.phase !== m.phase) return { error: 'STALE_PIECE' };
     const revision = revisions.get(m) ?? 0;
     if (request.revision !== revision) return { error: 'STALE_PIECE' };
@@ -77,6 +81,9 @@ export function handleAdminMatch(m, playerId, request) {
     })}`);
     if (!result.ok) return result;
   }
+  if (request.section === 'followers') return {
+    ok: true, phase: m.phase, round: m.round, revision: revisions.get(m) ?? 0, followers: inspectFollowers(ps),
+  };
   if (bounty) return {
     ok: true, phase: m.phase, round: m.round, revision: revisions.get(m) ?? 0, bounties: inspectBounties(m),
   };
@@ -86,6 +93,6 @@ export function handleAdminMatch(m, playerId, request) {
   };
   return {
     ok: true, phase: m.phase, round: m.round, mode: editMode(m, ps),
-    revision: revisions.get(m) ?? 0, ...inspectInventory(ps),
+    revision: revisions.get(m) ?? 0, canEditFollowers: canEditFollowers(ps), ...inspectInventory(ps),
   };
 }

@@ -372,6 +372,21 @@ A live edit must preserve taken slots. Changes broadcast immediately with the us
 card enters the ordinary bounty ledger, spawn preview and payout rules. The private offer path still uses
 `choiceId`. See [the match rules](design/match.md) §37.488.
 
+### 1.4c Administrator Followers edits
+
+The inventory view exposes `canEditFollowers` for an eligible human seat. On the same
+`POST /api/account/admin/match` route, `section: 'followers'` returns `followers: { round, slots, candidates }`
+for the next round or null. Cards include the strategy name, command text, type, cost and current eligible
+effect ID. Write with the displayed phase, current round and revision and
+`op: { kind: 'followers', round: R + 1, slots: [bandId, null] }`. Supply exactly two ordered, distinct
+strategy IDs or nulls. Two nulls clear the plan.
+
+`server/match/adminFollowers.js` keeps the plan private to that match, player and target round.
+`commandDraftPool.js` checks the target PREP when previewing and saving. At delivery the ordinary draw
+determines each available command's unlocked level. The plan applies once to the opening strategy's
+`skill_change_2` pair. A newly ineligible slot falls back to a normal draw. The player resolves the
+offer through `g.commandChoice` as usual (§37.505).
+
 ### 1.5 AI player (bot.js)
 
 The synchronous prep orchestrator lives in `server/match/botPrep.js`. `bot.js` binds its existing actions through

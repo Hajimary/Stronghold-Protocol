@@ -142,9 +142,9 @@
 .ab-slots .am-option { display: flex; flex-direction: column; align-items: stretch; }
 .ab-slots .am-option .admin-row { font-size: .9em; padding-bottom: .35em; }
 .ab-slots .am-option[data-changed=true] { border-color: var(--mint-400); background: rgba(78,216,175,.085); color: var(--mint-400); }
-.admin-bounty .ab-search { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
-.ab-search .field__box { height: max(36px, .4rem); }
-.ab-search .field__input { padding: 0; line-height: normal; }
+.admin-bounty .ab-search, .admin-followers .af-search { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+.ab-search .field__box, .af-search .field__box { height: max(36px, .4rem); }
+.ab-search .field__input, .af-search .field__input { padding: 0; line-height: normal; }
 .admin-bounty .ab-search select { min-width: 5.5em; }
 @media (max-height: 520px), (max-width: 650px) {
   .admin-bounty .modal__body { gap: .45em; padding: .65em; }
@@ -152,6 +152,50 @@
 }
 @media (max-width: 610px) {
   .admin-bounty .ab-slots, .admin-bounty .ab-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* The two pending commands stay in view while the admin searches the target room's pool. */
+.admin-followers.admin-match.modal__box { width: min(1080px, 96vw); height: min(680px, 94vh); max-height: 94vh; }
+.admin-followers .modal__body { gap: .7em; padding: .8em 1.2em; }
+.admin-followers .modal__title { overflow-wrap: anywhere; }
+.af-search { padding-inline-end: .5em; }
+.admin-followers .modal__body > .af-body {
+  display: grid; grid-template-columns: minmax(15em, 30%) minmax(0, 1fr); gap: 1em;
+  grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 9em;
+}
+.af-current { display: flex; flex-direction: column; gap: .5em; min-height: 0; border-right: 1px solid var(--line); padding-right: 1em; }
+.af-slots, .af-options { align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+.af-slots { grid-template-columns: minmax(0, 1fr); }
+.af-options { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18em), 1fr)); }
+.admin-followers .am-option { display: flex; flex-direction: column; gap: .4em; color: var(--text-md); }
+.af-options .am-option:disabled { opacity: .85; }
+.af-options .am-option small.t-mint { color: var(--mint-400); }
+.af-name { display: flex; gap: .25em .65em; align-items: center; justify-content: space-between; flex-wrap: wrap; width: 100%; }
+.af-name > span, .af-number { font-size: .9em; color: var(--text-lo); }
+.af-slots .am-option[aria-pressed=true] { background: rgba(78,216,175,.09); border-color: var(--mint-400); }
+.af-slots .am-option[aria-pressed=true] .af-number { color: var(--mint-400); }
+.af-foot > span { flex: 1 1 15em; }
+.af-foot .admin-controls { margin-left: auto; }
+@media (max-height: 520px), (max-width: 650px) {
+  .admin-followers .modal__body { gap: .45em; padding: .65em; }
+  .admin-followers .modal__body > .af-body { gap: .6em; }
+  .af-current { padding-right: .6em; }
+  .admin-followers .am-option { padding: .5em .65em; line-height: 1.35; }
+  .af-foot > span { font-size: .9em; }
+}
+@media (max-height: 640px), (max-width: 610px) {
+  /* Keep both slots visible; the full text stays in the searchable list. */
+  .af-slots .am-option { gap: .2em; }
+  .af-slots .af-name > span { display: none; }
+  .af-slots .rt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+}
+@media (max-width: 610px) {
+  .admin-followers .modal__body > .af-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(8em, 1fr); min-height: 18em; }
+  .af-current { padding-right: 0; border-right: 0; border-bottom: 1px solid var(--line); padding-bottom: .6em; }
+  .af-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 389px) {
+  .af-search .btn__label { display: none; }
 }
 
 /* Next-round editor. Keep the two independent scroll areas inside the existing admin dialog. */

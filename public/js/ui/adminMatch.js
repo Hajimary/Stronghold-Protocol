@@ -9,6 +9,9 @@ import { html, Button, Modal, Tabs, TextField, confirmDialog } from './component
 import { toast } from './toasts.js';
 import { AdminWave } from './adminWave.js';
 import { AdminBounty } from './adminBounty.js';
+import { AdminFollowers } from './adminFollowers.js';
+
+const editors = { wave: AdminWave, bounty: AdminBounty, followers: AdminFollowers };
 
 const AREAS = { board: N_('在场'), hand: N_('整备区'), temp: N_('临时整备区'), equipped: N_('已装备') };
 const ACTIONS = {
@@ -201,7 +204,7 @@ export function AdminMatch({ room: initialRoom, code, playerId, phase, round, on
     lastPhase.current = key;
     execute();
   }, [phase, round, busy, editor]);
-  if (editor && room && player) return html`<${editor === 'bounty' ? AdminBounty : AdminWave} room=${room} player=${player} round=${round}
+  if (editor && room && player) return html`<${editors[editor]} room=${room} player=${player} round=${round}
     onClose=${() => { lastPhase.current = null; setEditor(null); }} />`;
   return html`<${Modal} open closeX class="admin-panel admin-match" title=${t('对局管理') + ' · ' + (room?.code || code)} onClose=${onClose}>
     <div class="admin-row">
@@ -215,6 +218,8 @@ export function AdminMatch({ room: initialRoom, code, playerId, phase, round, on
         onClick=${() => setEditor('wave')}>${t('编辑下一波')}<//>` : null}
       ${player ? html`<${Button} size="sm" icon="edit" disabled=${busy}
         onClick=${() => setEditor('bounty')}>${t('编辑悬赏')}<//>` : null}
+      ${player && view?.canEditFollowers ? html`<${Button} size="sm" icon="edit" disabled=${busy}
+        onClick=${() => setEditor('followers')}>${t('追随者们')}<//>` : null}
       <${Button} size="sm" icon="refresh" loading=${busy} onClick=${() => execute()}>${t('刷新')}<//>
     </div>
     ${error ? html`<div class="t-red" role="alert">${error}</div>` : null}

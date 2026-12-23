@@ -16,22 +16,15 @@ import { fieldTile, inField, tileKey } from './board.js';
 import { bandMetaHandler } from '../sim/content/bands/meta.js';
 import { commandPlan, commandPassive, sacrificeTarget } from './bandCommandEffects.js';
 import { OK, fail } from './player/common.js';
+import { commandDraftPool, isUnlocked, paramsOf, skillRows } from './commandDraftPool.js';
+import { applyFollowerPlan } from './adminFollowers.js';
 
-export const paramsOf = b => ({ ...b.bb, ...b.bbStr });
-export const skillRows = ps => Object.values(ps.gd.raw.bands || {}).flatMap(b => b.skills || []);
+export { paramsOf, skillRows };
+
 export const commandSkill = ps => ps.command ? skillRows(ps).find(s => s.effectId === ps.command.currentEffectId) || null : null;
 
 // A temporary battle mark rewrites the input directly, bypassing PlayerAcquire.promote.
 const canUpgrade = (ps, id) => ps.permitsElite && !(ps.bandId === LAST_KNIGHT && isKnight(ps.gd.chess(id)));
-
-/** Whether a command row's upgrade condition (`unlockType` / `unlockParam`: to its `next` row) holds for the player now. */
-function isUnlocked(ps, s) {
-  const [a, b] = s.unlockParam;
-  return s.unlockType === 'band_skill_load_by_round' ? ps.m.round >= Number(a)
-    : s.unlockType === 'band_skill_load_by_shop_lv' ? ps.shop.level >= Number(a)
-    : s.unlockType === 'band_skill_load_by_coin_cost' ? ps.stats.gold >= Number(a)
-    : s.unlockType === 'band_skill_load_by_bond_act_count' ? (ps.bonds[a]?.count || 0) >= Number(b) : false;
-}
 
 /**
  * The effect-id map both the battle input and the bond/command displays read.
@@ -211,95 +204,19 @@ export function useCommand(ps, effectId, target, ctx) {
   return OK;
 }
 
-// Followers open inside onPrepStart, and the dice opens on equip during prep, so this round's
-// preparation-start grant has already fired once the phase is PREP or later. [ASSUMED] #1023.
-const PREP_STARTED_PHASES = new Set([
-  PHASE.PREP, PHASE.COMBAT, PHASE.UNITE, PHASE.SETTLE, PHASE.FINAL_ASSAULT, PHASE.HIDDEN_CORE, PHASE.RESULT,
-]);
-
-function roundGrantMissed(ps, buff) {
-  const round = Number(paramsOf(buff).round);
-  if (!Number.isFinite(round)) return false;
-  return ps.m.round > round || (ps.m.round === round && PREP_STARTED_PHASES.has(ps.m.phase));
-}
-
-/**
- * The row the draft walk starts on. [ASSUMED] A leading NONE round gate with no buffs is ignored when
- * the next row is ACTIVE and grants `skill_transform_char_up_tier` (昆图斯; official round-1 screenshot,
- * #1023). Other round gates (但书, 信仰搅拌机) stay. Not keyed by band id, name or chess id.
- */
-function draftStart(rows) {
-  const first = rows[0];
-  if (first?.type !== 'NONE' || first.unlockType !== 'band_skill_load_by_round' || (first.buffs || []).length) return first;
-  const next = rows.find(r => r.effectId === first.next);
-  if (next?.type === 'ACTIVE' && (next.buffs || []).some(b => b.key === 'skill_transform_char_up_tier')) return next;
-  return first;
-}
-
-/**
- * Whether a resolved ACTIVE or PASSIVE row can still take effect, so the draft may offer it.
- * A PASSIVE with no buffs only sets the opening LP (歌利亚). A row of only
- * `preparation_start_gain_chess_from_round` is out once every listed round has been missed
- * (森蚺, Pith; 芬 stays while any round is still ahead). 追随者们' own prep choice is never a card.
- * A 变约 row stays out unless every other buff is `skill_gain_bond_char` and that bond is playable
- * (歌蕾蒂娅). [ASSUMED] picking that row still applies 变约 through commandBondOverrides.
- */
-function draftable(ps, row) {
-  const buffs = row.buffs || [];
-  if (row.type === 'PASSIVE' && buffs.length === 0) return false;
-  if (buffs.some(b => b.key === 'gain_band_skill_from_pool_in_prep')) return false;
-  const grants = buffs.filter(b => b.key === 'preparation_start_gain_chess_from_round');
-  const other = buffs.filter(b => b.key !== 'preparation_start_gain_chess_from_round'
-    && b.key !== 'auto_chess_effect_replace' && b.key !== 'gain_band_skill_from_pool_in_prep');
-  if (grants.length && other.length === 0 && grants.every(b => roundGrantMissed(ps, b))) return false;
-  if (!buffs.some(b => b.key === 'auto_chess_effect_replace')) return true;
-  const rest = buffs.filter(b => b.key !== 'auto_chess_effect_replace');
-  if (!rest.length || rest.some(b => b.key !== 'skill_gain_bond_char')) return false;
-  if (typeof ps.m?.bondPlayable !== 'function') return false;
-  return rest.every(b => {
-    const bond = paramsOf(b).bond;
-    return typeof bond === 'string' && bond.length > 0 && ps.m.bondPlayable(bond);
-  });
-}
-
-/**
- * The row a skill-change draft offers of one strategy's command chain (each 规程 band has one chain).
- * The held chain is left out. Otherwise start at `draftStart` and walk `next` while that row's unlock
- * holds — the same rule as syncCommand — and offer the row the player would hold now when it is ACTIVE
- * or PASSIVE and `draftable`. Official Followers screenshots (PR #940, 2026-11-14) show both ACTIVE and
- * PASSIVE cards. [ASSUMED] one row per chain at that level; exact server weights are unavailable.
- */
-function poolRow(ps, band) {
-  const rows = band?.skills || [];
-  if (!rows.length || !ps.command) return null;
-  if (rows.some(r => r.effectId === ps.command.currentEffectId)) return null;
-  let cur = draftStart(rows);
-  const seen = new Set();
-  for (let n = 0; cur?.next && n < 74; n++) {
-    if (seen.has(cur.effectId)) break;
-    seen.add(cur.effectId);
-    if (!isUnlocked(ps, cur)) break;
-    const next = rows.find(r => r.effectId === cur.next) || skillRows(ps).find(r => r.effectId === cur.next);
-    if (!next || seen.has(next.effectId)) break;
-    cur = next;
-  }
-  if (!cur || (cur.type !== 'ACTIVE' && cur.type !== 'PASSIVE')) return null;
-  if (!draftable(ps, cur)) return null;
-  return cur;
-}
-
 /**
  * ITEMS integration: openSkillChangeDraft(player, 'skill_change_1', ctx) opens the 投机骰子 three-command choice.
  * skill_change_2 is the two-command prep choice. Returns false without changing state for an unknown choice or
  * a season without commands. ctx is optional; its RNG is used when supplied. g.commandChoice resolves the first
- * queued draft. Pool = one current ACTIVE or PASSIVE row per other chain (poolRow).
+ * queued draft. Pool = one current ACTIVE or PASSIVE row per other chain (commandDraftPool).
  */
 export function openSkillChangeDraft(player, choiceId, ctx = null) {
   if (!['skill_change_1', 'skill_change_2'].includes(choiceId)) return false;
   syncCommand(player);
   if (!player.command) return false;
-  const pool = Object.values(player.gd.raw.bands || {}).map(b => poolRow(player, b)).filter(Boolean);
-  const cards = (ctx?.rng || player.m.rngMeta).shuffle(pool).slice(0, choiceId === 'skill_change_1' ? 3 : 2).map(s => s.effectId);
+  const pool = commandDraftPool(player);
+  const shuffled = (ctx?.rng || player.m.rngMeta).shuffle([...pool.values()]);
+  const cards = shuffled.slice(0, choiceId === 'skill_change_1' ? 3 : 2).map(s => s.effectId);
   if (!cards.length) return false;
   (player.commandDrafts ||= []).push({ id: `command.${player.m.nextUid()}`, choiceId, cards });
   player.dirty();
@@ -324,7 +241,9 @@ export function syncPrepCommandDraft(ps) {
     ps.dirty();
   } else {
     if (!openSkillChangeDraft(ps, paramsOf(buff).choice_event)) return;
-    ps.prepCommandDraft = { round: ps.m.round, draft: ps.commandDrafts.at(-1) };
+    const draft = ps.commandDrafts.at(-1);
+    applyFollowerPlan(ps, draft);
+    ps.prepCommandDraft = { round: ps.m.round, draft };
   }
   if (ps.ready) ps.setReady(false);
 }

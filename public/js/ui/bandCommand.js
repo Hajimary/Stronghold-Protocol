@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { html, Tooltip, Modal, Button } from './components.js';
 import { BandIcon, RichText } from './gameComponents.js';
+import { commandDescription } from './commandDescription.js';
 import { insideTile } from './gameLogic/camera.js';
 import { actions } from './gameActions.js';
 import { toast } from './toasts.js';
@@ -46,14 +47,7 @@ export function commandText(c) {
   const band = (c?.bandId && data.lookup('bands', c.bandId))
     || Object.values(data.get('bands') || {}).find((b) => b?.skills?.some((s) => s?.effectId === c?.effectId))
     || null;
-  const raw = localizedCommandRaw(c);
-  // {@tag} extras: match CN or EN "6 different … on field" condition blocks from the strategy card
-  const extra = raw.includes('{@tag}')
-    ? (band?.descRaw || '').match(/(?:<@[^>]+>)?<(?:在场6名不同[^>]*|With[^>]*6[^>]*different[^>]*)>[\s\S]*/)?.[0] || ''
-    : '';
-  // The unlock sentence already occurs in the skill row; the full strategy text supplies it for the locked row.
-  const unlock = raw.includes('{@unlock}') && c.type === 'NONE' ? (band?.descRaw || '').split('\n').at(-1) : '';
-  return [raw.replaceAll('{@tag}', '').replaceAll('{@unlock}', ''), extra, unlock].filter(Boolean).join('\n');
+  return commandDescription(localizedCommandRaw(c), band?.descRaw, c.type);
 }
 
 const STYLE = { color: 0x7fffc9, fill: 0.24, line: 2, group: 'command' };

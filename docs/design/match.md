@@ -22,6 +22,12 @@ while scouting. A test-room strategy change during PREP restores the same unreso
 to 追随者们 that round. A resolved choice stays spent. [ASSUMED] A drafted 外勤医疗 benefits the team while its
 living owner holds it. Opening Touch still grants the medic for the entire match (§37.501).
 
+An administrator may reserve either or both positions in one human Followers player's next PREP offer
+(§37.505, META §1.4c). The preview uses the target round and the player's current progress. The deal
+resolves each reserved chain against the same live pool as an ordinary draw. Empty or unavailable slots
+stay random. A collision swaps the displaced card into the random slot. The normal shuffle, current
+offer, dice drafts and player choice are unchanged.
+
 ### 6.1 State machine (Match.js)
 
 ```
