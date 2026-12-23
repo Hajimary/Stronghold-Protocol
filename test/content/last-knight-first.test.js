@@ -12,8 +12,8 @@ const versions = ['act3autochess@V3_1', 'act3autochess@V3_1_1'];
 const log = { warn() {}, error() {}, info() {} };
 const dummy = (key, mass = 3, rank = 'NORMAL') => enemyRec({ key, mass, rank, hp: 1e6, speed: 0, def: 100 });
 
-function knight(t, id, stars, { skillIndex, knightEliteModuleId, bandId = LAST_KNIGHT, combatSpeed, flat } = {}) {
-  const raw = getVersionData(versions[stars >= 2 ? 1 : 0], { log });
+function knight(t, id, stars, { version, skillIndex, knightEliteModuleId, bandId = LAST_KNIGHT, combatSpeed, flat } = {}) {
+  const raw = getVersionData(version ?? versions[stars >= 2 ? 1 : 0], { log });
   setGameData(raw);
   const data = new DataSource({ ...raw, enemies: { ...raw.enemies,
     test: dummy('test'), heavy: dummy('heavy', 4), boss: dummy('boss', 1, 'BOSS') } });
@@ -212,22 +212,134 @@ test('瑕光: half SP, then immediate and infinite S1/S3, but finite S2 with 200
   assert.equal(sk.active, false);
 });
 
-test('玛恩纳: 40-second ramp survives skill end, extra forward reach and 10 seconds at three stars', t => {
-  for (const stars of [1, 3]) {
+test('玛恩纳: normal S3 duration and reach, no unconditional ramp retention at any rank', t => {
+  for (const stars of [1, 2, 3]) {
     const { b, h, u, sk } = knight(t, '4_13', stars);
     b.start();
     assert.equal(u.s.blockCnt, 0);
     h.run(40.2);
     assert.equal(u.trait.ramp, 2);
     sk.activate('manual', { free: true });
-    assert.equal(sk.duration, stars === 3 ? 36 : 26);
+    assert.equal(sk.duration, 26);
     const e = h.spawn('test', { pos: [10, 8] });
     h.run(1);
-    assert.equal(e.hp < e.s.maxHp, stars === 3);
+    assert.equal(e.hp, e.s.maxHp);
     sk.end('manual');
     assert.equal(u.s.blockCnt, 0);
-    assert.equal(u.trait.ramp, 2);
+    assert.equal(u.trait.ramp, 0);
+    assert.equal(u.s.atk, u.base.atk);
   }
+});
+
+test('玛恩纳: only final, personal kills at three stars precharge the next cast, capped at 40 kills', t => {
+  for (const [stars, kills, expected] of [[1, 1, 0], [2, 1, 0], [3, 1, 0.05], [3, 39, 1.95], [3, 40, 2], [3, 41, 2]]) {
+    const { b, h, u, sk } = knight(t, '4_13', stars);
+    b.start();
+    sk.activate('manual', { free: true });
+    const starting = u.trait.ramp;
+    b.kill(h.spawn('test'));
+    const revived = h.spawn('test');
+    b.on('kill', ({ victim }) => { if (victim === revived) victim.hp = 1; }, { once: true });
+    b.kill(revived, u);
+    assert.ok(revived.alive);
+    b.kill(revived, u);
+    for (let i = 1; i < kills; i++) b.kill(h.spawn('test'), u);
+    assert.equal(u.trait.ramp, starting);
+    sk.end('manual');
+    assert.ok(Math.abs(u.trait.ramp - expected) < 1e-9);
+    assert.ok(Math.abs(u.s.atk / u.base.atk - 1 - expected) < 1e-9);
+    sk.activate('manual', { free: true });
+    assert.ok(Math.abs(u.s.atk / u.base.atk - 1 - expected * sk.bb.trait_up) < 1e-9);
+    sk.end('manual');
+    assert.equal(u.trait.ramp, 0, 'kills from an earlier cast are spent');
+  }
+});
+
+for (const version of versions) test(version + ' 玛恩纳: 40 S3 kills give full ramp before the next SP cycle finishes', t => {
+  const { b, h, u, sk } = knight(t, '4_13', 3, { version, skillIndex: 2 });
+  b.start();
+  assert.ok(h.runUntil(() => sk.ready, 40));
+  sk.activate('manual');
+  assert.ok(sk.active);
+  const foes = Array.from({ length: 40 }, () => {
+    const enemy = h.spawn('test', { pos: [10, 5] });
+    enemy.hp = 1;
+    return enemy;
+  });
+  assert.ok(h.runUntil(() => !sk.active, 27));
+  assert.ok(foes.every(e => !e.alive));
+  assert.equal(u.trait.ramp, 2);
+  assert.equal(sk.ready, false);
+  assert.ok(h.runUntil(() => sk.ready, sk.spCost + 1));
+  sk.activate('manual');
+  assert.ok(sk.active);
+  assert.equal(u.trait.ramp, 2);
+  assert.equal(u.s.atk, u.base.atk * (1 + 2 * sk.bb.trait_up));
+});
+
+test('玛恩纳: S2 keeps its native ramp and S3 loses damage during this cast, both charge the next one', t => {
+  for (const skillIndex of [1, 2]) {
+    const { b, h, u, sk } = knight(t, '4_13', 3, { skillIndex });
+    b.start();
+    h.run(4);
+    const ramp = u.trait.ramp;
+    sk.activate('manual', { free: true });
+    const target = h.spawn('test', { pos: [10, 5] });
+    target.hp = 1;
+    assert.ok(h.runUntil(() => !target.alive, 3));
+    assert.equal(u.trait.ramp, ramp);
+    if (skillIndex === 2) {
+      assert.equal(u.mem.mlyKills, 1);
+      assert.ok(Math.abs(u.s.atk / u.base.atk - 1 - (ramp * sk.bb.trait_up + sk.bb.per_kill_reduce)) < 1e-9);
+    }
+    sk.end('manual');
+    const expected = (skillIndex === 1 ? ramp : 0) + 0.05;
+    assert.equal(u.trait.ramp, expected);
+    h.run(1);
+    assert.equal(u.trait.ramp, expected + 0.05, 'natural charging resumes');
+  }
+});
+
+test('玛恩纳: reflection warms the idle trait immediately, withdrawal discards stored kills', t => {
+  const { b, h, u, sk } = knight(t, '4_13', 3, { skillIndex: 0 });
+  b.start();
+  h.step();
+  const initial = u.trait.ramp;
+  const enemy = h.spawn('test', { pos: [12, 9] });
+  enemy.hp = 1;
+  b.dealDamage({ source: enemy, target: u, amount: 1, type: 'true' });
+  assert.equal(enemy.alive, false);
+  assert.equal(u.trait.ramp, initial + 0.05);
+  sk.activate('manual', { free: true });
+  sk.end('manual');
+  assert.equal(u.trait.ramp, 0);
+  for (const withdraw of [() => b.retreat(u), () => b.kill(u)]) {
+    assert.ok(sk.activate('manual', { free: true }));
+    b.kill(h.spawn('test'), u);
+    withdraw();
+    assert.ok(b.redeploy(u));
+    assert.equal(u.trait.ramp, initial);
+    assert.ok(sk.activate('manual', { free: true }));
+    sk.end('manual');
+    assert.equal(u.trait.ramp, 0);
+  }
+});
+
+test('玛恩纳: a mid-cast promotion starts charging at the seventh bounty without recasting', t => {
+  const { b, h, u, sk } = knight(t, '4_13', 2);
+  b.start();
+  assert.ok(sk.activate('manual', { free: true }));
+  h.run(1);
+  const left = sk.timeLeft;
+  for (const bountyId of ['six', 'seven']) {
+    const e = h.spawn('test', { tag: 'bounty', mods: { knightBounty: true, bountyId } });
+    b.kill(e, u);
+  }
+  assert.equal(u.knightStars, 3);
+  assert.equal(sk.timeLeft, left);
+  assert.equal(sk.activations, 1);
+  sk.end('manual');
+  assert.equal(u.trait.ramp, 0.05);
 });
 
 test('other strategies cannot activate knight abilities by supplying stars', t => {
@@ -269,7 +381,7 @@ test('mid-wave ranks: deployment effects wait for the next deployment and read t
 });
 
 test('mid-wave ranks: active skills change in place, without a duplicate skill start', t => {
-  for (const id of ['3_20', '4_13', '3_12']) {
+  for (const id of ['3_20', '3_12']) {
     const k = knight(t, id, 2);
     const { b, h, sk } = k;
     b.start();

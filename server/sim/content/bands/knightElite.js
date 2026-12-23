@@ -9,7 +9,7 @@ function upgradeSkill(b, u, kit) {
   if (!sk || sk.noSkill || !kit.skill) return;
   const next = new SkillRuntime(b, u, u.def.skill, kit.skill, u.def.skill.bb);
   if (next.id !== sk.id) throw new Error('Knight promotion changed skill: ' + sk.id);
-  // Other time bonuses are already applied (e.g. 锏). Neither restart a cast nor
+  // Other time bonuses are already applied. Neither restart a cast nor
   // restore a spent charge: carry the actual SP into its new cost and capacity.
   const sp = sk.spTotal;
   const oldDuration = u.kit.skill?.duration ?? Math.max(0, sk.def.duration ?? 0);
@@ -51,7 +51,7 @@ export function promoteLiveKnight(b, u, card) {
   const kit = setupUnitKit(b, u, b.contentMode);
   const profile = resolveProfile(next, kit.trait);
   // Copy the elite branch changes only. Keep third-party overrides such as
-  // an extra target, and the one-star 解放者 state.
+  // an extra target, and keep the current 解放者 charge.
   for (const key of ['tb', 'dpOnKill', 'rampInit']) if (key in profile) u.profile[key] = profile[key];
   if (next.charId === 'char_1014_nearl2' && profile.dmgMul) u.profile.dmgMul = profile.dmgMul;
   upgradeSkill(b, u, kit);

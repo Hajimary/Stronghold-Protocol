@@ -9,15 +9,16 @@ import { normalizePersonalChoice } from '../../public/js/ui/gameLogic/draft.js';
 import { keepEarly, noteKnightUnits } from '../../public/js/screens/game/early.js';
 import { deployUnited, recallUnited, resetKnightCooldowns } from '../../server/sim/unitedDeploy.js';
 import { planUnite } from '../../server/match/unite.js';
+import { signKnightBounty } from '../../server/match/knightBounties.js';
 import { checkInvariants, give, makeMatch } from './harness.js';
 
-function setup(t, { version = 'act3autochess@V3_1_1', wolf = false } = {}) {
-  const h = makeMatch({ data: getVersionData(version), seed: 137, humans: 2 });
+function setup(t, { version = 'act3autochess@V3_1_1', wolf = false, humans = 2 } = {}) {
+  const h = makeMatch({ data: getVersionData(version), seed: 137, humans });
   const { m } = h;
   const [ps, other] = m.order;
   ps.bandId = LAST_KNIGHT;
   ps.lp = 28;
-  other.lp = 20;
+  for (const helper of m.order.slice(1)) helper.lp = 20;
   if (wolf) { other.bandId = BELLONE; other.lp = 1; }
   m.startRound(1);
   h.toPrep(1);
@@ -141,6 +142,165 @@ test('leaks keep the first reward available, including when a teammate kills tha
   assert.equal(ps.renown, 0);
   assert.equal(ps.pendingFunds, 0);
 });
+
+function assistPlan(m, ps, home) {
+  m.lastResults.set(ps.playerId, finish(home, ps));
+  for (const helper of m.order.slice(1)) {
+    if (!helper.board.size) give(m, helper, 'chess_char_1_01_a', 'board', [10, 5]);
+    m.lastResults.set(helper.playerId, { perfect: true, leaked: [], unitsEnd: [] });
+  }
+  return planUnite(m, m.lastResults);
+}
+
+function jointBattle(m, plan, restart = false) {
+  const opts = m._uniteOpts(plan, 100, restart);
+  for (const s of opts.spawns) s.time = 0;
+  const joint = m.newBattle(opts);
+  joint.step();
+  return joint;
+}
+
+for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
+  test(version + ' Mlynar promoted at home pays the actual helper for each contract, including previously claimed ones', t => {
+    const { m, ps } = setup(t, { version, humans: 3 });
+    const piece = give(m, ps, 'chess_char_4_13_a', 'board', [10, 5]);
+    piece.knightKills = 2;
+    const card = ps.personalChoice.cards[1];
+    const own = pick(m, ps, 1);
+    signKnightBounty(ps, card);
+    signKnightBounty(ps, card);
+    const [, claimed, fresh] = ps.bounties;
+    claimed.claimed = true;
+    const { b, op } = field(m, ps);
+    assert.equal(op.knightStars, 0);
+    for (const e of [...b.enemies]) {
+      if (e.mods.bountyId === own.id) b.kill(e, op);
+      else b.leak(e);
+    }
+    assert.equal(op.knightStars, 1);
+    const plan = assistPlan(m, ps, b);
+    assert.equal(plan.helpers.length, 2);
+    assert.equal(plan.leaked.length, 2);
+    assert.equal(piece.knightKills, 2, 'no early commits');
+    const [first, second] = plan.helpers;
+    const previous = second.stats.fundsGained;
+    for (const restart of [false, true]) {
+      const joint = jointBattle(m, plan, restart);
+      const helper = restart ? second : first;
+      const killer = joint.getPlayer(helper.playerId).units[0];
+      for (const e of [...joint.enemies]) joint.kill(e, killer);
+      const up = finish(joint, helper);
+      assert.equal(up.coins, 2);
+      assert.equal(up.knightKills, undefined);
+      assert.equal(helper.pendingFunds, 0);
+      if (restart) m.settle(plan, joint.result());
+    }
+    assert.deepEqual([first.pendingFunds, second.pendingFunds], [0, 2]);
+    assert.equal(second.stats.fundsGained - previous, 2);
+    assert.deepEqual([ps.pendingFunds, ps.renown, piece.knightKills], [1, 1, 3]);
+    assert.deepEqual([own.claimed, claimed.claimed, fresh.claimed], [true, true, false]);
+  });
+}
+
+test('only distinct, valid home contracts count toward a promotion and an assist', t => {
+  const { m, ps, other } = setup(t);
+  const piece = give(m, ps, 'chess_char_4_13_a', 'board', [10, 5]);
+  piece.knightKills = 1;
+  const card = ps.personalChoice.cards[1];
+  const own = pick(m, ps, 1);
+  signKnightBounty(ps, card);
+  signKnightBounty(ps, card);
+  const { b, op } = field(m, ps);
+  for (const e of [...b.enemies]) {
+    if (e.mods.bountyId === own.id) b.kill(e, op);
+    else b.leak(e);
+  }
+  const home = finish(b, ps);
+  const [k] = home.knightKills;
+  home.knightKills.push({ ...k }, { ...k, id: 'invalid' }, { ...k, id: ps.bounties[1].id, enemyKey: 'other' });
+  home.leaked.push({ ...home.leaked[0] });
+  m.lastResults.set(ps.playerId, home);
+  m.lastResults.set(other.playerId, { perfect: true, leaked: [], unitsEnd: [] });
+  assert.ok(planUnite(m, m.lastResults).leaked.every(l => !l.bounty));
+  piece.knightKills = 2;
+  const eligible = planUnite(m, m.lastResults).leaked.filter(l => l.bounty);
+  assert.equal(eligible.length, 2, 'a copied leak cannot award another fund');
+  assert.equal(new Set(eligible.map(l => l.mods.bountyId)).size, 2);
+});
+
+test('Mlynar does not turn zero-fund slugs or ordinary bounty rewards into knight assists', t => {
+  const { m, ps, other } = setup(t);
+  Object.assign(give(m, ps, 'chess_char_4_13_a'), { knightStars: 1, knightKills: 3 });
+  const zero = ps.personalChoice.cards[0];
+  pick(m, ps, 0);
+  const id = m.addBounty(ps, { ...zero, coin: 3 });
+  const opts = m._normalOpts(ps);
+  const normal = opts.spawns.findLast(s => s.enemyKey === zero.enemyKey && !s.tag);
+  const bounty = opts.spawns.find(s => s.mods?.bountyId === id);
+  opts.spawns = [normal, bounty].map(s => ({ ...s, time: 0, count: 1 }));
+  const home = m.newBattle(opts);
+  home.step();
+  for (const enemy of [...home.enemies]) home.leak(enemy);
+  const plan = assistPlan(m, ps, home);
+  const joint = jointBattle(m, plan);
+  assert.equal(joint.enemies.length, 2);
+  for (const e of [...joint.enemies]) joint.kill(e, joint.getPlayer(other.playerId).units[0]);
+  assert.equal(finish(joint, other).coins, 3);
+  m.settle(plan, joint.result());
+  assert.equal(other.pendingFunds, 3);
+  assert.equal(ps.pendingFunds, 0);
+});
+
+test('the same contract pays one helper fund each round while Mlynar is owned, even in overflow', t => {
+  const { m, ps, other } = setup(t);
+  const piece = give(m, ps, 'chess_char_4_13_a');
+  Object.assign(piece, { knightStars: 1, knightKills: 3 });
+  const contract = pick(m, ps, 1);
+  for (const round of [1, 2]) {
+    if (round === 2) { m.startRound(round); m.enterPrep(); pick(m, ps, 0); }
+    const { b } = field(m, ps);
+    b.leak(b.enemies[0]);
+    if (round === 1) {
+      ps.hand[ps.hand.indexOf(piece)] = null;
+      ps.temp[0] = piece;
+    }
+    const plan = assistPlan(m, ps, b);
+    const joint = jointBattle(m, plan);
+    joint.kill(joint.enemies[0], joint.getPlayer(other.playerId).units[0]);
+    finish(joint, other);
+    m.settle(plan, joint.result());
+    assert.equal(contract.claimed, false);
+    assert.equal(other.pendingFunds, 1);
+  }
+});
+
+for (const stars of [0, 1, 2, 3]) {
+  test('benched Mlynar at rank ' + stars + ' only rewards a helper kill, not terrain, self-destruction, or leaks', t => {
+    const { m, ps, other } = setup(t);
+    const piece = give(m, ps, stars >= 2 ? 'chess_char_4_13_b' : 'chess_char_4_13_a');
+    Object.assign(piece, { knightStars: stars, knightKills: [0, 3, 5, 7][stars] });
+    const card = ps.personalChoice.cards[1];
+    pick(m, ps, 1);
+    for (let n = 0; n < 3; n++) signKnightBounty(ps, card);
+    const { b } = field(m, ps);
+    for (const e of [...b.enemies]) b.leak(e);
+    const plan = assistPlan(m, ps, b);
+    const joint = jointBattle(m, plan);
+    const [target, terrain, self, leak] = joint.enemies;
+    joint.kill(target, joint.getPlayer(other.playerId).units[0]);
+    joint.kill(terrain, null);
+    joint.kill(self, self);
+    joint.leak(leak);
+    const up = finish(joint, other);
+    assert.equal(up.coins, stars ? 1 : 0);
+    m.settle(plan, joint.result());
+    assert.equal(other.pendingFunds, stars ? 1 : 0);
+    assert.equal(ps.pendingFunds, 0);
+    assert.equal(ps.renown, 0);
+    assert.equal(ps.lp, 27);
+    assert.ok(ps.bounties.every(b => !b.claimed));
+  });
+}
 
 test('联防 pays only personal kills per 30 across rounds and preserves a perfect home defense', t => {
   const { m, ps, other } = setup(t);

@@ -1,5 +1,5 @@
 // Personal contracts never change the public draft or consume its random draws.
-import { LAST_KNIGHT } from '../../shared/lastKnight.js';
+import { LAST_KNIGHT, isKnightPiece, knightStars } from '../../shared/lastKnight.js';
 import { createRng, deriveSeed } from '../sim/rng.js';
 import { creditedKillsOf } from '../sim/spec.js';
 import { creditKnightKill } from './knightPromotion.js';
@@ -64,15 +64,38 @@ export function signKnightBounty(ps, card) {
   return true;
 }
 
+// The contract ID is unique even for identical enemies. One final blow per signed body.
+function confirmedKnightKills(ps, result) {
+  const kills = new Map((result.knightKills || []).map(k => [k.id, k]));
+  const confirmed = [];
+  for (const b of ps.bounties) {
+    const kill = kills.get(b.id);
+    if (b.knight && kill && kill.enemyKey === b.card.enemyKey) confirmed.push({ b, kill });
+  }
+  return confirmed;
+}
+
+// The leaker's inventory still has its pre-combat ranks. Project a promotion from the
+// accepted home result only, without committing kills or consuming the original rewards.
+export function mlynarAssistContracts(ps, result) {
+  if (ps.bandId !== LAST_KNIGHT) return null;
+  const mlynar = ps.allChess().find(p =>
+    isKnightPiece(ps, p) && ps.gd.chess(p.id).charId === 'char_4064_mlynar');
+  if (!mlynar) return null;
+  const confirmed = confirmedKnightKills(ps, result);
+  const earned = confirmed.filter(({ kill }) => kill.uid === mlynar.uid).length;
+  if (!mlynar.knightStars && !knightStars((mlynar.knightKills || 0) + earned)) return null;
+  const contracts = new Set(ps.bounties.filter(b => b.knight).map(b => b.id));
+  for (const { b } of confirmed) contracts.delete(b.id);
+  return contracts;
+}
+
 // Return only the one-off fund reward, for the same pending-funds ledger as ordinary bounties.
 export function settleKnightBounties(ps, result, perfect, help = null) {
   if (ps.bandId !== LAST_KNIGHT || !result) return 0;
   let coins = 0;
   let earned = perfect && !result.leaked?.length ? 3 : 0;
-  const kills = new Map((result.knightKills || []).map(k => [k.id, k]));
-  for (const b of ps.bounties) {
-    const kill = kills.get(b.id);
-    if (!b.knight || !kill || kill.enemyKey !== b.card.enemyKey) continue;
+  for (const { b, kill } of confirmedKnightKills(ps, result)) {
     if (!b.claimed) {
       coins += b.reward;
       b.claimed = true;

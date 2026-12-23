@@ -9,10 +9,10 @@ import { holdProtect } from '../kits/shared/tier1.js';
 const FIELD = Object.freeze(Array.from({ length: COLS * ROWS }, (_, i) => i));
 const knight = u => u.kind === 'op' && unitBonds(u).includes(KNIGHT_BOND);
 
-function globalSkill(b, u, hits, maxTargets) {
+function fartoothThree(b, u) {
   const sk = u.skill;
-  sk.spec = { ...sk.spec, attack: { ...sk.spec.attack, hits },
-    targeting: { ...sk.spec.targeting, maxTargets } };
+  sk.spec = { ...sk.spec, attack: { ...sk.spec.attack, hits: 3 },
+    targeting: { ...sk.spec.targeting, maxTargets: 2 } };
   if (sk.active) b.setExtraRange(u, FIELD);
   b.on('skillStart', ({ unit }) => { if (unit === u) b.setExtraRange(u, FIELD); }, { owner: u });
   b.on('skillEnd', ({ unit }) => { if (unit === u) b.setExtraRange(u, null); }, { owner: u });
@@ -79,41 +79,24 @@ function viviana(b, u) {
 }
 
 function degenbrecher(b, u) {
-  const affected = new Map(), extended = new WeakMap();
+  const affected = new Map();
   function grant(a) {
     const sk = a.skill;
     if (!sk || !knight(a)) return;
-    const three = u.knightStars >= 3;
-    const factor = three ? 0.8 : 0.9;
-    const bonus = three && (sk.kind === 'duration' || sk.kind === 'ammo') && sk.duration > 0 ? 5 : 0;
-    const prev = affected.get(sk);
-    if (prev?.factor === factor && prev.bonus === bonus) return;
-    sk.spCostMul = sk.spCostMul / (prev?.factor ?? 1) * factor;
-    sk.duration += bonus - (prev?.bonus ?? 0);
-    affected.set(sk, { factor, bonus });
-    if (bonus && sk.active && extended.get(sk) !== sk.activations) {
-      // Entering the aura mid-cast or ranking up adds the five seconds once, never once per redeploy.
-      sk.extend(bonus);
-      extended.set(sk, sk.activations);
-      for (const key of ['blkkgt:slashes', 'nearl2:shield']) {
-        const buff = a.findBuff(key);
-        if (buff) buff.timeLeft += bonus;
-      }
-    }
+    const factor = u.knightStars >= 3 ? 0.9 : 0.95;
+    const prev = affected.get(sk) ?? 1;
+    if (prev === factor) return;
+    // Replace only this aura's share, preserving 瑕光 and equipment modifiers.
+    sk.spCostMul = sk.spCostMul / prev * factor;
+    affected.set(sk, factor);
   }
   const sync = () => { if (onField(u)) for (const a of b.allyUnits) grant(a); };
-  b.on('skillStart', ({ skill }) => {
-    if (affected.get(skill)?.bonus) extended.set(skill, skill.activations);
-  }, { owner: u });
   b.on('deploy', ({ unit }) => {
     if (unit === u) sync();
     else if (onField(u) && unit.kind === 'op') grant(unit);
   }, { owner: u, priority: 50 });
   function revoke() {
-    for (const [sk, { factor, bonus }] of affected) {
-      sk.spCostMul /= factor;
-      sk.duration -= bonus;
-    }
+    for (const [sk, factor] of affected) sk.spCostMul /= factor;
     affected.clear();
   }
   b.on('death', ({ unit }) => { if (unit === u) revoke(); }, { owner: u, priority: 50 });
@@ -153,14 +136,18 @@ export function refreshKnightSecond(b, u, previous, live = true) {
     case 'char_430_fartth':
       if (three) {
         u.mem.knightSupport = null;
-        globalSkill(b, u, 3, 2);
+        fartoothThree(b, u);
       } else if (first) fartooth(b, u);
       break;
     case 'char_420_flamtl': if (first) flametail(b, u); break;
     case 'char_4098_vvana': if (first) viviana(b, u); break;
     case 'char_4116_blkkgt': if (first) degenbrecher(b, u); break;
     case 'char_1014_nearl2':
-      if (three) globalSkill(b, u, 2, 1);
+      if (three) {
+        // attackOverride is active only during the cast. Keep each skill's own targeting.
+        const sk = u.skill;
+        sk.spec = { ...sk.spec, attack: { ...sk.spec.attack, hits: 2 } };
+      }
       if (first) b.on('skillStart', ({ unit }) => {
         if (unit === u) resetKnightCooldowns(b, u.ownerId);
       }, { owner: u });

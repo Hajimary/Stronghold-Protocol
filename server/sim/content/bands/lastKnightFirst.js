@@ -1,5 +1,6 @@
 // 最后的骑士. Install on the individual SkillRuntime and profile only. The same character
 // may be on both sides of a paired board, backed by the same season data.
+import { chargeLibrator } from '../../professions.js';
 import { canTargetEnemy } from '../../targeting.js';
 import { charge } from './knightCharge.js';
 
@@ -49,13 +50,21 @@ function blemishine(sk, first, three, live) {
   } else if (live && sk.unit.alive && sk.unit.deployed) sk.activate('knight', { free: true });
 }
 
-function mlynar(b, u, sk, three) {
-  u.profile.keepRamp = true;
-  if (!three) return;
-  const tg = sk.spec.targeting;
-  sk.spec = { ...sk.spec, targeting: { ...tg, rangeExtend: (tg?.rangeExtend || 0) + 1 } };
-  extendTime(sk, 10);
-  b.refreshRange(u);
+function mlynar(b, u) {
+  // Only final deaths count. In particular a boss changing form can cancel a kill.
+  // Bank kills during a cast separately so S3's current damage still falls normally.
+  const perKill = 0.05;
+  let banked = 0;
+  b.on('death', ({ unit, reason, killer }) => {
+    if (killer !== u || reason !== 'killed' || unit.side !== 'enemy' || !u.alive || !u.deployed) return;
+    if (u.skill.active) banked++;
+    else chargeLibrator(b, u, perKill);
+  }, { owner: u });
+  b.on('skillEnd', ({ unit, reason }) => {
+    if (unit !== u) return;
+    if (banked && reason !== 'death') chargeLibrator(b, u, banked * perKill);
+    banked = 0;
+  }, { owner: u, priority: -110 }); // After the profession reset (0) and S2's own restore (-100).
 }
 
 /** Called once, after the operator kit and before its first deployment. */
@@ -78,6 +87,6 @@ export function refreshKnightFirst(b, u, previousStars, live = true) {
       break;
     case 'char_1036_fang2': return fang(b, u, u.skill, three);
     case 'char_423_blemsh': return blemishine(u.skill, first, three, live);
-    case 'char_4064_mlynar': return mlynar(b, u, u.skill, three);
+    case 'char_4064_mlynar': if (three) mlynar(b, u); break;
   }
 }

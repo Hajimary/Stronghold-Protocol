@@ -115,3 +115,20 @@ test('0 → 3 → 5 → 7 personal kills, retained elite, replaced first rank an
       next ? '悬赏经验 ' + kills + ' / ' + next : '悬赏经验 ' + kills + ' · 已满星');
   }
 });
+
+test('Młynar keeps the assist row at three stars, while Nearl and Degenbrecher upgrade their first row', () => {
+  const rows = charId => knightTraits({ charId, bonds: ['kazimierzShip'] }, rank(7)).rows;
+  const m = rows('char_4064_mlynar');
+  assert.ok(m.every(row => row.active && !row.replaced));
+  assert.match(m[0].text, /专属委托目标.*击杀者获得1资金.*无需部署/);
+  assert.match(m[2].text, /5个百分点.*技能结束后.*200%/);
+  const d = rows('char_4116_blkkgt');
+  assert.ok(d[0].replaced && d[2].active);
+  assert.match(d[0].text, /-5%/);
+  assert.match(d[2].text, /-10%/);
+  assert.doesNotMatch(d[2].text, /延长/);
+  const n = rows('char_1014_nearl2');
+  assert.ok(n[0].replaced && n[2].active);
+  assert.match(n[2].text, /重置.*技能期间.*二连击/);
+  assert.doesNotMatch(n[2].text, /全场/);
+});

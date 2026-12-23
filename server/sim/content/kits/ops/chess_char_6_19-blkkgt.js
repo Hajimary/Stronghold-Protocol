@@ -95,7 +95,6 @@ function blkkgt(bb, chess, def) {
       // PRTS 备注 "※多段斩击期间，自身获得无敌，晕眩免疫，冻结免疫": invulnerable while the slashes run (removed in onEnd,
       // before the finisher); stun / freeze refused by her `beforeStatus` hook (install) while `mem.dgb` is set
       onStart({ battle, unit, skill }) {
-        // A longer 归于宁静 keeps slashing at its usual interval until the finisher.
         unit.mem.dgb = { n: 1, acc: 0, pacc: 0 };
         battle.addBuff(unit, { key: 'blkkgt:slashes', duration: skill.duration + 1, flags: { invulnerable: true }, visible: true, source: unit });
         slash(battle, unit, num(bb.d_atk_scale, 1));
@@ -105,8 +104,7 @@ function blkkgt(bb, chess, def) {
         if (!m) return;
         m.acc += dt;
         m.pacc += dt;
-        const count = unit.knightStars >= 3 ? Math.ceil(unit.skill.duration / iv - 1e-9) : slashes;
-        while (m.acc + 1e-9 >= iv && m.n < count) { m.acc -= iv; m.n++; slash(battle, unit, num(bb.d_atk_scale, 1)); } // loop-cap: interval floored and textCount total-times
+        while (m.acc + 1e-9 >= iv && m.n < slashes) { m.acc -= iv; m.n++; slash(battle, unit, num(bb.d_atk_scale, 1)); } // loop-cap: interval floored and textCount total-times
         if (m.pacc + 1e-9 >= pullIv) { m.pacc -= pullIv; pull(battle, unit, num(bb.p_force)); }
       },
       onEnd({ battle, unit, reason }) {

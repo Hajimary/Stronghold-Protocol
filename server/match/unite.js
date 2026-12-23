@@ -28,7 +28,8 @@
 // counted leaks (same stats: the SpawnSpec mods travel with the leak), routed on the escaped template (`escaped_single`
 // for 1 helper, `escaped_multi` for 2): walkers on its `lrsldr` action, flyers on `yokai`, tokens on `gopro_2` /
 // `lazerd` (waves.js buildUniteWave); kill bounties keep paying the killer (a helper) — a death no operator caused pays
-// the helper whose half it fell on (Battle._bountyPayee). No IN_BATTLE layer gains ("该阶段不能叠加层数"); the helpers'
+// the helper whose half it fell on (Battle._bountyPayee), except a Mlynar assist requires an actual helper kill.
+// No IN_BATTLE layer gains ("该阶段不能叠加层数"); the helpers'
 // bonds carry the layers their own combat reached (PlayerState.battleInput `reached`: the round's pending gains, capped
 // like settle() — the strip's count; "以其阵地当前的状态" [ASSUMED] includes them; until 0.1.3 the round-start layers),
 // and settle() still adds those gains once. Time limit = the round's combat limit.
@@ -39,6 +40,7 @@
 // at birth (sim/battle/spawns.js) and neither uniteSurvivors nor the HUD's ×N reads it.
 
 import { computeBonds } from './bondsMeta.js';
+import { mlynarAssistContracts } from './knightBounties.js';
 import { buildUniteWave } from './waves.js';
 import { layerGainRoom } from '../../shared/constants.js';
 import { LAST_KNIGHT, knightStars } from '../../shared/lastKnight.js';
@@ -66,6 +68,7 @@ export function planUnite(m, results) {
   const notReentered = new Map();
   for (const ps of leakers) {
     const r = results.get(ps.playerId);
+    const assists = mlynarAssistContracts(ps, r);
     for (const l of r.leaked || []) {
       if (!l || l.counted === false) continue;
       if (!m.gd.enemy(l.enemyKey)) { notReentered.set(ps.playerId, (notReentered.get(ps.playerId) || 0) + 1); continue; }
@@ -79,6 +82,10 @@ export function planUnite(m, results) {
       const card = b && b.card;
       let bounty = card && card.payout !== 'perfect' && Number(card.coin) > 0 && l.enemyKey === card.enemyKey
         ? { coins: Math.trunc(card.coin), ownerPlayerId: ps.playerId } : null;
+      // Each contract body earns its helper one fund per round, even after the owner claimed it.
+      if (b?.knight && l.mods.knightBounty && l.tag === 'bounty' && l.enemyKey === card.enemyKey && assists?.delete(bountyId)) {
+        bounty = { coins: 1, ownerPlayerId: ps.playerId };
+      }
       const extra = !bountyId && l.mods ? Math.trunc(Number(l.mods.bountyCoins) || 0) : 0;
       if (!bounty && extra > 0) bounty = { coins: extra, ownerPlayerId: ps.playerId };
       leaked.push({ enemyKey: l.enemyKey, ...(l.faction ? { faction: l.faction } : {}), mods: l.mods ? { ...l.mods } : null, lpr: l.lpr ?? 1, sourcePlayerId: ps.playerId, tag: l.tag ?? null, bounty });

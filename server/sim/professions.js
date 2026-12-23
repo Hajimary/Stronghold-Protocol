@@ -300,9 +300,14 @@ const installDollkeeper = (battle, unit) => {
   }, { owner: unit });
 };
 
+export function chargeLibrator(battle, unit, amount) {
+  unit.trait.ramp = Math.min(unit.profile.rampMax ?? 2, unit.trait.ramp + amount);
+  battle.addBuff(unit, { key: 'trait:libratorRamp', mods: { atkPct: unit.trait.ramp } });
+}
+
 const installLibrator = (battle, unit) => {
   // ATK ramps linearly to +rampMax (bb atk, default +200 %) over rampTime s (bb max_stack_cnt, default 40) while
-  // the skill is inactive; blocks nothing while inactive. 最后的骑士 can keep the ramp between casts.
+  // the skill is inactive; blocks nothing while inactive.
   const rampMax = unit.profile.rampMax ?? 2;
   const rampTime = unit.profile.rampTime ?? 40;
   const applyBlock = () => {
@@ -312,8 +317,7 @@ const installLibrator = (battle, unit) => {
   unit.trait.ramp = 0;
   battle.every(1, () => {
     if (!unit.alive || !unit.deployed || unit.skill?.active) return;
-    unit.trait.ramp = Math.min(rampMax, unit.trait.ramp + rampMax / rampTime);
-    battle.addBuff(unit, { key: 'trait:libratorRamp', mods: { atkPct: unit.trait.ramp } });
+    chargeLibrator(battle, unit, rampMax / rampTime);
   }, { owner: unit });
   const applyRamp = () => {
     if (unit.trait.ramp > 0) battle.addBuff(unit, { key: 'trait:libratorRamp', mods: { atkPct: unit.trait.ramp } });
@@ -328,7 +332,7 @@ const installLibrator = (battle, unit) => {
   battle.on('skillStart', (ctx) => { if (ctx.unit === unit) applyBlock(); }, { owner: unit });
   battle.on('skillEnd', (ctx) => {
     if (ctx.unit !== unit) return;
-    if (!unit.profile.keepRamp) unit.trait.ramp = 0;
+    unit.trait.ramp = 0;
     applyRamp();
     applyBlock();
   }, { owner: unit });

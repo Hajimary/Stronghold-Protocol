@@ -116,21 +116,23 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     }
   });
 
-  test(version + ' 锏 discounts SP on top of 瑕光, extends timed skills and continues S3 slashes', t => {
-    for (const stars of [1, 3]) {
-      const h = field(t, [op('6_14', stars), op('3_12', 1, 10, 8), op('4_12', 0, 11, 6)]);
-      const u = h.unit(1), blem = h.unit(2).skill, far = h.unit(3).skill;
-      const mul = stars === 3 ? 0.8 : 0.9, seconds = stars === 3 ? 5 : 0;
+  test(version + ' 锏 discounts knight SP by 5% or 10% on top of 瑕光 without extending skills', t => {
+    for (const [stars, mul] of [[0, 1], [1, 0.95], [2, 0.95], [3, 0.9]]) {
+      const h = field(t, [op('6_14', stars), op('3_12', 1, 10, 8), op('4_12', 0, 11, 6), op('1_01', 0, 11, 7)]);
+      const u = h.unit(1), blem = h.unit(2).skill, far = h.unit(3).skill, outsider = h.unit(4).skill;
+      assert.equal(u.skill.spCostMul, mul);
+      assert.equal(outsider.spCostMul, 1);
       assert.equal(blem.spCost, Math.floor(blem.baseSpCost * 0.5 * mul));
       assert.equal(far.spCost, Math.floor(far.baseSpCost * mul));
-      assert.equal(far.duration, 28 + seconds);
+      assert.equal(far.duration, 28);
       cast(u);
-      assert.equal(u.skill.timeLeft, 3 + seconds);
-      h.run(4);
-      if (stars === 3) {
-        assert.ok(u.mem.dgb.n > 10);
-        assert.ok(u.s.flags.invulnerable);
-      } else assert.equal(u.skill.active, false);
+      assert.equal(u.skill.timeLeft, 3);
+      h.run(2.8);
+      assert.equal(u.mem.dgb.n, 10);
+      assert.ok(u.s.flags.invulnerable);
+      h.run(0.3);
+      assert.equal(u.skill.active, false);
+      assert.ok(!u.s.flags.invulnerable);
       h.b.retreat(u);
       assert.equal(blem.spCost, Math.floor(blem.baseSpCost * 0.5));
       assert.equal(far.spCost, far.baseSpCost);
@@ -138,8 +140,8 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     }
   });
 
-  test(version + ' 耀骑士临光 resets only knight redeployment and doubles attacks across the map', t => {
-    for (const stars of [1, 3]) {
+  test(version + ' 耀骑士临光 resets only knight redeployment and doubles hits in native skill range', t => {
+    for (const stars of [1, 2, 3]) {
       const h = field(t, [op('6_05', stars), op('5_24', 0, 10, 5), op('1_01', 0, 10, 6)]);
       const u = h.unit(1), ally = h.unit(2), outsider = h.unit(3);
       h.b.retreat(ally);
@@ -151,37 +153,74 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
       assert.equal(outsider.respawnAt, t0);
       h.spawn(target.key, { pos: [11, 9] });
       indexTargets(h);
-      assert.equal(h.b.forceAttack(u), stars === 3);
-      assert.equal(hits(h, u).length, stars === 3 ? 2 : 0);
+      assert.equal(h.b.forceAttack(u), false, 'even three stars cannot reach a distant enemy');
+      h.spawn(target.key, { pos: [10, 4] });
+      indexTargets(h);
+      assert.ok(h.b.forceAttack(u));
+      assert.equal(hits(h, u).length, stars === 3 ? 2 : 1);
       u.skill.end('test');
-      assert.equal(h.b.forceAttack(u), false);
+      const count = hits(h, u).length;
+      assert.ok(h.b.forceAttack(u));
+      assert.equal(hits(h, u).length, count + 1, 'ordinary attacks return to one hit');
     }
   });
 
-  test(version + ' live promotion extends a running skill once and updates 远牙 without recasting', t => {
+  test(version + ' 耀骑士临光 gaining three stars mid-cast preserves S1/S2/S3 targeting and timers', t => {
+    for (const index of [0, 1, 2]) {
+      const h = field(t, [op('6_05', 2, 10, 3, index)]);
+      const u = h.unit(1);
+      if (!u.skill.active) cast(u);
+      const keys = [...u.rangeKeys], time = u.skill.timeLeft;
+      advance(h, u, 3);
+      assert.deepEqual([...u.rangeKeys], keys);
+      assert.equal(u.skill.timeLeft, time);
+      assert.equal(u.skill.activations, 1);
+      h.spawn(target.key, { pos: [10, 4] });
+      indexTargets(h);
+      assert.ok(h.b.forceAttack(u));
+      assert.equal(hits(h, u).length, 2);
+    }
+  });
+
+  test(version + ' 锏 still makes ten S3 slashes if another effect extends the skill', t => {
+    for (const bandId of [LAST_KNIGHT, null]) {
+      const h = field(t, [op('6_14', 3)], { bandId });
+      const u = h.unit(1);
+      assert.equal(u.skill.spCostMul, bandId ? 0.9 : 1);
+      u.skill.duration += 2;
+      cast(u);
+      h.run(4);
+      assert.equal(u.mem.dgb.n, 10);
+    }
+  });
+
+  test(version + ' live promotion replaces the SP discount without extending or recasting active skills', t => {
     const h = field(t, [op('4_12', 0), op('6_14', 0, 11, 8)]);
     const f = h.unit(1), d = h.unit(2);
     cast(f);
     cast(d);
     advance(h, f, 1);
     assert.ok(f.rangeKeySet.has(11 * 21 + 9));
-    advance(h, d, 1);
-    assert.equal(f.skill.spCost, Math.floor(f.skill.baseSpCost * 0.9));
-    advance(h, d, 2);
     const old = f.skill.timeLeft;
+    advance(h, d, 1);
+    assert.equal(f.skill.spCost, Math.floor(f.skill.baseSpCost * 0.95));
+    advance(h, d, 2);
+    assert.equal(f.skill.spCostMul, 0.95);
     advance(h, d, 3);
-    assert.equal(f.skill.spCost, Math.floor(f.skill.baseSpCost * 0.8));
-    assert.equal(f.skill.timeLeft, old + 5);
-    assert.equal(d.skill.timeLeft, 8);
+    assert.equal(f.skill.spCost, Math.floor(f.skill.baseSpCost * 0.9));
+    assert.equal(f.skill.timeLeft, old);
+    assert.equal(d.skill.timeLeft, 3);
     advance(h, f, 3);
     assert.ok(f.rangeKeySet.has(9 * 21 + 9));
     assert.equal(f.skill.activations, 1);
     h.run(4);
-    assert.ok(d.mem.dgb.n > 10);
-    assert.ok(d.s.flags.invulnerable);
+    assert.equal(d.skill.active, false);
+    assert.ok(!d.s.flags.invulnerable);
     h.b.retreat(d);
+    assert.equal(f.skill.spCostMul, 1);
     const remaining = f.skill.timeLeft;
     assert.ok(h.b.redeploy(d));
+    assert.equal(f.skill.spCostMul, 0.9);
     assert.equal(f.skill.timeLeft, remaining);
   });
 
@@ -234,15 +273,15 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     assert.ok(foe.findBuff('bond:arcane:res'));
   });
 
-  test(version + ' 临光 S2 still withdraws after 锏 extends the deployment skill once', t => {
+  test(version + ' 临光 S2 withdraws at its original duration in either deployment order with 锏', t => {
     for (const nearlFirst of [true, false]) {
       const units = [op('6_05', 3, 10, 4, 1), op('6_14', 3)];
       const h = field(t, nearlFirst ? units : units.reverse());
       const u = h.unit(nearlFirst ? 1 : 2);
       assert.equal(u.skill.id, 'skchr_nearl2_2');
-      h.run(u.skill.def.duration + 1);
+      h.run(u.skill.def.duration - 0.5);
       assert.ok(u.alive && u.skill.active);
-      h.run(4.1);
+      h.run(1);
       assert.ok(!u.alive && u.respawnAt > h.b.time);
     }
   });
@@ -257,7 +296,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     const f = h.unit(2), ally = h.unit(3);
     assert.equal(ally.knightStars, undefined);
     assert.equal(unitBonds(ally).includes('preciShip'), false);
-    assert.equal(ally.skill.spCost, Math.floor(ally.skill.baseSpCost * 0.8));
+    assert.equal(ally.skill.spCost, Math.floor(ally.skill.baseSpCost * 0.9));
     cast(f);
     assert.ok(ally.rangeKeys.every(k => f.rangeKeySet.has(k)));
     assert.ok(isolateUnited(h.b, 'p2'));

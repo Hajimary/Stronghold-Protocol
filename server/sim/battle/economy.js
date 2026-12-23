@@ -129,6 +129,12 @@ export class BattleEconomy {
    * 活性源石 included).
    */
   _bountyPayee(unit, killer = null) {
+    // Mlynar pays only the helper who landed the final blow. Self-destruction,
+    // terrain and other uncredited deaths do not fall back to the field owner.
+    if (this.kind === 'unite' && unit.mods?.knightBounty) {
+      return !unit.uniteRuntime && killer?.side === 'ally' && killer.ownerId !== unit.sourcePlayerId
+        && this._pp(killer.ownerId) ? killer.ownerId : null;
+    }
     if (killer && killer.side === 'ally' && killer.ownerId != null && this._pp(killer.ownerId)) return killer.ownerId;
     const owner = unit.bounty?.ownerPlayerId ?? unit.ownerId;
     if (owner != null && this._pp(owner)) return owner;
