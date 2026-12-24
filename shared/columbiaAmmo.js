@@ -14,6 +14,11 @@ export function columbiaHitTiles(rect, row, col) {
   return tiles;
 }
 
+/** Support shells use the same per-layer amount in the magazine, bond and operator tooltips. */
+export function supportDamagePerLayer(rosmontisRank = 0) {
+  return 1000 + 50 * rosmontisRank;
+}
+
 /** Duplicate operators grant their strongest upgrade once. `capacity` includes the free shots. */
 export function columbiaAmmo(layers, operators = []) {
   layers = Number.isFinite(layers) ? Math.max(0, Math.floor(layers)) : 0;
@@ -33,7 +38,7 @@ export function columbiaAmmo(layers, operators = []) {
     bind: ranks.has('char_4048_doroth') ? 1 : 0,
     weaken: [0.3, 0.4, 0.5][saria],
     weakenDuration: 5 + (saria === 2 ? 2 : 0) + (ranks.has('char_134_ifrit') ? 2 : 0),
-    damage: (200 + 50 * (ranks.get('char_391_rosmon') || 0)) * layers,
+    damage: supportDamagePerLayer(ranks.get('char_391_rosmon')) * layers,
     magallan: 2 * (ranks.get(MAGALLAN) || 0),
     aphris: ranks.get(APHRIS) || 0,
   };

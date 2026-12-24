@@ -75,6 +75,11 @@ for (const id of ids) {
     const jack = regular.find(x => x.rec.name === '杰克');
     assert.match(jack.normal, /弱点伤害/);
     assert.match(jack.elite, /普通攻击.*哥伦比亚/);
+    assert.match(bond.desc, /支援弹造成1000×层数的真实伤害/);
+    assert.equal(data.effects[bond.effectId].desc, bond.desc);
+    const rosmontis = regular.find(x => x.rec.name === '迷迭香');
+    assert.match(rosmontis.normal, /支援弹的真实伤害提升至1050×/);
+    assert.match(rosmontis.elite, /支援弹的真实伤害提升至1100×/);
     const magallan = custom.find(x => x.rec.name === '麦哲伦');
     assert.match(magallan.elite, /重力弹.*20层/);
     assert.deepEqual(gd.chess(unit(data, '塞雷娅')).bonds, ['steadShip', 'emptyShip', BOND]);

@@ -1,5 +1,6 @@
 // Third period only. Apply after content verification and before freezing the data. The two
 // halves disagree on some chess ids, so the operator's charId identifies both forms.
+import { supportDamagePerLayer } from './columbiaAmmo.js';
 import { format as chinese } from './i18n.js';
 
 export const COLUMBIA_BOND = 'columbiaShip';
@@ -11,7 +12,8 @@ function bondText(t) {
   const desc = [
     t('<在场3名不同【哥伦比亚】干员>解锁工程研发。每50层获得1工程点，可强化自己或队友的干员。'),
     t('<在场6名不同【哥伦比亚】干员>解锁开发协议。战斗开始时每100层获得1份战术弹药，四种弹药共用。在场干员可强化弹药，同名只取最高效果。协防时重置弹药，不再叠层。'),
-    t('选择地块，命中周围8格，不含中心。回血弹使友方干员每秒回复5%最大生命值，重力弹使敌人减速50%，削弱弹使敌人防御力和法术抗性降低30%，均持续5秒。支援弹造成200×层数的真实伤害。'),
+    t('选择地块，命中周围8格，不含中心。回血弹使友方干员每秒回复5%最大生命值，重力弹使敌人减速50%，削弱弹使敌人防御力和法术抗性降低30%，均持续5秒。支援弹造成{n}×层数的真实伤害。',
+      { n: supportDamagePerLayer() }),
   ].join('\n');
   return { name: t('哥伦比亚'), effectName: t('工程研发与开发协议'), desc, descRaw: desc, effectDesc: desc, effectDescRaw: desc };
 }
@@ -70,7 +72,7 @@ const traits = {
   char_264_f12yin: (t, k) => t('<在场时>自己研发的生命工程和防护工程效果+{n}%。', { n: k * 25 }),
   char_4230_mcnist: (t, k) => research(t, k === 2 ? 100 : 150),
   char_1031_slent2: (t, k) => t('回血弹每秒回复量提升至最大生命值的{n}%。', { n: k === 2 ? 10 : 7 }),
-  char_391_rosmon: (t, k) => t('支援弹的真实伤害提升至{n}×【哥伦比亚】层数。', { n: 200 + 50 * k }),
+  char_391_rosmon: (t, k) => t('支援弹的真实伤害提升至{n}×【哥伦比亚】层数。', { n: supportDamagePerLayer(k) }),
   char_202_demkni: (t, k) => k === 2
     ? t('削弱弹使敌人防御力和法术抗性降低50%，持续时间延长2秒。')
     : t('削弱弹使敌人防御力和法术抗性降低40%。'),

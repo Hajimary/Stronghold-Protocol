@@ -250,7 +250,7 @@ clipping to the field. Each enemy is hit at most once, including multi-tile boss
 | 1 | Allied operators regenerate 5% of max HP each second for 5 ticks. Only an absolute HP recovery ban blocks this | 淬羽赫默 raises the rate to 7% / 10% |
 | 2 | Apply 50% slow for 5 seconds | 多萝西 adds 1 second of bind |
 | 3 | Multiply DEF and RES by 0.7 for 5 seconds | 塞雷娅 gives a 40% cut / 50% for 7 seconds. 伊芙利特 adds 2 seconds |
-| 4 | Source-less true damage of 200 × opening layers, credited to the shooter | 迷迭香 raises the coefficient to 250 / 300 |
+| 4 | Source-less true damage of 1000 × opening layers, credited to the shooter | 迷迭香 raises the coefficient to 1050 / 1100 |
 
 [ASSUMED] Overlapping effects keep the strongest active value. 麦哲伦 gains 2 / 4 layers once per
 gravity shot that hits any enemy. 谬因 gains 1 / 2 per direct kill inside her live attack path,

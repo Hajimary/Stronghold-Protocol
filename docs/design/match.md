@@ -200,7 +200,9 @@ At tier 2, each full 100 layers grants one shell. A new field loads its magazine
 layers and the deployed roster. The four types share it. Only the owner's field is eligible except
 during 联防, where every perfect defender has one fresh magazine, even if neither helper slot is
 theirs. The reached layers of the previous field are included once, as for other 联防 bonds. No
-additional layers accrue there. See [the battle rules](../SIM.md) and [the protocol](network.md).
+additional layers accrue there. Each support shell deals 1000 true damage per opening layer to
+each enemy hit. A deployed Rosmontis adds 50 per layer, or 100 at elite rank. Only the strongest
+copy applies. See [the battle rules](../SIM.md) and [the protocol](network.md).
 
 ### 6.4 Prep-phase effect dispatcher (effectsMeta.js)
 

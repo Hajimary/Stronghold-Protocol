@@ -4,7 +4,7 @@
   "队友为你的全体干员提供以下工程加成。": "Your allies granted these upgrades to all your operators.",
   "<在场3名不同【哥伦比亚】干员>解锁工程研发。每50层获得1工程点，可强化自己或队友的干员。": "<3 different [Columbia] Operators deployed> Unlock Engineering. Gain 1 Engineering Point per 50 stacks to upgrade your or a teammate’s Operators.",
   "<在场6名不同【哥伦比亚】干员>解锁开发协议。战斗开始时每100层获得1份战术弹药，四种弹药共用。在场干员可强化弹药，同名只取最高效果。协防时重置弹药，不再叠层。": "<6 different [Columbia] Operators deployed> Unlock Development Protocol. Start each battle with 1 round per 100 stacks, shared across all four shell types. Deployed Operators enhance shells. Only the strongest copy of each Operator applies. Ammo resets for reinforcement battles, which grant no stacks.",
-  "选择地块，命中周围8格，不含中心。回血弹使友方干员每秒回复5%最大生命值，重力弹使敌人减速50%，削弱弹使敌人防御力和法术抗性降低30%，均持续5秒。支援弹造成200×层数的真实伤害。": "Select a tile to hit the 8 surrounding tiles, excluding the center. Healing shells restore 5% of allied Operators’ Max HP per second. Gravity shells slow enemies by 50%. Weakening shells reduce enemy DEF and RES by 30%. Each lasts 5s. Support shells deal 200 × stacks as True damage.",
+  "选择地块，命中周围8格，不含中心。回血弹使友方干员每秒回复5%最大生命值，重力弹使敌人减速50%，削弱弹使敌人防御力和法术抗性降低30%，均持续5秒。支援弹造成{n}×层数的真实伤害。": "Select a tile to hit the 8 surrounding tiles, excluding the center. Healing shells restore 5% of allied Operators’ Max HP per second. Gravity shells slow enemies by 50%. Weakening shells reduce enemy DEF and RES by 30%. Each lasts 5s. Support shells deal {n} × stacks as True damage.",
   "哥伦比亚": "Columbia",
   "工程研发与开发协议": "Engineering and Development Protocol",
   "<获得时>【哥伦比亚】层数+{n}": "<On acquisition> [Columbia] gains {n} stacks.",

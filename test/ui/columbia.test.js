@@ -96,6 +96,7 @@ test('Columbia teammate upgrades, shared-field aim, cancellation, confirmed impa
         net._emit('b.snap', snap);
       }, { field, snap });
       await page.waitForSelector('.co-ammo');
+      assert.match(await page.$eval('.co-ammo > button:nth-of-type(4)', button => button.title), /200000/);
       await page.waitForSelector('.mpop', { hidden: true });
       await page.evaluate(() => {
         const v = globalThis.__SP_VIEW__;
@@ -115,6 +116,7 @@ test('Columbia teammate upgrades, shared-field aim, cancellation, confirmed impa
       if (touch) await page.tap('.co-ammo > button:nth-of-type(4)');
       else await page.keyboard.press('4');
       await page.waitForSelector('.co-aim');
+      assert.match(await page.$eval('.co-aim-hint', el => el.textContent), /200000/);
       const { x, y } = await page.evaluate(() => globalThis.__SP_VIEW__.tileScreen(11, 12));
       if (touch) {
         // A hold triggers the game's own synthetic contextmenu. It must leave a preview,

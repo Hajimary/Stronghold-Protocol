@@ -28,7 +28,7 @@ function field(player, options = {}) {
   return makeBattle({
     players: [player], content: 'none', autoFinish: false, ...options,
     defs: { chess: { guard: chessRec({ id: 'guard', stats: { cost: 0 } }) },
-      enemies: { dummy: enemyRec({ key: 'dummy', hp: 100000, speed: 1, def: 900, res: 80 }) } },
+      enemies: { dummy: enemyRec({ key: 'dummy', hp: 300000, speed: 1, def: 900, res: 80 }) } },
   });
 }
 
@@ -36,17 +36,17 @@ test('Columbia ammunition uses only full hundreds and the strongest copy of each
   assert.equal(profileOf(99, MUELSYSE).capacity, 0);
   assert.deepEqual(columbiaAmmo(199), {
     layers: 199, capacity: 1, free: 0, heal: 0.05, slow: 0.5, slowDuration: 5,
-    bind: 0, weaken: 0.3, weakenDuration: 5, damage: 39800, magallan: 0, aphris: 0,
+    bind: 0, weaken: 0.3, weakenDuration: 5, damage: 199000, magallan: 0, aphris: 0,
   });
   const normal = [SILENCE, PASSENGER, SARIA, ROSMONTIS, MUELSYSE, APHRIS, MAGALLAN].map(id => op(id));
   assert.deepEqual(columbiaAmmo(250, normal), {
     layers: 250, capacity: 3, free: 1, heal: 0.07, slow: 0.5, slowDuration: 5,
-    bind: 0, weaken: 0.4, weakenDuration: 5, damage: 62500, magallan: 2, aphris: 1,
+    bind: 0, weaken: 0.4, weakenDuration: 5, damage: 262500, magallan: 2, aphris: 1,
   });
   const upgrades = [...normal.map(x => op(x.charId, true)), ...normal, op(IFRIT), op(IFRIT), op(DOROTHY)];
   assert.deepEqual(columbiaAmmo(400, upgrades), {
     layers: 400, capacity: 6, free: 2, heal: 0.1, slow: 0.5, slowDuration: 5,
-    bind: 1, weaken: 0.5, weakenDuration: 9, damage: 120000, magallan: 4, aphris: 2,
+    bind: 1, weaken: 0.5, weakenDuration: 9, damage: 440000, magallan: 4, aphris: 2,
   });
 });
 
@@ -162,7 +162,7 @@ test('player-bound magazine is immutable in the spec and rejects out-of-field, s
   h.b.addTempLayers('a', 'columbiaShip', 200);
   for (const [ammo, free] of [[3, 2], [2, 1], [1, 0]]) {
     const snap = columbiaSnapshot(h.b, 'a');
-    assert.deepEqual([snap.ammo, snap.free, snap.capacity, snap.damage], [ammo, free, 3, 20000]);
+    assert.deepEqual([snap.ammo, snap.free, snap.capacity, snap.damage], [ammo, free, 3, 100000]);
     snap.ammo = 99;
     assert.ok(fireColumbia(h.b, 'a', shot(1)));
   }
@@ -250,11 +250,11 @@ test('support shot hits a multi-tile body only once, respects immunity and credi
   const hidden = h.spawn('dummy', { pos: [10, 6] });
   hidden.hidden = true;
   assert.ok(fireColumbia(h.b, 'a', shot(4)));
-  assert.deepEqual([big.hp, invuln.hp, centre.hp, hidden.hp], [40000, 100000, 100000, 100000]);
+  assert.deepEqual([big.hp, invuln.hp, centre.hp, hidden.hp], [80000, 300000, 300000, 300000]);
   assert.ok(fireColumbia(h.b, 'a', shot(4)));
   assert.equal(big.alive, false);
   const pp = h.result().perPlayer.a;
-  assert.deepEqual([pp.damageDealt, pp.creditedKills, h.unit(1).stats.kills], [100000, 1, 0]);
+  assert.deepEqual([pp.damageDealt, pp.creditedKills, h.unit(1).stats.kills], [300000, 1, 0]);
   assert.deepEqual(h.b.errors, []);
 });
 
@@ -323,7 +323,7 @@ test('unite fields can share an external helper magazine without copying or refr
     assert.equal(columbiaSnapshot(h.b, 'remote', gun).ammo, 3 - i);
     const e = h.spawn('dummy', { pos: [10, 15] });
     assert.ok(fireColumbia(h.b, 'remote', shot(4, 11, 14), gun));
-    assert.equal(e.hp, 80000);
+    assert.equal(e.hp, 200000);
     assert.equal(fireColumbia(h.b, 'a', shot(1), gun), false);
     assert.deepEqual(h.b.errors, []);
   }
