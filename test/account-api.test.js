@@ -247,7 +247,7 @@ async function liveEditorFixture(t) {
     hosted: true,
     async adminMatch(pid, req) {
       calls.push([pid, req]);
-      if (['bounty', 'followers'].includes(req.section) && req.op) return { ok: true, phase: 'PREP', round: 4, revision: 9 };
+      if (['bounty', 'followers', 'shop'].includes(req.section) && req.op) return { ok: true, phase: 'PREP', round: 4, revision: 9 };
       return req.op ? { error: 'STALE_PIECE' } : { ok: true, phase: 'PREP', round: 4, revision: 8 };
     },
     dispose() {},
@@ -259,11 +259,12 @@ async function liveEditorFixture(t) {
   return { request, owner, lobby, admin, cookie, playerId, room, calls, body, edit };
 }
 
-for (const section of ['bounty', 'followers']) test(section + ' drafts route only authenticated admin requests to the current match', async (t) => {
+for (const section of ['bounty', 'followers', 'shop']) test(section + ' drafts route only authenticated admin requests to the current match', async (t) => {
   const { request, owner, cookie, playerId, room, calls, body, edit } = await liveEditorFixture(t);
   const read = { section };
   const change = { ...read, phase: 'PREP', round: 4, revision: 8,
     op: section === 'bounty' ? { kind: section, round: 9, slots: [null, 'enemyeffect_4_1', null, null, null, null] }
+      : section === 'shop' ? { kind: section, level: 1, refreshSeq: 7, slots: [null, 'chess_char_1_04_a', null, null] }
       : { kind: section, round: 5, slots: ['band_dance', null] } };
   for (const action of [read, change]) {
     assert.equal((await request('admin/match', { ...body, ...action }, cookie)).status, 403);

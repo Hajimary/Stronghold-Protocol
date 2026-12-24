@@ -32,7 +32,7 @@ export async function manageMatch(lobby, body, authorize) {
   const { code, roomId, matchNo, playerId, phase, round, revision, op, section } = body;
   if (typeof code !== 'string' || typeof roomId !== 'string' || typeof playerId !== 'string'
       || !Number.isSafeInteger(matchNo) || matchNo < 1
-      || (section !== undefined && !['wave', 'bounty', 'followers'].includes(section))
+      || (section !== undefined && !['wave', 'bounty', 'followers', 'shop'].includes(section))
       || (op !== undefined && (!op || typeof op !== 'object' || Array.isArray(op)
         || typeof phase !== 'string' || !Number.isSafeInteger(round) || !Number.isSafeInteger(revision)))
       || Object.keys(body).some(k => !['code', 'roomId', 'matchNo', 'playerId', 'phase', 'round', 'revision', 'op', 'section'].includes(k))) {

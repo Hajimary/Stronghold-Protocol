@@ -14,6 +14,7 @@ import { computeBonds } from '../bondsMeta.js';
 import { OK, fail } from './common.js';
 import { syncCommand } from '../bandCommands.js';
 import { reservedChess } from '../pool.js';
+import { applyShopPlan } from '../adminShop.js';
 
 // The Bellone guarantee belongs to the new operator slots only. A natural hit costs no extra
 // random draw. Drawing from the shared pool applies bans, stock, weighting and the owner's exclusions.
@@ -21,7 +22,7 @@ function ensureBelloneShop(ps, { fresh, reserved }) {
   const { slots, level, layout } = ps.shop;
   const member = (id, bond) => ps.gd.chess(id)?.bonds?.includes(bond);
   const eligible = id => ps.gd.tierOf(id) <= level && member(id, 'siracusaShip');
-  for (const i of fresh) if (slots[i] && eligible(slots[i].id)) return;
+  for (const i of fresh) if (i < layout.chess && slots[i] && eligible(slots[i].id)) return;
 
   // Keep a queued special refresh's minimum (including its retained cards). Prefer a later
   // slot so the first-slot 奇迹 upgrade survives a manual refresh too.
@@ -41,7 +42,7 @@ function ensureBelloneShop(ps, { fresh, reserved }) {
 }
 
 export class PlayerEconomy {
-  addFunds(n, { reason = '' } = {}) {
+  addFunds(n, { reason: _reason = '' } = {}) {
     if (!Number.isFinite(n) || n === 0) return 0;
     const v = Math.trunc(n);
     const before = this.funds;
@@ -130,7 +131,8 @@ export class PlayerEconomy {
    * here (`markSpecialRefresh` runs only from that band's own manual-refresh hook).
    */
   rollShop({ keepFrozen = false, skipBondRefresh = false, manual = false, external = false } = {}) {
-    if (this._consumeTestShop()) return;
+    // A scripted test row wins outright. Signal the manual caller to keep any admin plan pending.
+    if (this._consumeTestShop()) return false;
     const { chess: nChess, item: nItem } = this.gd.shopSlots(this.shop.level);
     const old = this.shop.slots;
     const layout = this.shop.layout || { chess: old.length, item: 0 };
@@ -146,7 +148,11 @@ export class PlayerEconomy {
       if (kept && !reservedChess(this.gd.chess(kept.id), this.bandId)) slots.push(kept);
       else { slots.push(this._rollChessSlot()); fresh.add(i); }
     }
-    for (let i = 0; i < nItem; i++) slots.push(keep(oldItems[i], 'item') ?? this._rollItemSlot());
+    for (let i = 0; i < nItem; i++) {
+      const kept = keep(oldItems[i], 'item');
+      slots.push(kept ?? this._rollItemSlot());
+      if (!kept) fresh.add(nChess + i);
+    }
     this.shop.slots = slots;
     this.shop.layout = { chess: nChess, item: nItem };
     const job = this.shop.bondRefresh?.[0];
@@ -163,11 +169,14 @@ export class PlayerEconomy {
     this.shop.refreshSeq = (Number(this.shop.refreshSeq) || 0) + 1;
     this.shop.specialRefresh = !!special;
     this.dirty();
-    if (this.bandId !== BELLONE || skipBondRefresh || !fresh.size) return;
-    const guarantee = { fresh, reserved: special ? job : null };
-    // Manual refresh hooks may rewrite the row. Apply the guarantee once to the final offers.
-    if (manual) return guarantee;
-    ensureBelloneShop(this, guarantee);
+    if (skipBondRefresh) return;
+    if (this.bandId === BELLONE && fresh.size) {
+      const guarantee = { fresh, reserved: special ? job : null };
+      // Manual refresh hooks may rewrite the row. Apply the guarantee once to the final offers.
+      if (manual) return guarantee;
+      ensureBelloneShop(this, guarantee);
+    }
+    if (!manual) applyShopPlan(this, fresh);
   }
 
   /**
@@ -341,6 +350,7 @@ export class PlayerEconomy {
     this.m.dispatch(this, 'onRefresh', { slots: this.shop.slots, free, price: external ? 0 : price });
     if (guarantee) ensureBelloneShop(this, guarantee);
     if (!external) this._afterSpend(price, 'refresh');
+    if (!external && guarantee !== false) applyShopPlan(this);
     this.dirty();
     return OK;
   }
