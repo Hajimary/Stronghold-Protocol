@@ -344,6 +344,9 @@ The rest of this section is the legacy server-run mode
 (`BAD_TARGET 'no such field'` otherwise, and the viewer keeps its stream). In the
 最终攻势 / 隐秘核心 living players can view either existing boss group and return to their own field; eliminated / departed players retain their existing spectating permissions.
 
+The match editor confirms inventory changes to the administrator over HTTP. The server records
+the edit and synchronizes the affected views and battles without sending a player-facing edit notice.
+
 ### 1.4a Administrator wave edits
 
 `server/match/adminWave.js` serves the R+1 picker and validates the saved rows against the same season

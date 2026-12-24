@@ -30,11 +30,12 @@ function fixture(t, testRoom = false) {
   return { m, messages, audit, guest: m.players.get('guest') };
 }
 
-test('a prep edit reaches the target and public views, without exposing the moderator to players', t => {
+test('a prep edit updates private and public views without a player toast and keeps the audit record', t => {
   const { m, messages, audit, guest } = fixture(t);
   const before = m.adminMatch('guest', { actor });
   assert.equal(before.mode, 'now');
   assert.equal(before.revision, 0);
+  messages.length = 0;
   const view = m.adminMatch('guest', request);
   assert.equal(view.ok, true);
   assert.equal(view.revision, 1);
@@ -44,7 +45,7 @@ test('a prep edit reaches the target and public views, without exposing the mode
   assert.equal(m.players.get('host').layers.a, undefined);
   assert.equal(messages.find(x => x.t === 'm.private' && x.id === 'guest').bonds[0].layers, 5);
   assert.equal(messages.find(x => x.t === 'm.public').players.find(p => p.playerId === 'guest').bonds[0].layers, 5);
-  assert.deepEqual(messages.filter(x => x.t === 'm.toast').map(x => x.id), ['guest']);
+  assert.deepEqual(messages.filter(x => x.t === 'm.toast'), []);
   assert.doesNotMatch(JSON.stringify(messages), /Moderator/);
   assert.ok(audit.some(line => line.includes('[admin-edit TEST]') && line.includes(actor)));
   assert.equal(m.errorCount, 0);
@@ -74,6 +75,7 @@ test('only an accepted edit may restart a live field, even when the phase and ro
   assert.equal(m.adminMatch('guest', request).error, 'STALE_MATCH');
   assert.equal(m.adminMatch('guest', { ...edit, op: { ...bond, layers: -1 } }).error, 'INVALID_EDIT');
   assert.equal(m.fields[1], guest);
+  messages.length = 0;
   assert.equal(m.adminMatch('guest', edit).revision, 1);
   const restart = m.fields[1];
   assert.notEqual(restart.battleId, guest.battleId);
@@ -83,6 +85,7 @@ test('only an accepted edit may restart a live field, even when the phase and ro
   assert.equal(m.fields[0], host);
   assert.equal(m.fields[1], restart);
   assert.equal(messages.filter(x => x.t === 'b.end').length, 1);
+  assert.deepEqual(messages.filter(x => x.t === 'm.toast'), []);
   assert.equal(m.errorCount, 0);
 });
 

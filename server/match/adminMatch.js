@@ -1,7 +1,6 @@
 // The lobby authorizes and serializes these HTTP calls. This module runs on the actual Match,
 // whether in the lobby process or in a version/plugin host. Nothing here is a player intent.
 import { NAME_MAX_LEN, PHASE } from '../../shared/constants.js';
-import { msg } from '../../shared/i18n.js';
 import { editInventory, inspectInventory } from './adminInventory.js';
 import { canRestart, restartCombat } from './adminRestart.js';
 import { editWave, inspectWave } from './adminWave.js';
@@ -37,7 +36,6 @@ function apply(m, ps, op, mode, revision) {
       return result;
     }
     if (mode === 'restart') restartCombat(m, ps);
-    m.toast(ps, 'info', msg('管理员已调整你的本局配置'));
     return result;
   } catch (e) {
     // A hook or restart may have failed after mutating the inventory. Fence stale retries.

@@ -39,6 +39,8 @@ from `GET /api/account/admin/rooms`. Send `code`, `roomId`, `matchNo` and `playe
 the returned `round`, `phase`, `revision` and one `op`. The lobby checks the session again on the room queue.
 Only the server invokes the match-host method. Stale operations require a fresh view. Arbitrary player intents,
 room host status and test-mode commands confer no authority here.
+The editor reports the result to the administrator. An inventory edit sends no administrative
+`m.toast` to any seat, including when the edit restarts combat. Normal state updates still apply.
 
 With `section: "wave"`, the same endpoint returns the next wave, legal enemies and routes, and the difficulty
 curve. Send `op.kind: "wave"`, `scope` (player or room) and `action` (save with rows and scale, or reset).
