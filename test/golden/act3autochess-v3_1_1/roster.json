@@ -326,21 +326,7 @@
       "bossHpLeft": null,
       "rngDraws": 69,
       "errors": {"count":0,"kinds":[]},
-      "players": {
-        "p1": {
-          "killed": 32,
-          "total": 38,
-          "perfect": false,
-          "leaks": 6,
-          "leaksUncounted": 0,
-          "coins": 10,
-          "dmg": 252908,
-          "bossDmg": 0,
-          "heal": 29773,
-          "deaths": 2,
-          "layerGains": {"columbiaShip":6}
-        }
-      },
+      "players": {"p1":{"killed":32,"total":38,"perfect":false,"leaks":6,"leaksUncounted":0,"coins":10,"dmg":252908,"bossDmg":0,"heal":29773,"deaths":2,"layerGains":{}}},
       "units": [
         ["p1",1,"op","chess_char_2_12_a",1,null,2390.3,1,5,0,22,215,167,1,1],
         ["p1",2,"op","chess_char_2_11_a",1,null,3134.56,1,10,5,26029,0,0,28,2],
@@ -380,9 +366,9 @@
         "enemy_2048_smgrd": [1,0,0,5273,12198],
         "enemy_9039_acrefm": [1,0,0,0,1843]
       },
-      "hooks": [1,60,3300,451,451,824,916,1947,40,43,20,18,0,21325,103,27,43,0,1,41,2,0,0],
-      "events": {"atk":466,"bounty":5,"cast":7,"deploy":17,"die":43,"dmg":903,"engage":9,"fx":135,"heal":66,"layer":2,"rate":279,"skill":39,"spawn":60,"status":99},
-      "fx": {"aoe":1,"appear":4,"camouflage":1,"disappear":4,"domain":84,"garrison":2,"phase":3,"saltWard":2,"summon":7,"takeoff":2,"zone":25},
+      "hooks": [1,60,3300,451,451,824,916,1947,40,43,20,18,0,21325,103,27,43,0,1,41,0,0,0],
+      "events": {"atk":466,"bounty":5,"cast":7,"deploy":17,"die":43,"dmg":903,"engage":9,"fx":133,"heal":66,"rate":279,"skill":39,"spawn":60,"status":99},
+      "fx": {"aoe":1,"appear":4,"camouflage":1,"disappear":4,"domain":84,"phase":3,"saltWard":2,"summon":7,"takeoff":2,"zone":25},
       "snaps": "128c2f91 29abdcbe 1f7537b4 b3806231 5f875d2a 891447f1 2cf06f39 bfe3a8fd b15681c5 c04f7cab 6dd01f80"
     },
     "roster-006": {
@@ -477,7 +463,7 @@
           "bossDmg": 0,
           "heal": 50241,
           "deaths": 9,
-          "layerGains": {"columbiaShip":12,"miraShip":12,"skillfulShip":12}
+          "layerGains": {"miraShip":12,"skillfulShip":12}
         }
       },
       "units": [
@@ -522,8 +508,8 @@
         "enemy_1513_dekght": [1,0,1,11519,32294],
         "enemy_2052_smgia": [1,1,0,8189,120932]
       },
-      "hooks": [1,103,4200,614,612,1310,1640,4428,71,88,30,30,0,20175,244,55,73,12,1,86,6,0,0],
-      "events": {"atk":685,"bounty":5,"cast":10,"deploy":28,"die":76,"dmg":1640,"engage":8,"fx":110,"heal":101,"layer":6,"leak":12,"rate":297,"skill":61,"spawn":95,"status":231},
+      "hooks": [1,103,4200,614,612,1310,1640,4428,71,88,30,30,0,20175,244,55,73,12,1,86,4,0,0],
+      "events": {"atk":685,"bounty":5,"cast":10,"deploy":28,"die":76,"dmg":1640,"engage":8,"fx":110,"heal":101,"layer":4,"leak":12,"rate":297,"skill":61,"spawn":95,"status":231},
       "fx": {"aoe":1,"explode":2,"garrison":2,"liberate":4,"palsy":5,"phase":6,"pulse":30,"saltWard":2,"summon":4,"takeoff":2,"telegraph":5,"zone":47},
       "snaps": "12163a6c 8f24b7d5 52f6fc34 e49bd9f5 b39b4e70 1a99b48e a7c8b996 e4529040 7a9fa4e1 05177860 f2baea4b afd2be5a 7f141411 296f052a"
     },
@@ -934,73 +920,73 @@
       "round": 10,
       "seed": 2531322120,
       "waveId": "act3autochess_h03",
-      "time": 190,
-      "ticks": 5700,
-      "reason": "timeout",
-      "killed": 23,
+      "time": 171.2,
+      "ticks": 5136,
+      "reason": "cleared",
+      "killed": 25,
       "total": 115,
       "unspawned": 0,
       "bossHpLeft": null,
-      "rngDraws": 646,
+      "rngDraws": 930,
       "errors": {"count":0,"kinds":[]},
       "players": {
         "p1": {
-          "killed": 23,
+          "killed": 25,
           "total": 115,
           "perfect": false,
-          "leaks": 95,
+          "leaks": 93,
           "leaksUncounted": 0,
           "coins": 2,
-          "dmg": 653359,
+          "dmg": 692223,
           "bossDmg": 0,
-          "heal": 88247,
-          "deaths": 19,
-          "layerGains": {"arcaneShip":4,"columbiaShip":4}
+          "heal": 71714,
+          "deaths": 20,
+          "layerGains": {"arcaneShip":8}
         }
       },
       "units": [
-        ["p1",1,"op","chess_char_4_21_a",2,null,0,0,90,3,59339,17177,2901,14,1],
-        ["p1",2,"op","chess_char_4_23_a",2,null,0,0,6,4,105343,2155,0,51,1],
-        ["p1",3,"op","chess_char_4_19_a",2,null,0,0,146,5,102995,11960,80,81,1],
-        ["p1",4,"op","chess_char_4_17_a",1,null,0,0,4,2,53279,1412,0,23,0],
-        ["p1",5,"op","chess_char_4_18_a",1,null,0,0,5,1,67091,1518,0,53,1],
-        ["p1",6,"op","chess_char_4_20_a",2,null,1589.5,1,101,0,12728,5240,7003,47,2],
-        ["p1",7,"op","chess_char_4_22_a",2,null,2224.81,1,133,0,0,30738,38065,38,2],
-        ["p1",8,"op","chess_char_4_24_a",0,null,0,0,10,6,66391,10667,3052,23,8],
-        ["p1",9,"op","chess_char_4_25_a",2,null,1154.16,1,152,0,0,8190,2636,0,0],
-        ["p1",10,"op","chess_char_4_26_a",0,null,1504.8,1,153,0,0,10836,10736,21,0],
-        ["p1",11,"op","chess_char_4_27_a",1,null,0,0,14,1,167680,9863,2194,65,1],
-        ["p1",12,"op","chess_char_4_01_b",1,"uniequip_004_ebnhlz",0,0,74,0,13768,4593,412,8,1],
-        ["p1",13,"token","token_10003_cgbird_bird",null,null,1949.15,1,142,0,0,19488,12437,0,null],
-        ["p1",14,"token","token_10003_cgbird_bird",null,null,1359.65,1,137,0,0,16371,8731,0,null],
+        ["p1",1,"op","chess_char_4_21_a",2,null,0,0,90,3,66629,19487,3856,15,1],
+        ["p1",2,"op","chess_char_4_23_a",2,null,0,0,6,4,98730,2217,62,49,1],
+        ["p1",3,"op","chess_char_4_19_a",2,null,3960,1,153,6,88744,11882,2,57,1],
+        ["p1",4,"op","chess_char_4_17_a",1,null,0,0,4,3,59684,1412,0,32,0],
+        ["p1",5,"op","chess_char_4_18_a",1,null,0,0,5,2,111628,2574,638,71,2],
+        ["p1",6,"op","chess_char_4_20_a",2,null,1589.5,1,106,0,12728,4786,6549,46,2],
+        ["p1",7,"op","chess_char_4_22_a",2,null,0,0,138,0,0,21786,31272,25,1],
+        ["p1",8,"op","chess_char_4_24_a",0,null,0,0,10,5,67886,12467,3822,24,8],
+        ["p1",9,"op","chess_char_4_25_a",2,null,705.47,1,152,0,0,7809,1421,0,0],
+        ["p1",10,"op","chess_char_4_26_a",0,null,0,0,93,0,0,10280,10179,20,0],
+        ["p1",11,"op","chess_char_4_27_a",1,null,0,0,14,1,167680,9886,2217,65,1],
+        ["p1",12,"op","chess_char_4_01_b",1,"uniequip_004_ebnhlz",0,0,74,0,13768,5444,650,8,1],
+        ["p1",13,"token","token_10003_cgbird_bird",null,null,0,0,146,0,0,14453,5453,0,null],
+        ["p1",14,"token","token_10003_cgbird_bird",null,null,1043.59,1,142,0,0,13550,5594,0,null],
         ["-","~1","device","trap_1105_accrate",null,null,100,1,1,0,0,0,0,0,null],
         ["-","~2","device","trap_1105_accrate",null,null,100,1,2,0,0,0,0,0,null],
         ["-","~3","device","trap_1105_accrate",null,null,100,1,3,0,0,0,0,0,null],
         ["p1","~1","token","token_10024_ebnhlz_rcube",null,null,1000,0,31,0,4745,0,0,0,null]
       ],
       "enemies": {
-        "enemy_10042_prtrop_2": [1,1,0,5251,43735],
-        "enemy_10099_crvln": [1,0,1,2216,35992],
-        "enemy_1023_jmage": [1,0,1,3248,10836],
-        "enemy_1104_lfkght_3": [1,0,1,8418,18607],
-        "enemy_1161_tidmag_2": [1,0,1,9481,17018],
+        "enemy_10042_prtrop_2": [1,1,0,5232,43735],
+        "enemy_10099_crvln": [1,0,1,2004,39561],
+        "enemy_1023_jmage": [1,0,1,1764,4759],
+        "enemy_1104_lfkght_3": [1,0,1,6762,17497],
+        "enemy_1161_tidmag_2": [1,0,1,14007,25327],
         "enemy_1197_sfshu": [1,1,0,0,13667],
         "enemy_1198_msfshu": [3,3,0,0,21],
-        "enemy_1220_dzoms": [1,0,1,0,2037],
-        "enemy_1249_lysdb_2": [21,2,19,9579,178504],
-        "enemy_1251_lysyta": [60,15,44,52742,278716],
-        "enemy_1254_lypa_2": [21,1,20,19217,135391],
-        "enemy_1267_nhpbr_2": [1,0,1,727,4383],
-        "enemy_1329_cbshld": [1,0,1,0,1021],
-        "enemy_1389_winbab_2": [1,0,1,3033,1750],
-        "enemy_1433_dsbasi_2": [1,0,1,0,830],
-        "enemy_2001_duckmi": [1,0,1,0,420],
-        "enemy_9008_acbunn": [1,0,1,3571,1960]
+        "enemy_1220_dzoms": [1,0,1,529,2691],
+        "enemy_1249_lysdb_2": [21,2,19,5509,151029],
+        "enemy_1251_lysyta": [60,17,43,50282,331998],
+        "enemy_1254_lypa_2": [21,1,20,18509,142420],
+        "enemy_1267_nhpbr_2": [1,0,1,1323,4523],
+        "enemy_1329_cbshld": [1,0,1,0,1722],
+        "enemy_1389_winbab_2": [1,0,1,8594,1890],
+        "enemy_1433_dsbasi_2": [1,0,1,0,1232],
+        "enemy_2001_duckmi": [1,0,1,0,630],
+        "enemy_9008_acbunn": [1,0,1,725,1610]
       },
-      "hooks": [1,151,5700,628,661,3016,3303,10980,46,141,18,17,0,13139,312,47,118,94,1,58,2,4,7],
-      "events": {"atk":960,"bounty":1,"cast":6,"deploy":30,"die":47,"dmg":3060,"engage":9,"fx":141,"heal":97,"layer":2,"leak":94,"rate":423,"skill":35,"spawn":136,"status":671},
-      "fx": {"aoe":1,"buff":1,"burst":4,"crit":17,"displace":38,"dodge":7,"garrison":1,"garrisonGrant":1,"iceSpike":45,"lfkghtHit":6,"palsy":2,"pull":3,"shieldBreak":11,"summon":2,"undying":1,"volley":1},
-      "snaps": "0485b053 9e8b979f ce84e52d 81afd911 47ab3cfa d68ff0eb 55c525b5 10ec686a 1db0cea9 d0a31ab5 f0359f62 d4dce981 a2426592 f2bdb2e7 e1c73aba 96ba79c0 181e4f69 59f1c2f5 ec025e07"
+      "hooks": [1,151,5136,632,665,3285,3507,8711,50,144,18,17,0,12296,328,55,118,93,1,60,2,8,17],
+      "events": {"atk":1104,"bounty":1,"cast":7,"deploy":30,"die":51,"dmg":3332,"engage":9,"fx":155,"heal":90,"layer":2,"leak":93,"rate":418,"skill":35,"spawn":136,"status":736},
+      "fx": {"aoe":1,"buff":1,"burst":8,"crit":16,"displace":37,"dodge":17,"garrison":2,"garrisonGrant":1,"iceSpike":45,"lfkghtHit":6,"palsy":1,"pull":3,"shieldBreak":13,"summon":2,"undying":1,"volley":1},
+      "snaps": "75b75ade 4376712f 77593484 9a9291b0 37bdd3aa d50495c2 e9bec783 b74cb29b 0dd666ff db31ac0b 823d3161 ab389a55 f9608362 ea4c9004 e4b6e873 e1d379f8 8e6384cb c1d26b07"
     },
     "roster-015": {
       "about": "pass 0 band 5: chess_char_4_07_b chess_char_4_13_b chess_char_4_10_b chess_char_4_03_b chess_char_4_08_b chess_char_4_11_b chess_char_4_02_b chess_char_4_04_b chess_char_4_05_b chess_char_4_06_b chess_char_4_09_b chess_char_4_12_b token_10009_weedy_cannon",
@@ -1091,7 +1077,7 @@
           "bossDmg": 0,
           "heal": 71694,
           "deaths": 15,
-          "layerGains": {"arcaneShip":16,"columbiaShip":16}
+          "layerGains": {"arcaneShip":16}
         }
       },
       "units": [
@@ -1132,8 +1118,8 @@
         "enemy_2025_syufo": [6,0,5,33928,223321],
         "enemy_9010_acpupp": [1,0,1,1267,6880]
       },
-      "hooks": [1,111,5700,883,883,2677,2963,5392,70,101,45,41,20,12497,440,52,76,29,1,73,4,14,32],
-      "events": {"atk":1491,"bounty":4,"cast":1,"deploy":33,"die":72,"dmg":2802,"engage":11,"fx":329,"heal":598,"layer":4,"leak":29,"rate":281,"skill":86,"spawn":95,"status":620},
+      "hooks": [1,111,5700,883,883,2677,2963,5392,70,101,45,41,20,12497,440,52,76,29,1,73,2,14,32],
+      "events": {"atk":1491,"bounty":4,"cast":1,"deploy":33,"die":72,"dmg":2802,"engage":11,"fx":329,"heal":598,"layer":2,"leak":29,"rate":281,"skill":86,"spawn":95,"status":620},
       "fx": {"aoe":29,"bombard":20,"bombardShell":20,"buff":2,"burst":14,"crit":43,"displace":91,"dodge":32,"expose":49,"garrison":2,"shield":3,"thorns":19,"weightless":4,"zone":1},
       "snaps": "2257b841 e99e8282 a73638c6 3772b8bb ad6faa48 29365d18 943e13e9 3f276b0f b8a4a88d 7738420c cd7c44ee 3a3dddb5 d221e765 2128a3d3 753bf8af 0166acfe 1eed4ecf 9d828aa0 8355e2f1"
     },
@@ -1996,21 +1982,7 @@
       "bossHpLeft": null,
       "rngDraws": 151,
       "errors": {"count":0,"kinds":[]},
-      "players": {
-        "p1": {
-          "killed": 24,
-          "total": 35,
-          "perfect": false,
-          "leaks": 11,
-          "leaksUncounted": 1,
-          "coins": 2,
-          "dmg": 111070,
-          "bossDmg": 0,
-          "heal": 26109,
-          "deaths": 6,
-          "layerGains": {"columbiaShip":3}
-        }
-      },
+      "players": {"p1":{"killed":24,"total":35,"perfect":false,"leaks":11,"leaksUncounted":1,"coins":2,"dmg":111070,"bossDmg":0,"heal":26109,"deaths":6,"layerGains":{}}},
       "units": [
         ["p1",1,"op","chess_char_2_12_a",0,null,0,0,2,0,164,2390,0,4,1],
         ["p1",2,"op","chess_char_2_11_a",0,null,1959.1,1,9,0,5289,8109,592,58,1],
@@ -2046,9 +2018,9 @@
         "enemy_1516_jakill": [1,0,1,5435,3618],
         "enemy_9028_acfncb": [1,0,1,0,897]
       },
-      "hooks": [1,59,3300,517,517,857,1045,3401,31,43,28,27,0,17931,315,28,36,6,1,37,1,0,0],
-      "events": {"atk":535,"bounty":1,"cast":2,"deploy":23,"die":37,"dmg":1040,"engage":8,"fx":26,"heal":116,"layer":1,"leak":6,"rate":276,"skill":56,"spawn":55,"status":115},
-      "fx": {"disappear":4,"explode":4,"garrison":1,"shieldBreak":5,"summon":2,"takeoff":1,"zone":9},
+      "hooks": [1,59,3300,517,517,857,1045,3401,31,43,28,27,0,17931,315,28,36,6,1,37,0,0,0],
+      "events": {"atk":535,"bounty":1,"cast":2,"deploy":23,"die":37,"dmg":1040,"engage":8,"fx":25,"heal":116,"leak":6,"rate":276,"skill":56,"spawn":55,"status":115},
+      "fx": {"disappear":4,"explode":4,"shieldBreak":5,"summon":2,"takeoff":1,"zone":9},
       "snaps": "397f2955 10a24ee5 bee2c161 14e03f03 d30e81c3 f0a0e5a4 6e93dfeb d0fdc914 4c37f33c 7bce4eae 9e409f63"
     },
     "roster-030": {
@@ -2134,7 +2106,7 @@
           "bossDmg": 0,
           "heal": 30675,
           "deaths": 0,
-          "layerGains": {"columbiaShip":6,"miraShip":6,"skillfulShip":6}
+          "layerGains": {"miraShip":6,"skillfulShip":6}
         }
       },
       "units": [
@@ -2183,8 +2155,8 @@
         "enemy_1436_dsdivi": [2,2,0,6777,15654],
         "enemy_2052_smgia": [1,0,0,9093,93189]
       },
-      "hooks": [1,101,4200,1005,1005,1715,1748,5008,66,78,53,51,0,20312,537,130,70,3,1,133,3,0,0],
-      "events": {"atk":1043,"bounty":4,"cast":7,"deploy":28,"die":75,"dmg":1748,"engage":18,"fx":93,"heal":420,"layer":3,"leak":3,"rate":156,"skill":105,"spawn":101,"status":266},
+      "hooks": [1,101,4200,1005,1005,1715,1748,5008,66,78,53,51,0,20312,537,130,70,3,1,133,2,0,0],
+      "events": {"atk":1043,"bounty":4,"cast":7,"deploy":28,"die":75,"dmg":1748,"engage":18,"fx":93,"heal":420,"layer":2,"leak":3,"rate":156,"skill":105,"spawn":101,"status":266},
       "fx": {"ember":59,"explode":6,"garrison":1,"revive":7,"summon":10,"takeoff":1,"zone":9},
       "snaps": "818e98e3 e46345d6 2cd822ec e54cbd34 77879b22 1c588f56 a1bd4b90 30cdf032 d77390b4 10bd0767 a504519a c54d73b6 e0fef300 26d50918"
     },
@@ -2581,19 +2553,7 @@
       "rngDraws": 352,
       "errors": {"count":0,"kinds":[]},
       "players": {
-        "p1": {
-          "killed": 11,
-          "total": 77,
-          "perfect": false,
-          "leaks": 66,
-          "leaksUncounted": 0,
-          "coins": 0,
-          "dmg": 807700,
-          "bossDmg": 0,
-          "heal": 84654,
-          "deaths": 9,
-          "layerGains": {"arcaneShip":8,"columbiaShip":8}
-        }
+        "p1": {"killed":11,"total":77,"perfect":false,"leaks":66,"leaksUncounted":0,"coins":0,"dmg":807700,"bossDmg":0,"heal":84654,"deaths":9,"layerGains":{"arcaneShip":8}}
       },
       "units": [
         ["p1",1,"op","chess_char_4_21_a",0,null,3444.94,1,101,2,124734,37901,13681,35,8],
@@ -2625,8 +2585,8 @@
         "enemy_2085_skzjxd": [1,0,1,0,0],
         "trap_196_cnnon": [1,0,0,13966,30717]
       },
-      "hooks": [1,102,5700,1054,1054,1865,2030,10796,24,85,93,91,0,26765,359,24,77,61,1,26,4,0,9],
-      "events": {"atk":1330,"deploy":25,"die":24,"dmg":1911,"engage":10,"fx":108,"heal":408,"layer":4,"leak":61,"rate":115,"skill":184,"spawn":92,"status":864},
+      "hooks": [1,102,5700,1054,1054,1865,2030,10796,24,85,93,91,0,26765,359,24,77,61,1,26,2,0,9],
+      "events": {"atk":1330,"deploy":25,"die":24,"dmg":1911,"engage":10,"fx":108,"heal":408,"layer":2,"leak":61,"rate":115,"skill":184,"spawn":92,"status":864},
       "fx": {"aoe":14,"appear":7,"bloodBattle":2,"buff":1,"crit":31,"disappear":7,"dodge":9,"explode":13,"garrison":2,"phase":1,"saltCannonHit":10,"saltCannonShot":10,"volley":1},
       "snaps": "51c91386 c0112f80 197b2e04 f911635c d0f4935f a7417f01 c12f5d5b 9610f83e de346006 4a83d6b6 bf4df554 e1d8a503 4624e8c1 6c447203 7775e9b6 ee172f74 fedce871 d7a019de 45b936c5"
     },
@@ -2715,7 +2675,7 @@
           "bossDmg": 0,
           "heal": 39400,
           "deaths": 10,
-          "layerGains": {"arcaneShip":16,"columbiaShip":16}
+          "layerGains": {"arcaneShip":16}
         }
       },
       "units": [
@@ -2751,8 +2711,8 @@
         "enemy_9009_acfort": [6,3,0,19628,619174],
         "enemy_9040_accrit": [1,1,0,2940,59862]
       },
-      "hooks": [1,65,5700,880,873,1357,1403,1877,45,48,127,126,0,12593,336,9,36,3,1,38,4,0,22],
-      "events": {"atk":1045,"bounty":5,"cast":21,"deploy":29,"die":45,"dmg":1333,"engage":8,"fx":104,"heal":102,"layer":4,"leak":3,"rate":87,"skill":253,"spawn":53,"status":486},
+      "hooks": [1,65,5700,880,873,1357,1403,1877,45,48,127,126,0,12593,336,9,36,3,1,38,2,0,22],
+      "events": {"atk":1045,"bounty":5,"cast":21,"deploy":29,"die":45,"dmg":1333,"engage":8,"fx":104,"heal":102,"layer":2,"leak":3,"rate":87,"skill":253,"spawn":53,"status":486},
       "fx": {"aoe":27,"beam":24,"buff":1,"crit":22,"dodge":22,"garrison":2,"liberate":1,"phase":1,"shield":1,"thorns":2,"undying":1},
       "snaps": "f78849d0 8c4c9818 8ad031bb afc8bfad 2a202a65 ddbd68b9 44481cba 96819a12 93ead8b5 ade7425b 47ea7bba 3092d87d 71c2a316 2bb6ca57 c515787d 58bc6199 b48ea060 cc30afbc 47eb7559"
     },
@@ -3381,19 +3341,7 @@
       "rngDraws": 460,
       "errors": {"count":0,"kinds":[]},
       "players": {
-        "p1": {
-          "killed": 88,
-          "total": 50,
-          "perfect": false,
-          "leaks": 34,
-          "leaksUncounted": 0,
-          "coins": 8,
-          "dmg": 487298,
-          "bossDmg": 0,
-          "heal": 60991,
-          "deaths": 7,
-          "layerGains": {"arcaneShip":4,"columbiaShip":4}
-        }
+        "p1": {"killed":88,"total":50,"perfect":false,"leaks":34,"leaksUncounted":0,"coins":8,"dmg":487298,"bossDmg":0,"heal":60991,"deaths":7,"layerGains":{"arcaneShip":4}}
       },
       "units": [
         ["p1",1,"op","chess_char_4_13_a",1,null,3565.1,1,151,1,20438,3745,0,13,3],
@@ -3435,8 +3383,8 @@
         "enemy_2017_csphts": [3,3,0,17515,30000],
         "enemy_9010_acpupp": [15,5,4,27632,234579]
       },
-      "hooks": [1,155,5100,966,974,1496,2158,4186,99,132,35,32,0,26752,896,72,122,26,1,129,2,9,21],
-      "events": {"atk":1121,"bounty":4,"cast":15,"deploy":30,"die":106,"dmg":1753,"engage":11,"fx":764,"heal":380,"layer":2,"leak":26,"rate":86,"skill":67,"spawn":143,"status":616},
+      "hooks": [1,155,5100,966,974,1496,2158,4186,99,132,35,32,0,26752,896,72,122,26,1,129,1,9,21],
+      "events": {"atk":1121,"bounty":4,"cast":15,"deploy":30,"die":106,"dmg":1753,"engage":11,"fx":764,"heal":380,"layer":1,"leak":26,"rate":86,"skill":67,"spawn":143,"status":616},
       "fx": {"aoe":6,"blink":3,"buff":2,"burst":9,"crit":6,"dodge":21,"ember":17,"explode":17,"garrison":1,"lock":5,"revive":9,"shield":36,"shieldBreak":47,"summon":29,"sword":1,"telegraph":21,"thorns":28,"tornado":456,"tornadoPulse":50},
       "snaps": "0be9d8fa d5f2a11c 73419592 e82c7a4c 5c423143 dd1e5e88 ce3fa36e 17a10328 f9d7e2fe 692acc5a 6a2523d1 f16f6053 3abc3338 8b387f6d fd27e526 ca2e9c81 40ddb658"
     },
@@ -3510,19 +3458,7 @@
       "rngDraws": 378,
       "errors": {"count":0,"kinds":[]},
       "players": {
-        "p1": {
-          "killed": 105,
-          "total": 105,
-          "perfect": true,
-          "leaks": 0,
-          "leaksUncounted": 0,
-          "coins": 10,
-          "dmg": 401854,
-          "bossDmg": 0,
-          "heal": 10534,
-          "deaths": 2,
-          "layerGains": {"columbiaShip":8,"preciShip":8}
-        }
+        "p1": {"killed":105,"total":105,"perfect":true,"leaks":0,"leaksUncounted":0,"coins":10,"dmg":401854,"bossDmg":0,"heal":10534,"deaths":2,"layerGains":{"preciShip":8}}
       },
       "units": [
         ["p1",1,"op","chess_char_4_13_b",1,"uniequip_002_mlynar",4297.7,1,5,0,0,0,0,0,0],
@@ -3561,8 +3497,8 @@
         "enemy_9026_acltm": [1,1,0,2949,8500],
         "enemy_9034_acblk": [6,6,0,23025,67185]
       },
-      "hooks": [1,132,4799,492,494,650,1076,4652,112,115,21,18,0,14690,2186,65,105,0,1,112,2,0,10],
-      "events": {"atk":529,"bounty":5,"cast":2,"deploy":24,"die":115,"dmg":955,"engage":7,"fx":230,"heal":116,"layer":2,"rate":98,"skill":39,"spawn":126,"status":221},
+      "hooks": [1,132,4799,492,494,650,1076,4652,112,115,21,18,0,14690,2186,65,105,0,1,112,1,0,10],
+      "events": {"atk":529,"bounty":5,"cast":2,"deploy":24,"die":115,"dmg":955,"engage":7,"fx":230,"heal":116,"layer":1,"rate":98,"skill":39,"spawn":126,"status":221},
       "fx": {"aoe":5,"buff":1,"crit":28,"dodge":10,"featherArrow":4,"garrison":1,"lock":4,"shield":3,"summon":1,"sword":8,"telegraph":1,"thorns":3,"tornado":158,"tornadoPulse":3},
       "snaps": "be133151 6129e44a 3a172f46 00ce20df b3ed7669 9df9d01c 36cb29dc 3c6177f9 a4997224 72b11e19 e30d0d7d c3108069 cd668719 1c016433 accf4b48 36f96989"
     },

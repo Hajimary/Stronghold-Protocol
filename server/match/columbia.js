@@ -10,7 +10,6 @@ const MECHANIST = 'char_4230_mcnist';
 const NASTI = 'char_4212_nasti';
 const MOUNTAIN = 'char_264_f12yin';
 const SCHWARZ = 'char_340_shwaz';
-const TEXAS = 'char_1028_texas2';
 const layersOf = ps => ps.layers[BOND] || 0;
 const enabled = ps => ps.alive && ps.bonds[BOND]?.active;
 const team = m => m.order.filter(p => p.alive);
@@ -34,7 +33,7 @@ function multipliers(ps) {
   const ops = deployed(ps);
   const tank = 1 + rank(ops, MOUNTAIN) * 0.25;
   return { hp: tank, def: tank, sp: 1, atk: rank(ops, SCHWARZ) ? 1.2 : 1,
-    aspd: rank(ops, APHRIS) ? 1.2 : 1, redeploy: rank(ops, TEXAS) ? 1.2 : 1 };
+    aspd: rank(ops, APHRIS) ? 1.2 : 1, redeploy: 1 };
 }
 
 // Integer thirds of a percent keep the unfinished fraction on promotion. This avoids re-pricing

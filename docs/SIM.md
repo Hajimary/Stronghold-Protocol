@@ -248,7 +248,7 @@ clipping to the field. Each enemy is hit at most once, including multi-tile boss
 | Kind | Settlement | Ordinary / elite upgrades |
 |---|---|---|
 | 1 | Allied operators regenerate 5% of max HP each second for 5 ticks. Only an absolute HP recovery ban blocks this | 淬羽赫默 raises the rate to 7% / 10% |
-| 2 | Apply 50% slow for 5 seconds | 异客 gives 7 seconds / 65% for 10 seconds. 多萝西 adds 1 second of bind |
+| 2 | Apply 50% slow for 5 seconds | 多萝西 adds 1 second of bind |
 | 3 | Multiply DEF and RES by 0.7 for 5 seconds | 塞雷娅 gives a 40% cut / 50% for 7 seconds. 伊芙利特 adds 2 seconds |
 | 4 | Source-less true damage of 200 × opening layers, credited to the shooter | 迷迭香 raises the coefficient to 250 / 300 |
 

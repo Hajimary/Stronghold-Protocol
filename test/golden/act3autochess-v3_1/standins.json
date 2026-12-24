@@ -178,19 +178,7 @@
       "rngDraws": 609,
       "errors": {"count":0,"kinds":[]},
       "players": {
-        "p1": {
-          "killed": 5,
-          "total": 62,
-          "perfect": false,
-          "leaks": 57,
-          "leaksUncounted": 0,
-          "coins": 0,
-          "dmg": 528607,
-          "bossDmg": 0,
-          "heal": 7096,
-          "deaths": 17,
-          "layerGains": {"columbiaShip":8,"preciShip":8}
-        }
+        "p1": {"killed":5,"total":62,"perfect":false,"leaks":57,"leaksUncounted":0,"coins":0,"dmg":528607,"bossDmg":0,"heal":7096,"deaths":17,"layerGains":{"preciShip":8}}
       },
       "units": [
         ["p1",1,"op","chess_char_4_14_a",2,null,0,0,70,0,570,5208,0,15,0],
@@ -219,8 +207,8 @@
         "enemy_1320_wdrrl_2": [6,0,6,4822,35437],
         "enemy_1422_lrsldr_2": [33,5,26,11862,306908]
       },
-      "hooks": [1,87,5100,728,728,1205,1235,19,22,77,11,13,0,19058,3327,26,62,55,1,22,4,0,6],
-      "events": {"atk":819,"cast":2,"deploy":25,"die":22,"dmg":1225,"engage":11,"fx":48,"heal":18,"layer":4,"leak":55,"rate":89,"skill":30,"spawn":74,"status":436},
+      "hooks": [1,87,5100,728,728,1205,1235,19,22,77,11,13,0,19058,3327,26,62,55,1,22,2,0,6],
+      "events": {"atk":819,"cast":2,"deploy":25,"die":22,"dmg":1225,"engage":11,"fx":48,"heal":18,"layer":2,"leak":55,"rate":89,"skill":30,"spawn":74,"status":436},
       "fx": {"aoe":3,"displace":4,"dodge":9,"explode":26,"garrison":2,"revive":3,"zone":1},
       "snaps": "68e28a6b c61e0d9f e6c4061d 4b211e73 24d3a7ed b47cdba3 5dc57382 6c68bbee 40348c76 2628bb5d f5568b82 1f8cd1ca 257436e5 96db5968 72dbecb1 cce6ee66 0d7703d0"
     },
@@ -558,7 +546,7 @@
           "bossDmg": 0,
           "heal": 91986,
           "deaths": 22,
-          "layerGains": {"columbiaShip":16,"preciShip":16}
+          "layerGains": {"preciShip":16}
         }
       },
       "units": [
@@ -591,8 +579,8 @@
         "enemy_1381_winman_2": [15,4,11,51232,302877],
         "enemy_1387_winshd": [15,0,13,9348,186686]
       },
-      "hooks": [1,98,5700,1444,1444,3052,3102,864,32,82,25,29,0,15923,3836,42,65,50,1,63,4,0,11],
-      "events": {"atk":1620,"bounty":1,"deploy":30,"die":32,"dmg":3085,"engage":11,"fx":118,"heal":336,"layer":4,"leak":50,"rate":127,"skill":65,"spawn":80,"status":552},
+      "hooks": [1,98,5700,1444,1444,3052,3102,864,32,82,25,29,0,15923,3836,42,65,50,1,63,2,0,11],
+      "events": {"atk":1620,"bounty":1,"deploy":30,"die":32,"dmg":3085,"engage":11,"fx":118,"heal":336,"layer":2,"leak":50,"rate":127,"skill":65,"spawn":80,"status":552},
       "fx": {"aoe":71,"displace":5,"dodge":19,"explode":4,"garrison":2,"revive":6,"spGain":11},
       "snaps": "f88897a7 c1a98708 7cd18fe4 3f0103fe e219433e 0bc5e575 268389ca fdd1e30b bc239f7b 6ba73022 d2a5cf33 cfc802ee 783f03a3 3ea56c10 0e9779fd a5df5537 61d72bbe 9f2b7019 eda9ebce"
     },

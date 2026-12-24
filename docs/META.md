@@ -763,8 +763,8 @@ that per garrison with `garrisonHooks(garrison) → hook[]`, e.g. "<进入休整
 
 In both third-period versions, the Columbia traits use the same acquisition and preparation
 dispatch as the original traits. A second independent row lets 塞雷娅 copy the extra end-of-preparation
-effect along with the original one. The per-trigger cap for equipped operators counts each wearer once.
-The cap belongs to the Columbia row only. Existing self-bond effects already see the expanded roster.
+effect along with the original one. 涤火杰西卡 retains only her original equipment-based grant to
+维多利亚 and 坚守. Existing self-bond effects follow each operator’s current memberships.
 
 At prep start 铃兰 targets the operator one step ahead in her facing direction. Her elite
 `SERVER_TRIGGER_FRONT_COUNT` with `bbStr.event = SERVER_GAIN` dispatches that operator's gain effects

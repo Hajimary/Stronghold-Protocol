@@ -175,7 +175,7 @@ Implementation and protocol details: [META.md](../META.md#regulation-equipment-r
 - In 规程 (`config.version.family === 'regulation'`), `noStack` bonds have zero permanent and temporary layers. Common grant and settlement paths skip them; recompute removes obsolete balances. Highest-layer selection and helper layer ranking exclude them, while active-bond counts retain them. Covenant versions retain their hidden layer counts and ranking; covenant 余 keeps its existing noStack exclusion. The rule uses each content set’s metadata; [recordings and historical scope](../research/no-hidden-bond-layers-20261125.md).
 - Σ activated layers (hidden-core check) = Σ layers over bonds that are active at the moment of the check (end of R14 prep, per research).
 
-#### Columbia engineering and artillery (third period, §37.506)
+#### Columbia engineering and artillery (third period, §37.506–507)
 
 `columbiaShip` uses normal distinct-member counting and the 999 permanent layer cap. At tier 1,
 every full 50 permanent layers funds one engineering level. Donors assign points during preparation
@@ -193,8 +193,8 @@ or reconnecting cannot multiply a gain. The permanent ledger excludes temporary 
 [ASSUMED] Target caps across all donors, in order, are 6/10/10/5/10/10 for redeploy time (−5%),
 max HP (+10%), ATK (+5%), SP (+0.1/s), DEF (+10%) and ASPD (+5) per point. Each contribution uses
 its donor's deployed enhancements once, before aggregation. The strongest copy of Mountain adds
-25/50% to HP and DEF development, Schwarz adds 20% to ATK, Aphris 20% to ASPD, Texas the Omertosa
-20% to redeploy. Actual benefits appear in the recipient's combat input and engineering preview.
+25/50% to HP and DEF development, Schwarz adds 20% to ATK and Aphris adds 20% to ASPD.
+Actual benefits appear in the recipient's combat input and engineering preview.
 
 At tier 2, each full 100 layers grants one shell. A new field loads its magazine once from opening
 layers and the deployed roster. The four types share it. Only the owner's field is eligible except

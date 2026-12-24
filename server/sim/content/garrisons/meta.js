@@ -728,12 +728,9 @@ H.SERVER_ADD_BOND_BOARD_EQUIP_CHAR = {
     const n = num(bb.count, 0);
     if (!(n > 0) || !bonds.length) return;
     const ra = requireActiveOf(garrison);
-    let remaining = num(bb.max, Infinity);
     for (const p of chessOnBoard(ctx)) {
       if (!p || !Array.isArray(p.items) || !p.items.length) continue;
-      addAll(ctx, bonds, Math.min(n, remaining), ra);
-      remaining -= n;
-      if (remaining <= 0) break;
+      addAll(ctx, bonds, n, ra);
     }
   },
 };

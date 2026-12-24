@@ -55,7 +55,6 @@ const traits = {
     bb: { check_cnt: 4, bond_add_count: k, max_add_count_per_battle: 4 * k },
     bbStr: { bond_type: 'bond_by_id', bond_id: COLUMBIA_BOND, bond_add_type: 'by_count' },
   }),
-  char_193_frostl: (t, k) => gain(t, 2 * k),
   char_4151_tinman: (t, k) => gain(t, 4 * k),
   char_274_astesi: t => grant(t('<合成精锐时>【哥伦比亚】层数+10'), 'SERVER_MERGE', { count: 10 }),
   char_150_snakek: (t, k) => prep(t('<休整期结束时>使已激活的【哥伦比亚】层数+{n}', { n: 4 * k }),
@@ -63,20 +62,14 @@ const traits = {
   char_484_robrta: (t, k) => prep(
     t('<休整期结束时>同一行每有1名干员，使已激活的【哥伦比亚】层数+{n}（至多叠加{cap}层）', { n: 2 * k, cap: 6 * k }),
     { multi: 2 * k, max: 6 * k }, 'SERVER_ADD_BOND_METHOD', { add_method: 'same_row' }),
-  char_1034_jesca2: (t, k) => prep(
-    t('<休整期结束时>场上每有1名携带装备的干员，使已激活的【哥伦比亚】层数+{n}（至多叠加{cap}层）', { n: 2 * k, cap: 8 * k }),
-    { count: 2 * k, max: 8 * k }, 'SERVER_ADD_BOND_BOARD_EQUIP_CHAR'),
   char_1047_halo2: (t, k) => prep(
     t('<休整期结束时>本回合每消耗5资金，使已激活的【哥伦比亚】层数+{n}（至多叠加{cap}层）', { n: 2 * k, cap: 10 * k }),
     { count: 5, layer: 2 * k, max: 10 * k }, 'SERVER_ADD_BOND_ROUND_COIN_COST'),
-  char_4165_ctrail: t => t('【哥伦比亚】激活后也可通过上述技能特质叠层。'),
-  char_4027_heyak: t => t('【哥伦比亚】激活后也可通过上述技能特质叠层。'),
   char_488_buildr: t => t('【哥伦比亚】激活后也计入自身及身后干员的已激活盟约。'),
   char_135_halo: t => t('【哥伦比亚】激活后也可成为层数最多的盟约。'),
   char_264_f12yin: (t, k) => t('<在场时>自己研发的生命工程和防护工程效果+{n}%。', { n: k * 25 }),
   char_4230_mcnist: (t, k) => research(t, k === 2 ? 100 : 150),
   char_1031_slent2: (t, k) => t('回血弹每秒回复量提升至最大生命值的{n}%。', { n: k === 2 ? 10 : 7 }),
-  char_472_pasngr: (t, k) => k === 2 ? t('重力弹减速提升至65%，持续时间延长至10秒。') : t('重力弹持续时间延长2秒。'),
   char_391_rosmon: (t, k) => t('支援弹的真实伤害提升至{n}×【哥伦比亚】层数。', { n: 200 + 50 * k }),
   char_202_demkni: (t, k) => k === 2
     ? t('削弱弹使敌人防御力和法术抗性降低50%，持续时间延长2秒。')
@@ -85,7 +78,6 @@ const traits = {
   // DIY: keep original factions and 协防干员.
   char_4212_nasti: t => research(t, 100),
   char_340_shwaz: t => t('<在场时>自己研发的武器工程效果+20%。'),
-  char_1028_texas2: t => t('<在场时>自己研发的快速部署工程效果+20%。'),
   char_4229_aphris: (t, k) => t('<在场时>自己研发的动力工程效果+20%。战术弹药每击杀1名攻击范围内的敌人，【哥伦比亚】层数+{n}（每回合至多叠加{cap}层）。', { n: k, cap: k * 10 }),
   char_4048_doroth: t => t('重力弹额外束缚敌人1秒。'),
   char_134_ifrit: t => t('削弱弹持续时间额外延长2秒。'),

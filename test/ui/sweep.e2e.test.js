@@ -59,7 +59,7 @@ async function report(c, version, capture = false) {
   }
 }
 
-test('Columbia report includes all regular and custom operators with both promotion levels', {
+for (const lobbyVersion of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) test(lobbyVersion + ' Columbia report shows the current roster and both promotion levels', {
   skip: !enabled, timeout: 120000,
 }, async t => {
   const { startServer } = await import('../../server/index.js');
@@ -67,14 +67,20 @@ test('Columbia report includes all regular and custom operators with both promot
     userFile: ':memory:', announcementsFile: null, assetIndex: false });
   t.after(() => srv.close());
   const P = (await import('puppeteer-core')).default;
-  const c = new Client(P, 'http://127.0.0.1:' + srv.port, 'columbia-report', { lobbyVersion: 'act3autochess@V3_1_1' });
+  const c = new Client(P, 'http://127.0.0.1:' + srv.port, 'columbia-report', { lobbyVersion });
   t.after(() => c.close());
   await c.open();
   await c.enter('报告验收');
   await c.click('.lobby-sweep');
   await c.click('.sw-tile', '哥伦比亚');
   await c.page.waitForSelector('.sw-co-members details', { visible: true });
-  assert.deepEqual(await c.page.$$eval('.sw-co-members', groups => groups.map(g => g.querySelectorAll('details').length)), [19, 7]);
+  assert.equal(await c.page.evaluate(() => globalThis.__SP_CONTENT__.state().version), lobbyVersion);
+  const groups = await c.page.$$eval('.sw-co-members', sections =>
+    sections.map(g => Array.from(g.querySelectorAll('summary'), e => e.textContent.trim())));
+  assert.deepEqual(groups.map(g => g.length), [14, 6]);
+  for (const name of ['异客', '缄默德克萨斯', '涤火杰西卡', '霜叶', '云迹', '霍尔海雅']) {
+    assert.ok(!groups.flat().some(label => label.includes(name)), name);
+  }
   for (const [name, phrase] of [['杰克', '普通攻击'], ['麦哲伦', '重力弹']]) {
     const row = await c.page.evaluateHandle(name => {
       const entry = Array.from(document.querySelectorAll('.sw-co-members summary')).find(e => e.textContent.includes(name));

@@ -13,12 +13,12 @@ const slot = 'chess_char_5_diy1_a';
 const engineer = (playerId, project, delta = 1) => ({ t: 'g.columbiaEngineer', playerId, project, delta });
 const fire = (battleId, type = 4, row = 9, col = 4) => ({ t: 'g.columbiaFire', battleId, type, row, col });
 
-function setup(t, version = 'act3autochess@V3_1_1', count = 2) {
+function setup(t, version = 'act3autochess@V3_1_1', count = 2, charId = 'char_4212_nasti') {
   const data = getVersionData(version);
   setGameData(data);
   const seats = Array.from({ length: count }, (_, seat) => ({
     playerId: 'p_' + seat, seat, name: 'P' + seat, isBot: false, connected: true,
-    diy: { [slot]: { charId: 'char_4212_nasti', skillIndex: 0, uniEquipId: null } },
+    diy: { [slot]: { charId, skillIndex: 0, uniEquipId: null } },
   }));
   const h = makeMatch({ data, seats, modeId: 'mode_multi_normal', seed: 11, instant: false, clientCombat: true,
     clients: false, spectators: ['viewer'], checkFrames: true }).start();
@@ -33,12 +33,12 @@ function setup(t, version = 'act3autochess@V3_1_1', count = 2) {
 }
 
 function put(ps, name, col) {
-  const id = ps.gd.bond(bond).members.find(k => ps.gd.chess(k).name === name);
+  const id = ps.gd.visibleChess.find(k => ps.gd.chess(k).name === name);
   return give(ps.m, ps, id, col == null ? 'hand' : 'board', col == null ? null : [9, col]);
 }
 
 function light(ps, n) {
-  for (const [i, name] of ['杰克', '霜叶', '云迹', '蛇屠箱', '星极', '山', '青枳'].slice(0, n).entries()) put(ps, name, i + 3);
+  for (const [i, name] of ['杰克', '锡人', '星源', '蛇屠箱', '星极', '山', '青枳'].slice(0, n).entries()) put(ps, name, i + 3);
 }
 
 test('engineering and artillery reject malformed commands, including forged project keys', () => {
@@ -48,6 +48,35 @@ test('engineering and artillery reject malformed commands, including forged proj
 });
 
 for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
+  test(version + ' removed operators cannot unlock Columbia tiers or improve redeployment and gravity', t => {
+    const h = setup(t, version, 2, 'char_1028_texas2');
+    const [ps, peer] = h.m.order;
+    light(peer, 2);
+    for (const [i, name] of ['霜叶', '云迹', '涤火杰西卡', '霍尔海雅'].entries()) put(peer, name, i + 5);
+    peer.addLayers(bond, 100);
+    assert.equal(peer.bonds[bond].count, 2);
+    assert.ok(h.m.handle(peer.playerId, engineer(peer.playerId, 'hp')).error);
+
+    light(ps, 5);
+    const texas = give(h.m, ps, slot, 'board', [9, 8]);
+    assert.equal(ps.gd.chess(texas.id).charId, 'char_1028_texas2');
+    const passenger = put(ps, '异客', 9);
+    ps.addLayers(bond, 100);
+    assert.equal(ps.bonds[bond].count, 5);
+    assert.equal(ps.battleInput().columbia, undefined);
+    put(ps, '山', 10);
+    assert.ok(h.m.handle(ps.playerId, engineer(peer.playerId, 'redeploy')).ok);
+    for (const elite of [false, true]) {
+      if (elite) { ps.promote(texas); ps.promote(passenger); }
+      assert.equal(ps.gd.chess(texas.id).isGolden, elite);
+      assert.equal(ps.gd.chess(passenger.id).isGolden, elite);
+      assert.equal(ps.bonds[bond].count, 6);
+      assert.equal(peer.battleInput().columbia.engineering.redeploy, 1);
+      const { slow, slowDuration, bind } = ps.battleInput().columbia.profile;
+      assert.deepEqual([slow, slowDuration, bind], [0.5, 5, 0]);
+    }
+  });
+
   test(version + ' bench research starts on acquisition, shares one counter per name and unwinds overspending on sale', t => {
     const h = setup(t, version);
     const [ps, peer] = h.m.order;

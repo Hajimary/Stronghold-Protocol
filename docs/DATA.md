@@ -345,10 +345,10 @@ full-rank build from the others; the build fails unless `atRank` rebuilds every 
 For both halves of the third period, `shared/columbiaRoster.js` extends the verified records on
 the server and browser before they are indexed. The generated files retain their original hashes.
 The eleventh core bond `columbiaShip` uses the normal board count and thresholds 3 and 6. Its
-`members` and `visibleMembers` contain the 19 regular base chess IDs. Seven custom picks gain the
+`members` and `visibleMembers` contain the 14 regular base chess IDs. Six custom picks gain the
 same bond in `backups.diy.operators` and retain all previous memberships, including 协防干员.
 `shared/diy.js` chooses the normal or elite entry of a pick's `columbiaTraits` when filling a slot.
-The report can show all 26 members without adding extra shop entries.
+The report can show all 20 members without adding extra shop entries.
 
 Each added trait carries its operator's `charId` in `columbiaTrait`. A description-only entry uses
 `eventType: 'NONE'` when another trait or the engineering or artillery system already implements

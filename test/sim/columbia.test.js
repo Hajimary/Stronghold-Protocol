@@ -40,12 +40,12 @@ test('Columbia ammunition uses only full hundreds and the strongest copy of each
   });
   const normal = [SILENCE, PASSENGER, SARIA, ROSMONTIS, MUELSYSE, APHRIS, MAGALLAN].map(id => op(id));
   assert.deepEqual(columbiaAmmo(250, normal), {
-    layers: 250, capacity: 3, free: 1, heal: 0.07, slow: 0.5, slowDuration: 7,
+    layers: 250, capacity: 3, free: 1, heal: 0.07, slow: 0.5, slowDuration: 5,
     bind: 0, weaken: 0.4, weakenDuration: 5, damage: 62500, magallan: 2, aphris: 1,
   });
   const upgrades = [...normal.map(x => op(x.charId, true)), ...normal, op(IFRIT), op(IFRIT), op(DOROTHY)];
   assert.deepEqual(columbiaAmmo(400, upgrades), {
-    layers: 400, capacity: 6, free: 2, heal: 0.1, slow: 0.65, slowDuration: 10,
+    layers: 400, capacity: 6, free: 2, heal: 0.1, slow: 0.5, slowDuration: 5,
     bind: 1, weaken: 0.5, weakenDuration: 9, damage: 120000, magallan: 4, aphris: 2,
   });
 });
@@ -213,7 +213,7 @@ test('a second player can extend the healing window without replacing a stronger
   assert.deepEqual(h.b.errors, []);
 });
 
-test('gravity and weaken use the eight adjacent tiles once at impact and expire independently', () => {
+test('Passenger leaves gravity at 50% for five seconds while Dorothy, Saria and Ifrit still upgrade adjacent hits', () => {
   const h = field(seat(profileOf(400, PASSENGER, SARIA, IFRIT, DOROTHY)));
   h.b.start();
   const e = h.spawn('dummy', { pos: [9, 6] });
@@ -228,12 +228,14 @@ test('gravity and weaken use the eight adjacent tiles once at impact and expire 
   e.base.moveSpeed = 0.1;
   e.markDirty();
   h.run(1);
-  approx(e.s.moveSpeed, 0.035);
-  h.run(8);
-  assert.deepEqual([e.s.def, e.s.res], [900, 80]);
-  approx(e.s.moveSpeed, 0.035);
-  h.run(1);
+  approx(e.s.moveSpeed, 0.05);
+  h.run(3.9);
+  approx(e.s.moveSpeed, 0.05);
+  h.run(0.1);
   approx(e.s.moveSpeed, 0.1);
+  assert.deepEqual([e.s.def, e.s.res], [450, 40]);
+  h.run(4);
+  assert.deepEqual([e.s.def, e.s.res], [900, 80]);
   assert.deepEqual(h.b.errors, []);
 });
 
