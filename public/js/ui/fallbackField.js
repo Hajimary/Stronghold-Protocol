@@ -20,10 +20,12 @@
 // explains itself on this board too (GitHub issue #184).
 
 import { resourceFloat } from '../render/resourceNumbers.js';
+import { powerShellTimers } from '../render/interp.js';
 import { pieceItemProgress, progressLabel } from '../itemProgress.js';
 import { render } from '../../vendor/preact.module.js';
 import { html, TierChip } from './components.js';
 import { GEO } from '../../../shared/constants.js';
+import { ATTACK_ROUND_SECONDS } from '../../../shared/columbiaAmmo.js';
 import { chessAvatarUrl, itemIconUrl, tokenAvatarUrl, enemyIconUrl } from './assetUrls.js';
 import { tileKey, hasFlag, UF, penPlacement, PEN, fieldTile, ownStandIn, ownDiyRecord } from './gameLogic.js';
 import { t } from '../../../shared/i18n.js';
@@ -117,6 +119,7 @@ export function createFallbackView(host, opts = {}) {
     stage: null, camera: 'prep', rect: { ...GEO.NORMAL_RECT }, side: 'L', deployField: 'normal',
     mode: 'prep', priv: null, editable: false, canPlace: null,
     field: null, chargeUntil: new Map(), units: new Map(), snapUnits: new Map(), highlight: new Map(), hlGroups: new Map(), held: new Map(), dirs: new Map(),
+    powerSeconds: null, finished: false,
     drag: null, hoverTarget: null, floats: [], settings: { damageNumbers: true, officialDamageNumbers: false, ...(opts.settings || {}) },
     size: { w: 0, h: 0 }, destroyed: false, pen: [], myId: null, players: [],
   };
@@ -308,6 +311,7 @@ export function createFallbackView(host, opts = {}) {
     const size = info.boss ? L.tile * 1.3 : L.tile * 0.86;
     const src = unitArt(m(), info, { myId: st.myId, players: st.players, otherSkins: st.settings.otherSkins });
     const dead = anim === 4;
+    const power = !dead && !enemy && info.kind === 'op' ? st.powerSeconds?.get(id) : 0;
     const hpPct = maxHp > 0 ? Math.max(0, Math.min(100, (hp / maxHp) * 100)) : 0;
     const spPct = spMax > 0 ? Math.max(0, Math.min(100, (sp / spMax) * 100)) : 0;
     return html`<div class=${cx('ff-unit', enemy ? 'is-enemy' : 'is-ally', info.golden && 'is-golden', info.boss && 'is-boss', dead && 'is-dead',
@@ -316,6 +320,7 @@ export function createFallbackView(host, opts = {}) {
         onPointerDown=${(e) => { if (e.button === 0) emit('pieceClick', { unitId: id, uid: info.uid ?? null, unit: info, button: 0, clientX: e.clientX, clientY: e.clientY }); }}
         onContextMenu=${(e) => { e.preventDefault(); emit('pieceClick', { unitId: id, uid: info.uid ?? null, unit: info, button: 2, clientX: e.clientX, clientY: e.clientY }); }}>
       <div class="ff-unit__art">${src ? html`<img src=${src} alt="" draggable=${false} />` : html`<span>${[...(info.name || '?')][0]}</span>`}</div>
+      ${power > 0 ? html`<span aria-hidden="true" class="ff-unit__power" style=${`--remaining:${Math.min(1, power / ATTACK_ROUND_SECONDS)}turn`}></span>` : null}
       <div class="ff-unit__bars"><i class="hp" style=${`width:${hpPct}%`}></i>${!enemy && spMax > 0 ? html`<i class="sp" style=${`width:${spPct}%`}></i>` : null}</div>
       ${!dead ? html`<${EquipmentProgress} rows=${info.itemProgress} />` : null}
     </div>`;
@@ -496,6 +501,8 @@ export function createFallbackView(host, opts = {}) {
       st.pen = field?.prep && Array.isArray(field.nextEnemies) ? field.nextEnemies : [];
       st.units.clear();
       st.chargeUntil.clear();
+      st.powerSeconds = null;
+      st.finished = false;
       st.snapUnits.clear();
       st.floats = [];
       if (field?.rect && Number.isFinite(field.rect.r0)) st.rect = { ...field.rect };
@@ -503,6 +510,11 @@ export function createFallbackView(host, opts = {}) {
         st.units.set(u.id, u);
         st.snapUnits.set(u.id, [u.id, u.x, u.y, u.maxHp, u.maxHp, 0, 0, 0, 0]);
       }
+      schedule();
+    },
+    finishBattle() {
+      st.finished = true;
+      st.powerSeconds = null;
       schedule();
     },
     pushSnapshot(snap) {
@@ -516,6 +528,7 @@ export function createFallbackView(host, opts = {}) {
         st.snapUnits.set(t[0], t);
       }
       for (const id of [...st.snapUnits.keys()]) if (!seen.has(id)) st.snapUnits.delete(id);
+      st.powerSeconds = st.finished || st.field?.prep ? null : powerShellTimers(snap.columbiaAttack, st.snapUnits);
       schedule();
     },
     pushEvents(payload) {

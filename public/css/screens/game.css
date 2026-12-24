@@ -1263,6 +1263,20 @@
 .ff-unit.is-stunned { filter: grayscale(.6) brightness(.8); }
 .ff-unit.is-dead { opacity: 0; }
 .ff-unit.is-fly { margin-top: -6%; }
+.ff-unit__power {
+  --power-color: #6eccff;
+  position: absolute; left: 50%; top: 0; transform: translateX(-50%); pointer-events: none;
+  width: clamp(19px, calc(var(--tile) * .35), 28px); aspect-ratio: 1;
+  border-radius: 50%; box-shadow: 0 0 0 1px #000a;
+  background: conic-gradient(var(--power-color) var(--remaining), #334651 var(--remaining));
+}
+.ff-unit__power::before {
+  content: ""; position: absolute; inset: 11%; border-radius: 50%; background: #0b151e;
+}
+.ff-unit__power::after {
+  content: ""; position: absolute; inset: 24%; background: var(--power-color);
+  clip-path: polygon(50% 0, 100% 54%, 68% 54%, 68% 100%, 32% 100%, 32% 54%, 0 54%);
+}
 .ff-unit__bars { position: absolute; left: 8%; right: 8%; bottom: -12%; display: flex; flex-direction: column; gap: 1px; }
 .ff-unit__bars i { display: block; height: 4px; background: #3fdc6a; box-shadow: 0 0 0 1px #000; }
 .ff-unit.is-enemy .ff-unit__bars i.hp { background: #ff4a3a; }

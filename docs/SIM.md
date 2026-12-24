@@ -2010,6 +2010,8 @@ server's digests (DESIGN §32.14.16). The match adds phase credits into its sing
   live ATK of visible deployed operators hit by a power shell. The final two values identify
   the strongest active bonus and its remaining seconds. After expiry, the three-value row keeps
   the panel accurate while other modifiers change. It carries no shooter or magazine information.
+  Both field renderers show the overhead arrow only for a positive bonus with time left in the
+  current snapshot. A change in the strongest bonus also switches the displayed timer.
 - Optional snapshot `bondTimers: [[unitId, [{ id, count, remaining }]]]` (#746, DESIGN §35.3) carries declared timed
   bond effects for living, deployed, visible allies. `remaining` is the next expiry, rounded upward to 0.1 seconds.
   `count` is the number of active instances. `shared/bondTimers.js` declares buff keys or an absolute deadline.

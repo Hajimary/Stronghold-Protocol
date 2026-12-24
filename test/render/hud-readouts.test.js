@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { installFakePixi, fakeViewCtx } from './fakepixi.js';
 import { presetCamera } from '../../public/js/render/projection.js';
 import { SnapshotBuffer, normalizeSnapshot } from '../../public/js/render/interp.js';
+import { ringArc } from '../../public/js/render/textures.js';
 import { renderInfo } from '../../public/js/render/app/info.js';
 import { UF } from '../../shared/constants.js';
 import { makeBattle, enemyRec } from '../helpers/battleHarness.js';
@@ -32,6 +33,64 @@ const tuple = (id, hp = 1000, extra = {}) => [id, 5, 10, hp, 1000, extra.sp ?? 0
 const view = (info = {}, extra = {}) => new UnitView(fakeViewCtx(fake.P, { cam, ...extra }),
   { id: 1, side: 'ally', kind: 'op', defId: 'char_x', tier: 3, x: 5, y: 10, maxHp: 1000, dir: 'RIGHT', ...info });
 const sample = (o = {}) => ({ x: 5, y: 10, hp: 1000, maxHp: 1000, sp: 0, spMax: 0, flags: 0, anim: 0, vx: 0, vy: 0, ...o });
+
+test('only a living operator’s timed 力量弹 row supplies a timer, and a missing row clears the reused sample', () => {
+  const units = [tuple(1), tuple(2, 0), tuple(3)];
+  const first = { t: 0, units, columbiaAttack: [
+    [1, 3800, 500, 655, 9.2], [2, 3800, 500, 655, 10], [3, 525, 500], [4, 3800, 500, 655, 10],
+    null, [3, 100, 50, 0, 1], [3, 100, 50, 100, Infinity], [3, 100, 50, 100, -2], [3, 100, 50, 100, '2'],
+  ] };
+  assert.deepEqual([...normalizeSnapshot(first).powerSeconds], [[1, 9.2]]);
+  const b = new SnapshotBuffer();
+  b.push(first);
+  b.push({ t: 1, units, columbiaAttack: [[1, 525, 500]] });
+  b.push({ t: 2, units });
+  assert.equal(b.sample(0.5).get(1).powerSeconds, 9.2);
+  assert.equal(b.sample(1).get(1).powerSeconds, 0);
+  assert.equal(b.sample(2).get(1).powerSeconds, 0);
+});
+
+test('力量弹 uses a blue arrow and a shrinking ring without digits, refreshes and goes away', () => {
+  const v = view({}, { settings: { damageNumbers: false, quality: 'low' } });
+  const tick = (powerSeconds, hp = 900) => {
+    v.sync(sample({ powerSeconds, hp, flags: UF.STUNNED, sp: 1, spMax: 20 }), 0);
+    v.update(0.02, cam(), 0);
+  };
+  try {
+    tick(0);
+    assert.equal(v.powerBadge, undefined);
+    tick(10);
+    const { root, arrow, arc } = v.powerBadge;
+    assert.equal(root.visible, true);
+    assert.equal(arc.texture, ringArc(1));
+    assert.equal(root.children.some(child => child.text != null), false);
+    assert.ok(root.y > v.spBg.y && v.spBg.y > v.hpBg.y);
+    assert.equal(arrow.tint, 0x6eccff);
+    tick(5);
+    assert.equal(arc.texture, ringArc(0.5));
+    for (let i = 0; i < 20; i++) v.update(0.1, cam(), 0);
+    assert.equal(arc.texture, ringArc(0.5), 'redrawing a paused snapshot cannot spend combat seconds');
+    tick(3);
+    assert.equal(arrow.tint, 0x6eccff);
+    assert.equal(arc.tint, 0x6eccff);
+    assert.equal(arc.texture, ringArc(0.3));
+    tick(0.1);
+    assert.notEqual(arc.texture, ringArc(0));
+    tick(10);
+    assert.equal(arc.texture, ringArc(1));
+    tick(0);
+    assert.equal(root.visible, false);
+    tick(2, 0);
+    assert.equal(root.visible, false);
+  } finally { v.destroy(); }
+  for (const info of [{ kind: 'enemy', side: 'enemy' }, { kind: 'token' }]) {
+    const other = view(info);
+    try {
+      other.sync(sample({ powerSeconds: 5 }), 0); other.update(0.02, cam(), 0);
+      assert.equal(other.powerBadge, undefined);
+    } finally { other.destroy(); }
+  }
+});
 
 test('Swire purse snapshots include zero and the selected skill cap; death removes the readout', () => {
   for (const skillIndex of [0, 1, 2]) {

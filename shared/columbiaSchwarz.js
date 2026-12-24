@@ -6,6 +6,7 @@ const CHAR = 'char_340_shwaz';
 const BASE = 'chess_char_3_28_a';
 const ELITE = 'chess_char_3_28_b';
 const TIER = 3;
+const PRECISION = 'preciShip';
 const selection = { skillIndex: 1, moduleId: 'uniequip_002_shwaz' };
 
 function record(identity, backups) {
@@ -45,7 +46,7 @@ export function installSchwarz(data, chess) {
     return record({
       chessId: isGolden ? ELITE : BASE, baseId: BASE, goldenId: ELITE, isGolden, tier: TIER,
       identifier: isGolden ? 10006 : 10005, shopSortId: 28, isHidden: false, visible: true,
-      isDiy: false, chessType: 'PRESET', bonds: [], garrisonIds: [],
+      isDiy: false, chessType: 'PRESET', bonds: [PRECISION], garrisonIds: [],
       backup: { charId: CHAR, tmplId: null, skillIndex: selection.skillIndex, uniEquipId: selection.moduleId, potRank: 0 },
       price: economy.chessPrice[TIER][quality], sellPrice: economy.chessSell[TIER][quality],
       upgradeNum: isGolden ? 0 : economy.mergeCount, upgradeChessId: isGolden ? null : ELITE,
@@ -54,6 +55,15 @@ export function installSchwarz(data, chess) {
   });
   if (pair.some(rec => !rec)) return;
   for (const rec of pair) chess[rec.chessId] = rec;
+  // Columbia is prepended by the roster pass. Precision indexes both forms by their shared shop id.
+  const precision = data.bonds?.[PRECISION];
+  if (precision) {
+    const include = (ids = []) => ids.includes(BASE) ? ids : [...ids, BASE].sort();
+    data.bonds = { ...data.bonds, [PRECISION]: {
+      ...precision,
+      members: include(precision.members), visibleMembers: include(precision.visibleMembers),
+    } };
+  }
   const operators = { ...diy.operators };
   delete operators[CHAR];
   data.backups = { ...backups, diy: { ...diy, operators, ownedPool: diy.ownedPool.filter(id => id !== CHAR) } };

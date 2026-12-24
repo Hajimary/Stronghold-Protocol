@@ -48,6 +48,8 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
       assert.equal(pool.roll(createRng(1), { maxTier: 3, filter }), BASE);
       assert.deepEqual([gd.chess(BASE).price, gd.chess(BASE).sellPrice, gd.chess(BASE).upgradeNum], [3, 1, 3]);
       assert.equal(gd.goldenIdOf(BASE), ELITE);
+      assert.equal(gd.bondsExclude(gd.chess(BASE), new Set(['preciShip'])), false);
+      assert.equal(gd.bondsExclude(gd.chess(BASE), new Set([COLUMBIA_BOND])), true);
     }
     for (const tier of [5, 6]) {
       const slot = `chess_char_${tier}_diy1_a`;
@@ -60,7 +62,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     }
   });
 
-  test(version + ' regular Schwarz can merge and grants the weapon bonus without the support bond', t => {
+  test(version + ' Schwarz counts once for Columbia and Precision and grants the weapon bonus', t => {
     const h = makeMatch({ mode: 'coop', modeId: 'mode_multi_normal', data, seed: 3, fake: true }).start();
     t.after(() => { h.m.dispose(); assert.deepEqual(h.logs.error, []); });
     h.toPrep(1, { band: data.config.bandDraft.timeoutBandId });
@@ -83,6 +85,13 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     ps.addLayers(COLUMBIA_BOND, 50);
     assert.ok(h.m.handle(ps.playerId, { t: 'g.columbiaEngineer', playerId: ps.playerId, project: 'atk', delta: 1 }).ok);
     assert.equal(columbiaView(ps).effective[ps.playerId].atk, 1.2);
+    give(h.m, ps, ELITE, 'board', [1, 4]);
+    assert.equal(ps.bonds[COLUMBIA_BOND].count, 3);
+    assert.equal(ps.bonds.preciShip.count, 1);
+    give(h.m, ps, 'chess_char_1_07_a', 'board', [1, 5]); // 灰喉
+    assert.equal(ps.bonds.preciShip.tier, 1);
+    give(h.m, ps, 'chess_char_3_14_a', 'board', [1, 6]); // 伺夜
+    assert.equal(ps.bonds.preciShip.tier, 2);
   });
 
   test(version + ' shop Schwarz preserves all skill, module and potential combinations of the source forms', () => {
@@ -107,24 +116,33 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
   test(version + ' both shop forms run the real Schwarz kit, and the client localizes them from the same source', async t => {
     setGameData(data);
     t.after(() => setGameData(null));
-    const h = makeBattle({ data: new DataSource(data), autoFinish: false, units:
-      [BASE, ELITE].map((chessId, i) => ({ chessId, row: 10, col: i + 3 })) });
+    const h = makeBattle({
+      data: new DataSource(data), autoFinish: false,
+      bonds: { preciShip: { active: true, count: 2, tier: 1, layers: 0 } },
+      units: [BASE, ELITE].map((chessId, i) => ({ chessId, row: 10, col: i + 3 })),
+    });
     h.step();
     const values = new Map(['chess', 'backups', 'config', 'bonds', 'garrisons'].map(k => [k, read(k)]));
     installColumbiaFiles(values);
     const store = createDataStore();
     store.setContent({ id: version, values, langs: ['en'], overlay: async () => read('i18n/en') });
     await store.setLocale('en');
+    const precision = store.lookup('bonds', 'preciShip');
+    for (const key of ['members', 'visibleMembers']) {
+      assert.deepEqual(precision[key], data.bonds.preciShip[key]);
+      assert.deepEqual(precision[key].filter(id => data.chess[id].charId === CHAR), [BASE]);
+    }
     for (const [i, id] of [BASE, ELITE].entries()) {
       const unit = h.unit(i + 1);
-      assert.deepEqual(unitBonds(unit), [COLUMBIA_BOND]);
+      assert.deepEqual(unitBonds(unit), [COLUMBIA_BOND, 'preciShip']);
+      assert.equal(unit.buffs.find(b => b.key === 'bond:preciShip')?.mods.atkPct, data.bonds.preciShip.bb.base_atk);
       assert.equal(unit.skill.id, 'skchr_shwaz_2');
       assert.equal(unit.kit.skillSource, 'skills');
       assert.deepEqual(store.lookupRaw('chess', id), data.chess[id]);
       const card = store.lookup('chess', id);
       assert.equal(card.name, 'Schwarz');
       assert.equal(card.skill.name, 'Sharp Eye');
-      assert.deepEqual(card.bonds, [COLUMBIA_BOND]);
+      assert.deepEqual(card.bonds, [COLUMBIA_BOND, 'preciShip']);
     }
     assert.deepEqual(h.b.errors, []);
   });

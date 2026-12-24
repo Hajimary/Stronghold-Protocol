@@ -65,7 +65,7 @@ for (const id of ids) {
       for (const key of [base, gd.goldenIdOf(base)]) {
         const rec = gd.chess(key);
         if (rec.charId === 'char_340_shwaz') {
-          assert.deepEqual(rec.bonds, [BOND]);
+          assert.deepEqual(rec.bonds, [BOND, 'preciShip']);
           assert.equal(rec.garrisonIds.length, 1);
         } else {
           assert.deepEqual(rec.bonds, [BOND, ...native[key].bonds], rec.name);

@@ -10,8 +10,8 @@ test('completion drains buffered events before idling, then advances only presen
   assert.equal(p.ended, false);
   assert.equal(p.update(10, 10, 0.1), true);
   assert.equal(p.ended, true);
-  const sample = { hp: 10, anim: ANIM.SKILL, flags: UF.SKILL | UF.FROZEN, vx: 1, vy: 1, x: 4, y: 5 };
-  assert.deepEqual(p.sample(sample), { ...sample, anim: ANIM.IDLE, flags: 0, vx: 0, vy: 0 });
+  const sample = { hp: 10, anim: ANIM.SKILL, flags: UF.SKILL | UF.FROZEN, vx: 1, vy: 1, x: 4, y: 5, powerSeconds: 6 };
+  assert.deepEqual(p.sample(sample), { ...sample, anim: ANIM.IDLE, flags: 0, vx: 0, vy: 0, powerSeconds: 0 });
   p.update(10, 10, 0.1);
   assert.equal(p.tail, 0.2);
   const dead = { ...sample, hp: 0, anim: ANIM.DIE };

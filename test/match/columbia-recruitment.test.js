@@ -75,6 +75,12 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     checkDraw(ps, ps.offers[0]?.slots ?? [], 3);
   });
 
+  test(version + ' 寻呼模块 on Schwarz still recruits Columbia before Precision', t => {
+    const { ps, equip } = prep(t, data, 'chess_char_3_28_a', { seed: 8 });
+    equip(PAGER);
+    checkDraw(ps, ps.offers[0]?.slots ?? [], 3);
+  });
+
   test(version + ' 人事部记录 prioritizes Columbia in the operator slots only', t => {
     const { ps, equip } = prep(t, data);
     const { chess, item } = ps.gd.shopSlots(ps.shop.level);

@@ -36,6 +36,7 @@
 //       `wolves` [[id, 狼影 left, the talent's maximum]]      → sample().wolves [left, maximum]  | null
 //       `neg`    [[id, fill]] (0.01–1: the negative-HP pool's share of its cap) → sample().neg  number (0: none)
 //       `motes`  [[id, count, wide]] (魔王的「微尘」: 环绕的枚数与 S2 的宽半径) → sample().motes { n, wide } | null
+//       `columbiaAttack` [[id, atk, baseAtk, percent?, remaining?]] → sample().powerSeconds (0 after expiry)
 //     and two the official effects read (render/vfx/talentfx.js, skillfx.js), the same way:
 //       `layers`  [[id, n]] (the hit-negating 护盾 layers, n ≥ 1)                → sample().layers  number (0: none)
 //       `charges` [[id, stored, maximum]] (a charge skill's stored charges)   → sample().charges [stored, maximum] | null
@@ -180,7 +181,21 @@ export function normalizeSnapshot(snap) {
       (face || (face = new Map())).set(e[0], e[1]);
     }
   }
-  return { t, units, down, ammo, wolves, coins, energy, charges, layers, neg, motes, stand, standCut, face, raw: snap };
+  const powerSeconds = powerShellTimers(snap.columbiaAttack, units);
+  return { t, units, down, ammo, wolves, coins, energy, charges, layers, neg, motes, stand, standCut, face, powerSeconds, raw: snap };
+}
+
+// Both field views use the winning 力量弹 buff on this frame. The ATK-only row persists after expiry.
+export function powerShellTimers(rows, units) {
+  if (!Array.isArray(rows)) return null;
+  let timers = null;
+  for (const row of rows) {
+    if (!Array.isArray(row)) continue;
+    const [id, , , percent, remaining] = row;
+    if (!(finite(percent) > 0 && finite(remaining) > 0 && units.get(id)?.[3] > 0)) continue;
+    (timers || (timers = new Map())).set(id, remaining);
+  }
+  return timers;
 }
 
 /**
@@ -462,6 +477,7 @@ export class SnapshotBuffer {
       o.wolves = A.wolves ? A.wolves.get(id) || null : null;
       o.coins = A.coins?.get(id) ?? null;
       o.energy = A.energy?.get(id) ?? null;
+      o.powerSeconds = A.powerSeconds?.get(id) ?? 0;
       o.charges = A.charges?.get(id) ?? null;
       o.layers = A.layers?.get(id) ?? 0;
       o.neg = A.neg ? A.neg.get(id) || 0 : 0;

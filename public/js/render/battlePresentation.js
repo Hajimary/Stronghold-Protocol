@@ -16,6 +16,6 @@ export class BattlePresentation {
   }
   sample(s) {
     return this.ended && s.hp > 0 && s.anim !== ANIM.DIE
-      ? { ...s, anim: ANIM.IDLE, flags: s.flags & ~END_CLEAR, vx: 0, vy: 0 } : s;
+      ? { ...s, anim: ANIM.IDLE, flags: s.flags & ~END_CLEAR, vx: 0, vy: 0, powerSeconds: 0 } : s;
   }
 }

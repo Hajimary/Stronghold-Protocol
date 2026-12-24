@@ -88,6 +88,7 @@
 import { progressLabel } from '../itemProgress.js';
 import { MoteRing } from './motes.js';
 import { UF, ANIM } from '../../../shared/constants.js';
+import { ATTACK_ROUND_SECONDS } from '../../../shared/columbiaAmmo.js';
 import { isYoung } from '../../../shared/bellone.js';
 import { isGuerrilla } from '../../../shared/united.js';
 import { SpineActor } from './spine.js';
@@ -749,6 +750,7 @@ export class UnitView {
     this.coins = null;            // [balance, cap] of 琳琅诗怀雅's skill purse, including zero
     this.coinHud = null;
     this.energy = null;           // [stored energies, the trait's maximum] of a 秘术师, including zero (sync; b.snap `energy`)
+    this.powerSeconds = 0;        // time left on the strongest active 力量弹 (b.snap `columbiaAttack`)
     this.energyHud = null;
     this.neg = 0;                 // the share of its cap a negative-HP pool holds, 0 = none (sync; b.snap `neg`, 斩业星熊's 我执)
     this.motes = null;            // 魔王's orbiting 「微尘」: { n, wide } | null (sync; b.snap `motes`, render/motes.js)
@@ -1315,6 +1317,7 @@ export class UnitView {
     this.motes = s.motes && s.motes.n > 0 ? s.motes : null;
     this.coins = s.coins || null;
     this.energy = s.energy || null;
+    this.powerSeconds = s.powerSeconds || 0;
     this.layers = s.layers > 0 ? s.layers | 0 : 0; this.charges = s.charges || null;
     const prevFlags = this.flags;
     this.flags = s.flags | 0;
@@ -2481,6 +2484,7 @@ export class UnitView {
       if (prep) this.chip.position.set(x, y - this.chip.height / 2 + 2);
       else this.chip.position.set(x0 - this.chip.width / 2 - 1, cy + (showSp ? spH / 2 : 0));
     }
+    const barY = cy;
     if (this.knightBadge && this.knightBadge.visible) {
       const size = clamp(s * 0.16, 9, 17);
       this.knightBadge.scale.set(size / 14);
@@ -2507,7 +2511,10 @@ export class UnitView {
     // the stored energies (b.snap `coins` / `energy`), then the element gauge row under them (b.snap `elem`); redeploy
     // ring above a knocked-down operator (b.snap `down`). The same switch first puts the magazine's count right under
     // the ammo bar, and the rows below move down by its height.
-    let rowsTop = cy + bh / 2 + (showSp ? spH + 1.5 : 0);
+    // Attach 力量弹 to the actual bars, clear of the knight badge and status icons. Keep the old anchor otherwise.
+    const power = showBars && !this.isEnemy && this.info.kind === 'op' && this.hp > 0 ? this.powerSeconds : 0;
+    let rowsTop = (power ? barY : cy) + bh / 2 + (showSp ? spH + 1.5 : 0);
+    rowsTop += this._updatePowerBadge(power, x, rowsTop, s);
     rowsTop += this._updateAmmoCount(showSp && !!ammo && this.ctx.settings?.ammoEnergyCount === true, x0 + bw / 2, rowsTop, s);
     const wolfH = this._updateWolfPips(showBars && !this.isEnemy && !!this.wolves, x0, rowsTop, s);
     const coinH = this._updateCoins(showBars && !this.isEnemy && !!this.coins, x0, rowsTop + wolfH, s);
@@ -2544,6 +2551,45 @@ export class UnitView {
       const progressTop = this.itemPips.length ? Math.max(s * 0.14, -s * 0.05 + pipSize / 2 + 2) : s * 0.14;
       this.itemProgressText.position.set(this.screen.x, this.screen.y + progressTop);
     }
+  }
+
+  // Read battle seconds from the snapshot, including during pause, spectating and a change of winning shot.
+  _updatePowerBadge(seconds, x, barBottom, s) {
+    let badge = this.powerBadge;
+    if (!(seconds > 0)) {
+      if (badge) badge.root.visible = false;
+      return 0;
+    }
+    if (!badge) {
+      const P = this.P, tex = hudRings();
+      const root = new P.Container();
+      const sprite = texture => {
+        const sp = new P.Sprite(texture);
+        sp.anchor.set(0.5);
+        root.addChild(sp);
+        return sp;
+      };
+      sprite(tex.downDisc);
+      sprite(tex.track);
+      const arc = sprite(tex.arcs[0]);
+      const arrow = new P.Graphics();
+      arrow.beginFill(0xffffff);
+      arrow.drawPolygon([0, -16, 16, 1, 6, 1, 6, 15, -6, 15, -6, 1, -16, 1]);
+      arrow.endFill();
+      arrow.tint = arc.tint = 0x6eccff;
+      root.addChild(arrow);
+      this.hud.addChild(root);
+      badge = this.powerBadge = { root, arrow, arc, size: tex.size };
+    }
+    const height = clamp(s * 0.35, 19, 28);
+    // The back row can project under the bond strip. Shift at most a quarter tile towards the carrier.
+    const safeTop = (this.ctx.viewport?.()?.height || 0) * 0.2;
+    const gap = clamp(safeTop - barBottom, 3, Math.max(3, s * 0.25));
+    badge.root.visible = true;
+    badge.root.position.set(x, barBottom + gap + height / 2);
+    badge.root.scale.set(height / badge.size);
+    badge.arc.texture = ringArc(seconds / ATTACK_ROUND_SECONDS);
+    return gap + height + 1;
   }
 
   /**

@@ -215,8 +215,11 @@ function addonHandlers() {
 describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
   test('five reused ids dispatch by effectId; 拉特兰 is not in the season', () => {
     assert.deepEqual([...EFFECT_KEYED_BONDS].sort(), ['kazimierzShip', 'kjeragShip', 'sargonShip', 'siracusaShip', 'yanShip']);
-    assert.equal(v3().bonds.lateranoShip, undefined);
-    assert.equal(Object.keys(v3().bonds).length, 26);
+    const { bonds } = v3();
+    assert.equal(bonds.lateranoShip, undefined);
+    assert.equal(bonds.columbiaShip.isCore, true);
+    assert.equal(bonds.preciShip.isCore, false);
+    assert.equal(Object.keys(bonds).length, 27);
   });
 
   test('spawnOperator fields a chess and refuses a taken, down, or out-of-rect tile', (t) => {
