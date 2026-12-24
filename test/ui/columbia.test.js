@@ -7,13 +7,17 @@ import { columbiaAmmo, columbiaHitTiles } from '../../shared/columbiaAmmo.js';
 import { aimTile, ammoHotkey, magazine } from '../../public/js/screens/game/columbia.js';
 import { png } from '../helpers/pluginFixtures.js';
 
-const magazineView = { ...columbiaAmmo(351, [{ charId: 'char_249_mlyss', isGolden: true }]), ammo: 5 };
+const initial = columbiaAmmo(351, [{ charId: 'char_249_mlyss' }]);
+const magazineView = { ...initial, ammo: initial.capacity };
 const field = { fieldId: 'u', battleId: 'shared.11.3', kind: 'unite', rect: GEO.UNITE_RECT,
   live: true, columbia: magazineView, units: [] };
 const snap = { t: 'b.snap', battleId: field.battleId, fieldId: 'u', gt: 0, units: [], columbia: magazineView };
 
 test('Columbia ignores non-live and stale magazines, moves a shot to the stage tile under the pointer', () => {
   assert.equal(magazine(field, snap), magazineView);
+  const opening = columbiaAmmo(0);
+  const zero = magazine(field, { ...snap, columbia: { ...opening, ammo: opening.capacity } });
+  assert.deepEqual([zero.ammo, zero.capacity, zero.free], [1, 1, 0]);
   assert.equal(magazine(field, { ...snap, columbia: null }), null);
   for (const diff of [{ fieldId: 'n:p1' }, { battleId: 'old' }, { prep: true }, { local: true }, { live: false }]) {
     assert.equal(magazine({ ...field, ...diff }, snap), null);
@@ -102,6 +106,8 @@ test('Columbia teammate upgrades, cancellation, 3×3 preview and confirmed impac
         net._emit('b.snap', snap);
       }, { field, snap });
       await page.waitForSelector('.co-ammo');
+      assert.equal(await page.$eval('.co-magazine .num', el => el.textContent), '5/5');
+      assert.equal(await page.$eval('.co-magazine small', el => el.textContent), '含免费 1');
       const rounds = await page.$$eval('.co-ammo > button', buttons => buttons.map(button => {
         const { left, right, top, bottom } = button.getBoundingClientRect();
         return {
@@ -165,10 +171,11 @@ test('Columbia teammate upgrades, cancellation, 3×3 preview and confirmed impac
         assert.deepEqual(await flashes(), []);
         await page.evaluate(async ({ snap, type, remaining, gt }) => {
           const { net } = await import('/js/net.js');
-          net._emit('b.snap', { ...snap, gt, columbia: remaining ? { ...snap.columbia, ammo: remaining } : null });
+          net._emit('b.snap', { ...snap, gt, columbia: remaining ? { ...snap.columbia, ammo: remaining, free: 0 } : null });
           net._emit('b.ev', { fieldId: 'u', ev: [['fx', 'columbia', 12, 11, { kind: type, playerId: 'ai_2' }]] });
         }, { snap, type, remaining: magazineView.ammo - index - 1, gt: index + 1 });
         await page.waitForFunction(() => globalThis.__COs.filter(([group]) => group.startsWith('columbiaHit')).length >= 4);
+        assert.equal(await page.$('.co-magazine small'), null);
         assert.deepEqual(await flashes(), [tiles, [], tiles, []]);
         assert.equal(await page.evaluate(() => globalThis.__COs.find(([group]) => group.startsWith('columbiaHit'))[2]), round.color);
       }

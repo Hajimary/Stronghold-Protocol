@@ -205,7 +205,7 @@ for (const id of ids) {
       assert.deepEqual(row.items, [{ id: tags[0], name: '佣兵名牌', worn: true }]);
       for (const [i, name] of ['星极', '锡人', '山'].entries()) place(name, i + 4);
       assert.equal(ps.bonds[BOND].count, 6);
-      assert.equal(ammoProfile(ps).capacity, 2);
+      assert.equal(ammoProfile(ps).capacity, 3);
 
       setGameData(data);
       t.after(() => setGameData(null));

@@ -44,8 +44,9 @@ export function columbiaAmmo(layers, operators = []) {
   }
   const saria = ranks.get('char_202_demkni') || 0;
   const rosmontis = ranks.get('char_391_rosmon') || 0;
-  const count = Math.floor(layers / 100);
-  const free = count ? ranks.get('char_249_mlyss') || 0 : 0;
+  // Only six-member boards get a profile. The opening shot belongs to the magazine, not a roster change.
+  const count = 1 + Math.floor(layers / 100);
+  const free = ranks.get('char_249_mlyss') || 0;
   return {
     layers, capacity: count + free, free,
     heal: [0.05, 0.07, 0.10][ranks.get('char_1031_slent2') || 0],

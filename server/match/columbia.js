@@ -150,8 +150,8 @@ export function columbiaInput(ps, reached) {
   return engineering || profile ? { engineering, profile } : null;
 }
 
-// Live aim cannot be reproduced by a client-run field. Switch at a phase boundary, never in
-// the middle of a wave (including when a team first crosses 100 layers just before 联防).
+// Six deployed members can aim from zero layers. Switch to the server only at a phase
+// boundary, including the start of 联防, never in the middle of a wave.
 export function useColumbiaServer(m, reached = false) {
   if (m.clientCombat && m.order.some(p => p.alive && !p.isBot && ammoProfile(p, reached)?.capacity > 0)) {
     m.clientCombat = false;

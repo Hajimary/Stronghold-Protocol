@@ -7,7 +7,7 @@ import { restartCombat } from '../../server/match/adminRestart.js';
 import { setGameData } from '../../server/sim/content/support/index.js';
 import { validateC2S } from '../../shared/protocol.js';
 import { ERR, PHASE } from '../../shared/constants.js';
-import { give, makeMatch } from './harness.js';
+import { give, legalTileFor, makeMatch } from './harness.js';
 
 const bond = 'columbiaShip';
 const slot = 'chess_char_5_diy1_a';
@@ -49,6 +49,33 @@ test('engineering and artillery reject malformed commands, including forged proj
 });
 
 for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
+  test(version + ' six Columbia members get one opening shot at zero layers, even after repeated redeployment', t => {
+    const h = setup(t, version);
+    const { m } = h;
+    const [ps, peer] = m.order;
+    light(ps, 5);
+    light(peer, 5);
+    const sixth = put(ps, '山');
+    const [row, col] = legalTileFor(m, ps, sixth.id);
+    const move = to => assert.deepEqual(m.handle(ps.playerId, { t: 'g.move', uid: sixth.uid, to }), { ok: true });
+    for (let i = 0; i < 3; i++) {
+      assert.equal(ps.battleInput().columbia?.profile, undefined);
+      move({ area: 'board', row, col });
+      const { layers, capacity, free } = ps.battleInput().columbia.profile;
+      assert.deepEqual([layers, capacity, free], [0, 1, 0]);
+      if (i < 2) move({ area: 'hand', idx: ps.hand.indexOf(null) });
+    }
+    for (const seat of m.order) assert.ok(m.handle(seat.playerId, { t: 'g.ready', ready: true }).ok);
+    h.runToPhase(PHASE.COMBAT);
+    h.sched.advance(150);
+    assert.equal(m.clientCombat, false);
+    assert.equal(h.lastTo(peer.playerId, 'm.field').columbia, undefined);
+    const { battleId, columbia } = h.lastTo(ps.playerId, 'm.field');
+    assert.equal(columbia.ammo, 1);
+    assert.ok(m.handle(ps.playerId, fire(battleId, 5)).ok);
+    assert.equal(m.handle(ps.playerId, fire(battleId)).error, ERR.BAD_TARGET);
+  });
+
   test(version + ' removed operators cannot unlock Columbia tiers or improve redeployment and gravity', t => {
     const h = setup(t, version, 2, 'char_1028_texas2');
     const [ps, peer] = h.m.order;
@@ -219,7 +246,7 @@ test('only the owner can fire during a wave, and reconnect, pause or admin resta
   h.sched.advance(150);
   assert.equal(m.clientCombat, false);
   const first = h.lastTo(id, 'm.field');
-  assert.equal(first.columbia.ammo, 2);
+  assert.equal(first.columbia.ammo, 3);
   assert.equal(first.columbia.damage, 2000 + 700 * first.columbia.layers);
   assert.equal(h.lastTo('viewer', 'b.snap').columbia, undefined);
   assert.equal(m.handle('viewer', fire(first.battleId)).error, ERR.SPECTATOR);
@@ -228,7 +255,7 @@ test('only the owner can fire during a wave, and reconnect, pause or admin resta
   assert.ok(m.handle(id, fire(first.battleId, 2, 0, 0)).error);
   assert.ok(m.handle(id, fire(first.battleId)).ok);
   h.sched.advance(150);
-  assert.equal(h.lastTo(id, 'b.snap').columbia.ammo, 1);
+  assert.equal(h.lastTo(id, 'b.snap').columbia.ammo, 2);
   for (const pid of [id, peer.playerId, 'viewer']) {
     const hits = h.allTo(pid, 'b.ev').flatMap(msg => msg.ev).filter(e => e[0] === 'fx' && e[1] === 'columbia');
     assert.equal(hits.length, 1, pid + ' sees the impact once');
@@ -238,13 +265,14 @@ test('only the owner can fire during a wave, and reconnect, pause or admin resta
   assert.equal(h.lastTo(peer.playerId, 'b.snap').columbia, undefined);
   m.onDisconnect(id);
   m.onReconnect(id);
-  assert.equal(h.lastTo(id, 'm.field').columbia.ammo, 1);
+  assert.equal(h.lastTo(id, 'm.field').columbia.ammo, 2);
   assert.ok(m.handle(id, fire(first.battleId, 1)).ok);
+  assert.ok(m.handle(id, fire(first.battleId, 2)).ok);
   assert.ok(m.handle(id, fire(first.battleId)).error);
   restartCombat(m, p);
   h.sched.advance(150);
   assert.notEqual(h.lastTo(id, 'm.field').battleId, first.battleId);
-  assert.equal(h.lastTo(id, 'b.snap').columbia.ammo, 2);
+  assert.equal(h.lastTo(id, 'b.snap').columbia.ammo, 3);
   assert.ok(m.handle(id, fire(first.battleId)).error);
 });
 
@@ -261,6 +289,8 @@ test('a perfect third defender can fire in 联防 without a board, leakers canno
   const remote = 'p_2';
   const old = h.lastTo(remote, 'm.field').battleId;
   assert.ok(m.handle(remote, fire(old, 3)).ok);
+  assert.ok(m.handle(remote, fire(old, 1)).ok);
+  assert.equal(m.handle(remote, fire(old)).error, ERR.BAD_TARGET);
   m.runner.stop();
   m.lastResults = new Map(m.order.map(p => [p.playerId, { perfect: true }]));
   m.lastResults.set('p_3', { perfect: false, leaked: [{ enemyKey: m.wave.spawns[0].enemyKey }] });
@@ -269,17 +299,18 @@ test('a perfect third defender can fire in 联防 without a board, leakers canno
   m.startUnite(plan);
   h.sched.advance(150);
   const { battleId, columbia } = h.lastTo(remote, 'm.field');
-  assert.equal(columbia.ammo, 1);
+  assert.equal(columbia.ammo, 2, '联防 reloads both the opening shot and the hundred-layer shot');
   assert.equal(columbia.damage, 2000 + 700 * columbia.layers);
   assert.notEqual(battleId, old);
   assert.equal(h.lastTo('p_3', 'b.snap').columbia, undefined);
   assert.ok(m.handle(remote, fire(old)).error);
   assert.ok(m.handle('p_3', fire(battleId)).error);
   assert.ok(m.handle(remote, fire(battleId, 5)).ok);
+  assert.ok(m.handle(remote, fire(battleId, 2)).ok);
   m.onDisconnect(remote);
   m.onReconnect(remote);
   assert.equal(h.lastTo(remote, 'b.snap').columbia.ammo, 0);
   assert.ok(m.handle(remote, fire(battleId)).error);
-  assert.equal(h.lastTo('p_0', 'b.snap').columbia.ammo, 1);
+  assert.equal(h.lastTo('p_0', 'b.snap').columbia.ammo, 2);
   assert.ok(m.handle('p_0', fire(battleId, 1)).ok);
 });

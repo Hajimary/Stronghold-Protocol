@@ -32,22 +32,42 @@ function field(player, options = {}) {
   });
 }
 
-test('Columbia ammunition uses only full hundreds and the strongest copy of each upgrade', () => {
-  assert.equal(profileOf(99, MUELSYSE).capacity, 0);
+test('Columbia starts with one shell, adds one per full hundred and applies each upgrade once', () => {
+  for (const [layers, base] of [[0, 1], [99, 1], [100, 2], [199, 2], [200, 3], [999, 10]]) {
+    for (const [operators, free] of [[[], 0], [[op(MUELSYSE)], 1], [[op(MUELSYSE), op(MUELSYSE, true)], 2]]) {
+      const p = columbiaAmmo(layers, operators);
+      assert.deepEqual([p.capacity, p.free], [base + free, free], `${layers} layers, ${free} free`);
+    }
+  }
   assert.deepEqual(columbiaAmmo(199), {
-    layers: 199, capacity: 1, free: 0, heal: 0.05, slow: 0.5, slowDuration: 5,
+    layers: 199, capacity: 2, free: 0, heal: 0.05, slow: 0.5, slowDuration: 5,
     bind: 0, weaken: 0.3, weakenDuration: 5, rosmontis: 0, damage: 141300, magallan: 0, aphris: 0,
   });
   const normal = [SILENCE, PASSENGER, SARIA, ROSMONTIS, MUELSYSE, APHRIS, MAGALLAN].map(id => op(id));
   assert.deepEqual(columbiaAmmo(250, normal), {
-    layers: 250, capacity: 3, free: 1, heal: 0.07, slow: 0.5, slowDuration: 5,
+    layers: 250, capacity: 4, free: 1, heal: 0.07, slow: 0.5, slowDuration: 5,
     bind: 0, weaken: 0.4, weakenDuration: 5, rosmontis: 1, damage: 185850, magallan: 2, aphris: 1,
   });
   const upgrades = [...normal.map(x => op(x.charId, true)), ...normal, op(IFRIT), op(IFRIT), op(DOROTHY)];
   assert.deepEqual(columbiaAmmo(400, upgrades), {
-    layers: 400, capacity: 6, free: 2, heal: 0.1, slow: 0.5, slowDuration: 5,
+    layers: 400, capacity: 7, free: 2, heal: 0.1, slow: 0.5, slowDuration: 5,
     bind: 1, weaken: 0.5, weakenDuration: 9, rosmontis: 2, damage: 310200, magallan: 4, aphris: 2,
   });
+});
+
+test('a zero-layer opening shell works immediately, crossing 100 during combat does not grant another', () => {
+  const h = field(seat(profileOf(0), [pick(1, 10, 5)]));
+  h.b.start();
+  const base = h.unit(1).s.atk;
+  assert.ok(fireColumbia(h.b, 'a', shot(5)));
+  approx(h.unit(1).s.atk, base * 1.3);
+  h.b.addLayers('a', 'columbiaShip', 100);
+  const snap = columbiaSnapshot(h.b, 'a');
+  assert.deepEqual([snap.layers, snap.ammo, snap.capacity, snap.free], [100, 0, 1, 0]);
+  assert.equal(fireColumbia(h.b, 'a', shot(4)), false);
+  const next = field(seat(profileOf(snap.layers)), { kind: 'unite' });
+  next.b.start();
+  assert.equal(columbiaSnapshot(next.b, 'a').ammo, 2);
 });
 
 test('engineering applies fractional totals once to recipient operators, including redeployments', () => {
@@ -160,21 +180,21 @@ test('player-bound magazine is immutable in the spec and rejects out-of-field, s
   }
   h.b.addLayers('a', 'columbiaShip', 100);
   h.b.addTempLayers('a', 'columbiaShip', 200);
-  for (const [ammo, free] of [[3, 2], [2, 1], [1, 0]]) {
+  for (const [ammo, free] of [[4, 2], [3, 1], [2, 0], [1, 0]]) {
     const snap = columbiaSnapshot(h.b, 'a');
-    assert.deepEqual([snap.ammo, snap.free, snap.capacity, snap.damage], [ammo, free, 3, 142000]);
+    assert.deepEqual([snap.ammo, snap.free, snap.capacity, snap.damage], [ammo, free, 4, 142000]);
     snap.ammo = 99;
     assert.ok(fireColumbia(h.b, 'a', shot(1)));
   }
   assert.equal(fireColumbia(h.b, 'a', shot(2)), false);
   assert.equal(columbiaSnapshot(h.b, 'a').ammo, 0);
-  assert.equal(h.eventsOf('fx').filter(e => e[1] === 'columbia').length, 3);
+  assert.equal(h.eventsOf('fx').filter(e => e[1] === 'columbia').length, 4);
   h.b.forceEnd();
   assert.equal(columbiaSnapshot(h.b, 'a'), null);
   assert.deepEqual(input, untouched);
   const next = field(input);
   next.b.start();
-  assert.equal(columbiaSnapshot(next.b, 'a').ammo, 3);
+  assert.equal(columbiaSnapshot(next.b, 'a').ammo, 4);
 });
 
 test('all Columbia rounds cover the centre and its eight neighbours, clipped to the active field', () => {
@@ -283,7 +303,7 @@ test('permanent layer gains power subsequent shots without refilling or altering
   h.b.addLayers('a', 'columbiaShip', 51);
   h.b.addTempLayers('a', 'columbiaShip', 99);
   const s = columbiaSnapshot(h.b, 'a');
-  assert.deepEqual([s.ammo, s.capacity, s.layers, s.damage], [3, 4, 301, 233970]);
+  assert.deepEqual([s.ammo, s.capacity, s.layers, s.damage], [4, 5, 301, 233970]);
   approx(u.s.atk, atk * 7.55);
   assert.ok(fireColumbia(h.b, 'a', shot(5)));
   approx(u.s.atk, atk * 8.825);
@@ -304,7 +324,7 @@ test('attack rounds grant +30% plus 2.5 percentage points per permanent layer fo
   const enemy = h.spawn('dummy', { pos: [10, 4] });
   const enemyAtk = enemy.s.atk;
   assert.ok(fireColumbia(h.b, 'a', shot(5)));
-  assert.equal(columbiaSnapshot(h.b, 'a').ammo, 1);
+  assert.equal(columbiaSnapshot(h.b, 'a').ammo, 2);
   assert.equal(enemy.s.atk, enemyAtk);
   assert.deepEqual(h.eventsOf('fx').find(e => e[1] === 'columbia').slice(2), [5, 10, { kind: 5, playerId: 'a' }]);
   const boosted = 500 * 6.55;
@@ -358,6 +378,8 @@ test('a remote attack shell uses the helper’s layers and shared remaining ammu
   const atk = h.unit(1).s.atk;
   assert.ok(fireColumbia(h.b, 'remote', shot(5), gun));
   approx(h.unit(1).s.atk, atk * 6.275);
+  assert.equal(gun.ammo, 1);
+  assert.ok(fireColumbia(h.b, 'remote', shot(1), gun));
   assert.equal(fireColumbia(h.b, 'remote', shot(4), gun), false);
   assert.equal(gun.ammo, 0);
   assert.deepEqual(h.b.errors, []);
@@ -425,7 +447,8 @@ test('unite fields can share an external helper magazine without copying or refr
   const gun = createColumbiaGun('remote', profileOf(100, MUELSYSE, APHRIS, MAGALLAN));
   for (const [i, h] of fields.entries()) {
     assert.equal(columbiaSnapshot(h.b, 'remote'), null);
-    assert.equal(columbiaSnapshot(h.b, 'remote', gun).ammo, 3 - i);
+    const snap = columbiaSnapshot(h.b, 'remote', gun);
+    assert.deepEqual([snap.ammo, snap.free], [4 - i, 2 - i]);
     const e = h.spawn('dummy', { pos: [10, 15] });
     assert.ok(fireColumbia(h.b, 'remote', shot(4, 11, 14), gun));
     assert.equal(e.hp, 228000);
@@ -433,6 +456,7 @@ test('unite fields can share an external helper magazine without copying or refr
     assert.deepEqual(h.b.errors, []);
   }
   assert.ok(fireColumbia(fields[0].b, 'remote', shot(2, 11, 14), gun));
+  assert.ok(fireColumbia(fields[1].b, 'remote', shot(3, 11, 14), gun));
   assert.equal(fireColumbia(fields[1].b, 'remote', shot(4, 11, 14), gun), false);
 });
 

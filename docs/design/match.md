@@ -175,7 +175,7 @@ Implementation and protocol details: [META.md](../META.md#regulation-equipment-r
 - In 规程 (`config.version.family === 'regulation'`), `noStack` bonds have zero permanent and temporary layers. Common grant and settlement paths skip them; recompute removes obsolete balances. Highest-layer selection and helper layer ranking exclude them, while active-bond counts retain them. Covenant versions retain their hidden layer counts and ranking; covenant 余 keeps its existing noStack exclusion. The rule uses each content set’s metadata; [recordings and historical scope](../research/no-hidden-bond-layers-20261125.md).
 - Σ activated layers (hidden-core check) = Σ layers over bonds that are active at the moment of the check (end of R14 prep, per research).
 
-#### Columbia engineering and artillery (third period, §37.506–507, §37.510–512)
+#### Columbia engineering and artillery (third period, §37.506–507, §37.510–513)
 
 `columbiaShip` uses normal distinct-member counting and the 999 permanent layer cap. Both ranks
 of 佣兵名牌 pair with 变形同构体 to grant the wearer Columbia membership, including for the 3- and
@@ -209,11 +209,15 @@ its donor's deployed enhancements once, before aggregation. The strongest copy o
 25/50% to HP and DEF development, Schwarz adds 20% to ATK and Aphris adds 20% to ASPD.
 Actual benefits appear in the recipient's combat input and engineering preview.
 
-At tier 2, each full 100 layers grants one shell. A new field loads its magazine once from opening
-layers and the deployed roster. The five types share it. Only the owner's field is eligible except
-during 联防, where every perfect defender has one fresh magazine, even if neither helper slot is
-theirs. The reached layers of the previous field are included once, as for other 联防 bonds. No
-additional layers accrue there. Each support shell deals 2000 true damage plus 35% of that base
+At tier 2 (six members), each battle starts with one shell plus one per full 100 permanent layers.
+A deployed 缪尔赛思 grants one extra free shot, or two at elite rank, even at zero layers. Only the
+strongest copy counts. The opening roster and layers set the capacity once. Redeploying operators
+or reactivating the bond cannot add shots. All five shell types share the owner's magazine.
+
+Outside 联防, the owner can fire only on their own field. At the start of 联防 each eligible perfect
+defender gets one fresh magazine shared across all fields, even without a helper slot. The reached
+layers of the previous field are included once, as for other 联防 bonds. No additional layers accrue
+there. Each support shell deals 2000 true damage plus 35% of that base
 per permanent layer (700 per layer) to each enemy hit. A deployed Rosmontis increases that total
 by 5%, or 10% at elite rank. Only the strongest copy applies. The power shell grants allied
 operators +30% ATK plus 2.5 percentage points per permanent layer for 10 seconds.

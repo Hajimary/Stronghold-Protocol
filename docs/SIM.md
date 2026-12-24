@@ -235,8 +235,10 @@ Time-based skills use `spRecoveryFlat`. Attack- and hurt-charging skills keep th
 and receive the engineering rate through `gainSp`, subject to SP locks and timed skill restrictions.
 
 At the six-member threshold, `profile` holds the opening permanent layers, shot capacity and upgrades
-from `shared/columbiaAmmo.js`. Every full 100 layers grants one shared use. 缪尔赛思 adds one or two free
-uses if capacity is positive. A new 联防 magazine starts full. `columbiaSnapshot` returns the remaining
+from `shared/columbiaAmmo.js`. At battle start, `capacity = 1 + floor(layers / 100) + free`. A deployed
+缪尔赛思 grants one free use, or two at elite rank, even at zero layers. Only the strongest copy counts.
+Redeployments cannot refill the magazine. Each eligible perfect defender starts 联防 with one full
+magazine shared across all 联防 fields (§37.513). `columbiaSnapshot` returns the remaining
 `ammo` including any remaining `free` uses, which are spent first. The match authorizes each live shot
 and supplies the owner's magazine when a helper fires into another field. `fireColumbia` in
 `server/sim/columbia.js` accepts absolute field coordinates, including on mirrored and shifted boards.
