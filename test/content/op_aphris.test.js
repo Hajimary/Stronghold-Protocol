@@ -10,6 +10,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeBattle, enemyRec, checkInvariants } from '../helpers/battleHarness.js';
+import { getVersionData } from '../../server/data.js';
+import { DataSource } from '../../server/sim/simdata.js';
+import { setGameData } from '../../server/sim/content/support/index.js';
 import { KITTED_CHARS, OPERATOR_KITS, KITS } from '../../server/sim/content/kits/index.js';
 import { diyPool, validateDiyPicks } from '../../shared/diy.js';
 
@@ -57,6 +60,85 @@ const tagged = (h, u, tag) => h.hooksOf('damaged').filter((c) => c.source === u 
 function done(h) {
   checkInvariants(h.b);
   assert.equal(h.b.errors.length, 0, JSON.stringify(h.b.errors[0]));
+}
+
+for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
+  test(version + ' elite 谬因 S3 checks current tiles when a teammate teleports her target before a basic attack', t => {
+    const d = getVersionData(version);
+    setGameData(d);
+    t.after(() => setGameData(null));
+    const data = new DataSource({ ...d, enemies: { ...d.enemies, ...ENEMIES } });
+    const yu = Object.values(d.chess).find(c => c.charId === 'char_2026_yu' && c.isGolden);
+    for (const tier of [5, 6]) {
+      const h = makeBattle({ data, autoFinish: false, hooks: ['damaged'], captureNoisy: true, units: [
+        { uid: 1, chessId: yu.chessId, skillIndex: 1, row: 11, col: 7 },
+        { uid: 2, diy: { slot: SLOT[tier], charId: APHRIS, skillIndex: 2, uniEquipId: BLAY }, elite: true, row: 9, col: 2 },
+      ] });
+      h.run(4);
+      const u = h.unit(2);
+      assert.equal(u.skill.id, S3);
+      // 余 takes the first ally action on the frame. His S2 moves this target two rows away.
+      h.unit(1).skill.gainSp(999);
+      const moved = h.spawn('enemy_dummy', { pos: [9, 7] });
+      const near = h.spawn('enemy_dummy', { pos: [9, 4] });
+      const far = h.spawn('enemy_dummy', { pos: [9, 10] });
+      h.step();
+      assert.equal(u.skill.active, false);
+      assert.deepEqual([moved.y, moved.x], [11, 7]);
+      assert.deepEqual(atkHits(h, u).map(c => c.target.id), [near.id]);
+      assert.ok(!h.b.forceAttack(u, [far, moved]), 'a forced attack also checks the path');
+      assert.ok(h.runUntil(() => u.skill.active, 14));
+      const ammo = u.skill.ammoLeft;
+      h.run(2.9);
+      assert.equal(u.skill.ammoLeft, ammo, 'no attack during the charge');
+      assert.ok(h.runUntil(() => !u.skill.active, 40));
+      h.run(4);
+      const hits = atkHits(h, u);
+      assert.ok(hits.every(c => c.target === near));
+      assert.equal(hits.filter(c => c.dmg.isSkill).length, 20);
+      assert.equal(hits.at(-1).dmg.isSkill, false, 'the next ordinary hit stays on the same row');
+      done(h);
+    }
+  });
+
+  test(version + ' elite 谬因 keeps the unbounded S2 beam out of her basic attack and 流形 copy', t => {
+    const d = getVersionData(version);
+    setGameData(d);
+    t.after(() => setGameData(null));
+    const data = new DataSource({ ...d, enemies: { ...d.enemies, ...ENEMIES } });
+    const muelsyse = Object.values(d.chess).find(c => c.charId === 'char_249_mlyss' && !c.isGolden);
+    for (const tier of [5, 6]) {
+      // Both skills naturally start on the same frame. The copy reads 谬因 after her S2 already started.
+      const h = makeBattle({ data, autoFinish: false, hooks: ['damaged'], captureNoisy: true, units: [
+        { uid: 1, diy: { slot: SLOT[tier], charId: APHRIS, skillIndex: 1, uniEquipId: BLAY }, elite: true, row: 9, col: 2 },
+        { uid: 2, chessId: muelsyse.chessId, row: 12, col: 2 },
+        { uid: 3, kind: 'token', tokenId: muelsyse.tokens[0], ownerUid: 2, row: 10, col: 2 },
+      ] });
+      h.step();
+      const u = h.unit(1), copy = h.unit(3);
+      const far = h.spawn('enemy_dummy', { pos: [9, 10] });
+      const off = h.spawn('enemy_dummy', { pos: [10, 10] });
+      h.run(4);
+      assert.equal(u.skill.active, false);
+      assert.equal(atkHits(h, u).length, 0, 'a far enemy alone cannot draw a basic attack');
+      assert.ok(h.runUntil(() => copy.mem.mlyss, 2));
+      assert.equal(copy.mem.mlyss.from, u.id);
+      assert.equal(u.skill.active, true);
+      assert.ok(u.rangeKeySet.has(K(9, 10)), 'the beam reaches the far enemy');
+      assert.deepEqual(u.baseRangeKeys, OWN.map(([r, c]) => K(r, c)));
+      assert.deepEqual(copy.rangeGrid, formOf(tier, true).rangeGrid);
+      assert.ok(h.runUntil(() => !u.skill.active, 9));
+      assert.equal(tagged(h, u, 'aphris:beam').filter(c => c.target === far).length, 16);
+      const near = h.spawn('enemy_dummy', { pos: [9, 7] });
+      const nearCopy = h.spawn('enemy_dummy', { pos: [10, 7] });
+      h.run(4);
+      assert.ok(atkHits(h, u).some(c => c.target === near));
+      assert.ok(atkHits(h, copy).some(c => c.target === nearCopy));
+      assert.ok(!atkHits(h, u).some(c => c.target === far));
+      assert.ok(!atkHits(h, copy).some(c => c.target === off));
+      done(h);
+    }
+  });
 }
 
 test('谬因 in every 自选 form: her operator kit (all three skills authored), the form\'s stats + module attributes (BLA-Y: 部署费用 −8), 5-1 line without a 中继器, 轰击术师, no 特质', () => {

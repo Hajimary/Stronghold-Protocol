@@ -12,6 +12,7 @@ import { versionById } from '../../shared/versions.js';
 import { COLUMBIA_BOND as BOND, COLUMBIA_IDS, installColumbiaFiles } from '../../shared/columbiaRoster.js';
 import { morphPairings } from '../../public/js/ui/gameLogic/bonds.js';
 import { columbiaReport } from '../../public/js/screens/sweep.js';
+import { formatBondEffect, parseRichText, rtClassName } from '../../public/js/ui/richText.js';
 import { makeBattle } from '../helpers/battleHarness.js';
 import { give, giveItem, makeMatch } from './harness.js';
 
@@ -45,26 +46,31 @@ test('Columbia is absent from legacy seasons', () => {
 
 for (const id of ids) {
   const data = getVersionData(id);
-  test(id + ' Columbia is a core with 14 shop members, 6 DIY and no lost original bonds or traits', () => {
+  test(id + ' Columbia is a core with 15 shop members, 5 DIY and no lost original bonds or traits', () => {
     const gd = new GameData(data, 'mode_multi_abyss');
     const native = JSON.parse(readFileSync(new URL(`../../data/${versionById(id).dir}chess.json`, import.meta.url), 'utf8'));
     const bond = gd.bond(BOND);
     assert.deepEqual(bond.thresholds, [3, 6]);
     assert.equal(bond.isCore, true);
-    assert.equal(bond.visibleMembers.length, 14);
+    assert.equal(bond.visibleMembers.length, 15);
     assert.deepEqual(bond.members, bond.visibleMembers);
     assert.equal(gd.bondIds.filter(i => gd.bond(i).isCore).length, 11);
     assert.ok(data.effects[bond.effectId]);
     assert.ok(Object.values(data.config.modes).every(m => m.activeBondIds.includes(BOND)));
     const diy = Object.entries(data.backups.diy.operators).filter(([, o]) => o.bonds.includes(BOND));
-    assert.equal(diy.length, 6);
+    assert.equal(diy.length, 5);
     const shop = bond.visibleMembers.map(x => gd.chess(x).charId);
     assert.deepEqual(new Set([...shop, ...diy.map(([c]) => c)]), new Set(COLUMBIA_IDS));
     for (const base of bond.visibleMembers) {
       for (const key of [base, gd.goldenIdOf(base)]) {
         const rec = gd.chess(key);
-        assert.deepEqual(rec.bonds, [BOND, ...native[key].bonds], rec.name);
-        assert.ok(rec.garrisonIds.length > 1);
+        if (rec.charId === 'char_340_shwaz') {
+          assert.deepEqual(rec.bonds, [BOND]);
+          assert.equal(rec.garrisonIds.length, 1);
+        } else {
+          assert.deepEqual(rec.bonds, [BOND, ...native[key].bonds], rec.name);
+          assert.ok(rec.garrisonIds.length > 1);
+        }
         const g = gd.garrison(rec.garrisonIds.at(-1));
         assert.ok(g.desc && !g.desc.includes('{'));
         assert.equal(g.columbiaTrait, rec.charId);
@@ -72,9 +78,9 @@ for (const id of ids) {
     }
     const { regular, custom } = columbiaReport(bond.visibleMembers.map(x => gd.chess(x)), data);
     assert.deepEqual(new Set(regular.map(x => x.rec.name)), new Set([
-      '杰克', '锡人', '星极', '蛇屠箱', '罗比菈塔', '溯光星源', '青枳', '星源', '山', '机械师', '淬羽赫默', '迷迭香', '塞雷娅', '缪尔赛思',
+      '杰克', '锡人', '星极', '蛇屠箱', '罗比菈塔', '溯光星源', '青枳', '星源', '黑', '山', '机械师', '淬羽赫默', '迷迭香', '塞雷娅', '缪尔赛思',
     ]));
-    assert.deepEqual(new Set(custom.map(x => x.rec.name)), new Set(['娜斯提', '黑', '谬因', '多萝西', '伊芙利特', '麦哲伦']));
+    assert.deepEqual(new Set(custom.map(x => x.rec.name)), new Set(['娜斯提', '谬因', '多萝西', '伊芙利特', '麦哲伦']));
     const traits = Object.values(data.garrisons).filter(g => g.columbiaTrait);
     assert.equal(traits.length, 40);
     assert.deepEqual(new Set(traits.map(g => g.columbiaTrait)), new Set(COLUMBIA_IDS));
@@ -83,13 +89,20 @@ for (const id of ids) {
     assert.match(jack.normal, /弱点伤害/);
     assert.match(jack.elite, /普通攻击.*哥伦比亚/);
     assert.match(bond.desc, /五种弹药共用/);
-    assert.match(bond.desc, /支援弹造成1000×层数的真实伤害/);
+    assert.match(bond.desc, /支援弹造成2000点基础真实伤害.*35%/);
     assert.match(bond.desc, /选中地块及周围8格，共9格/);
-    assert.match(bond.desc, /力量弹.*每100层.*30%.*按比例.*10秒/);
+    assert.match(bond.desc, /力量弹.*30%.*每层.*2\.5%.*10秒/);
+    for (const [layers, atk, damage] of [[0, '+30.0%', '2000'], [250, '+655.0%', '177000'], [251, '+657.5%', '177700']]) {
+      const text = formatBondEffect(bond, layers);
+      assert.match(text, /（受层数影响）/);
+      assert.doesNotMatch(text, /\{[^{}]+\}/);
+      const values = parseRichText(text).filter(s => s.cls?.some(c => rtClassName(c) === 'rt-mint')).map(s => s.text);
+      assert.deepEqual(values, [atk, damage]);
+    }
     assert.equal(data.effects[bond.effectId].desc, bond.desc);
     const rosmontis = regular.find(x => x.rec.name === '迷迭香');
-    assert.match(rosmontis.normal, /支援弹的真实伤害提升至1050×/);
-    assert.match(rosmontis.elite, /支援弹的真实伤害提升至1100×/);
+    assert.match(rosmontis.normal, /支援弹的真实伤害提高5%/);
+    assert.match(rosmontis.elite, /支援弹的真实伤害提高10%/);
     const nasti = custom.find(x => x.rec.name === '娜斯提');
     for (const desc of [nasti.normal, nasti.elite]) {
       assert.match(desc, /永久层数每满100层.*计入获得前的层数/);

@@ -175,14 +175,15 @@ Implementation and protocol details: [META.md](../META.md#regulation-equipment-r
 - In 规程 (`config.version.family === 'regulation'`), `noStack` bonds have zero permanent and temporary layers. Common grant and settlement paths skip them; recompute removes obsolete balances. Highest-layer selection and helper layer ranking exclude them, while active-bond counts retain them. Covenant versions retain their hidden layer counts and ranking; covenant 余 keeps its existing noStack exclusion. The rule uses each content set’s metadata; [recordings and historical scope](../research/no-hidden-bond-layers-20261125.md).
 - Σ activated layers (hidden-core check) = Σ layers over bonds that are active at the moment of the check (end of R14 prep, per research).
 
-#### Columbia engineering and artillery (third period, §37.506–507)
+#### Columbia engineering and artillery (third period, §37.506–507, §37.510–511)
 
 `columbiaShip` uses normal distinct-member counting and the 999 permanent layer cap. Both ranks
 of 佣兵名牌 pair with 变形同构体 to grant the wearer Columbia membership, including for the 3- and
 6-member thresholds. A native member still counts once. The tag retains its ATK and HP bonuses.
 
-In both halves, Columbia is the first bond of its 14 regular and 6 DIY members, in both ranks
-(§37.510). Their other bonds keep their relative order. 简易通讯机, 寻呼模块 and 人事部记录
+In both halves, Columbia is the first bond of its 15 regular and 5 DIY members, in both ranks.
+Schwarz is a tier-3 shop operator with Columbia as her only bond. Her default skill is 暮眼锐瞳.
+Other members keep their original bonds in order. 简易通讯机, 寻呼模块 and 人事部记录
 also use Columbia as the first bond for a target with the active morph pairing. The three-member
 threshold is irrelevant to recruitment. A communicator or pager never fills a shortage from a
 different bond. 人事部记录 keeps its ordinary shop fallback. 信标 still rolls by tier and sends
@@ -211,10 +212,13 @@ At tier 2, each full 100 layers grants one shell. A new field loads its magazine
 layers and the deployed roster. The five types share it. Only the owner's field is eligible except
 during 联防, where every perfect defender has one fresh magazine, even if neither helper slot is
 theirs. The reached layers of the previous field are included once, as for other 联防 bonds. No
-additional layers accrue there. Each support shell deals 1000 true damage per opening layer to
-each enemy hit. A deployed Rosmontis adds 50 per layer, or 100 at elite rank. Only the strongest
-copy applies. The power shell grants allied operators +30% ATK per 100 of the shooter's
-opening layers for 10 seconds, including partial hundreds and shots by a remote helper. See [the battle rules](../SIM.md) and [the protocol](network.md).
+additional layers accrue there. Each support shell deals 2000 true damage plus 35% of that base
+per permanent layer (700 per layer) to each enemy hit. A deployed Rosmontis increases that total
+by 5%, or 10% at elite rank. Only the strongest copy applies. The power shell grants allied
+operators +30% ATK plus 2.5 percentage points per permanent layer for 10 seconds.
+Both use the shooter's current layers at impact. Later gains affect subsequent shots only.
+The bond popup shows both values before operator enhancements. The magazine includes upgrades.
+See [the battle rules](../SIM.md) and [the protocol](network.md).
 
 ### 6.4 Prep-phase effect dispatcher (effectsMeta.js)
 

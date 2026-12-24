@@ -86,6 +86,8 @@ export class BattleEvents {
    *         official sand armour of her charges;
    *   bondTimers: [[id, [{ id: effectId, count, remaining }]]] — selected-unit timed bond readouts (#746);
    *         count + next expiry in effect seconds (real for Siracusa, simulation for Sargon); omitted when no declared effect is active.
+   *   columbiaAttack: [[id, atk, baseAtk, percent?, remaining?]] — visible operators hit by 力量弹. ATK includes
+   *         other effects and remains available after expiry. No shooter identity, magazine or pending buffs.
    *   motes: [[id, count, wide]] — the orbiting 「微尘」 of a unit (snapshot.js moteView; 魔王's T1 过往尘埃): how many
    *         still circle her and whether S2's wider radius is up (display only: render/motes.js draws them);
    *   stand: [[id, until]] — when each enemy's attack recovery ends (atkStandUntil; alive, deployed, visible, not
@@ -136,6 +138,13 @@ export class BattleEvents {
       }
       const timers = bondTimerView(u, this.time, this.combatSpeed);
       if (timers.length) (snap.bondTimers || (snap.bondTimers = [])).push([u.id, timers]);
+      if (u.mem.columbiaAttackReadout && u.side === 'ally' && u.kind === 'op' && !u.removed) {
+        const row = [u.id, Math.round(u.s.atk), Math.round(u.base.atk * (u.cultMul?.atk ?? 1))];
+        // applyStrongest exposes only the current winner. A later, weaker hit can outlast it.
+        const buff = u.findBuff('bond:columbia:attack');
+        if (buff?.timeLeft > 0) row.push(r2(buff.data.value * 100), Math.max(0.1, r2(buff.timeLeft)));
+        (snap.columbiaAttack || (snap.columbiaAttack = [])).push(row);
+      }
       const v = elementView(u, this.time);
       if (v) (elem || (elem = [])).push([u.id, v[0], v[1], v[2], v[3]]);
       const am = ammoView(u);

@@ -12,6 +12,7 @@ import { sentText } from './lang.js';
 import { StrategyProgress, strategyProgressModel } from './strategyProgress.js';
 import { commandDisplayText } from '../../../shared/commandDisplay.js';
 import { UNITED } from '../../../shared/united.js';
+import { COLUMBIA_BOND } from '../../../shared/columbiaRoster.js';
 import { bondEffectRecord } from './bondEffect.js';
 import { formatBondEffect } from './richText.js';
 
@@ -52,8 +53,9 @@ export function effectDesc(e, bonds = null) {
     const effect = typeof ref.effectId === 'string' ? data.lookup('effects', ref.effectId) : null;
     // 裁度's replacement row can come from a start-of-battle snapshot. Follow the same permanent
     // and temporary layers as its bond popup, including when watching someone else's field.
-    const live = ref.bondId === 'siracusaShip' && bonds?.find(b => b.bondId === ref.bondId);
-    const layers = live ? (live.layers ?? 0) + (live.tempLayers ?? 0) : ref.layers;
+    const artillery = ref.bondId === COLUMBIA_BOND;
+    const live = (artillery || ref.bondId === 'siracusaShip') && bonds?.find(b => b.bondId === ref.bondId);
+    const layers = live ? (live.layers ?? 0) + (artillery ? 0 : live.tempLayers ?? 0) : ref.layers;
     if (bond && effect) return formatBondEffect(bondEffectRecord(bond, effect, layers), layers);
   }
   if (!desc) return desc;

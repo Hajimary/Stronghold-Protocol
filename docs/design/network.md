@@ -88,6 +88,8 @@ request carries `{battleId,type,row,col}`, with type 1–5 and absolute stage co
 checks phase, pause, connection, live watched field, eligibility and balance on each request. A valid
 shot emits `['fx','columbia',col,row,{kind,playerId}]` for all viewers of that field. Watching and
 reconnecting do not replenish ammunition. A battle restart issues a different battle ID.
+Viewers can read the current ATK of visible power-shell recipients in the optional
+`b.snap.columbiaAttack` rows described in [SIM.md](../SIM.md). The magazine remains private.
 
 A player controlling a field uses its current `m.field.battleId` in `g.belloneMove {battleId,row,col}`,
 `g.unitedDeploy {battleId,uid,row,col,dir}` or `g.unitedRecall {battleId,uid}`. The deployment uid

@@ -20,8 +20,9 @@
 // - Range (链路协议; her selectors `_extendable`, `_extendValidator` = the 中继器, `_extendLengthEveryValidateChar` 2): a path,
 //   not her data grid — from her tile along her facing, one tile at a time, up to her 5-1 length; reaching her own 中继器
 //   adds 2 to the length still allowed and turns the path to that piece's facing; it stops at a tile it already holds or at
-//   the map's edge. The path is her range (`unit.rangeGrid`, rebuilt when a piece or an operator comes or goes, at her
-//   skill's start / end, and checked every tick): her attacks, the DEFAULT trigger, 取样优化 and the detail card all read it.
+//   the map's edge. Her basic range (`unit.rangeGrid`, also used by 流形 copies) always follows this bounded path. S2
+//   overrides only her live range, including 取样优化 and the detail card. Both paths are refreshed when an ally arrives
+//   or leaves and checked every tick.
 //   [ASSUMED] a huge enemy counts on every tile it covers (the engine's selection; PRTS: 格子判定 by its position), her hits
 //   land at once (the client spaces them `_hitInterval` 0.05 s along the beam) and a 攻击距离 bonus (none exists for her in
 //   this mode) would extend it as the engine extends any range.
@@ -64,6 +65,7 @@ import { num, talentBb, skillRec, up, batMod, toggleBuff } from '../shared/tier1
 import { stepOf, STEP_PER_TICK } from '../../../../../shared/plugins/steps.js';
 import { COLS } from '../../../constants.js';
 import { dirVec, toLocal } from '../../../dir.js';
+import { bodyInKeys } from '../../../body.js';
 
 const S1 = 'skchr_aphris_1';
 const S2 = 'skchr_aphris_2';
@@ -131,36 +133,36 @@ function aphrisPath(battle, unit, beam = false) {
   return { tiles, index, relays };
 }
 
-/** Rebuild her range from the path when it changed (the relative grid of the path in her facing-RIGHT frame). */
+const pathGrid = (unit, p) => p.tiles.map(([r, c]) => toLocal(r - unit.tileR, c - unit.tileC, unit.dir));
+const pathKey = p => p.tiles.map(([r, c]) => r * COLS + c).join(',');
+
+/** Keep the copyable range current even when a relay moves or disappears during S2. */
 function refreshPath(battle, unit) {
   if (!up(unit)) return;
-  const beam = !!(unit.skill && unit.skill.active && unit.skill.id === S2);
-  const p = aphrisPath(battle, unit, beam);
-  const sig = p.tiles.map(([r, c]) => r * COLS + c).join(',');
+  const p = aphrisPath(battle, unit);
+  const sig = pathKey(p);
   unit.mem.aphrisPath = p;
   if (unit.mem.aphrisSig !== sig) {
     unit.mem.aphrisSig = sig;
-    unit.rangeGrid = p.tiles.map(([r, c]) => toLocal(r - unit.tileR, c - unit.tileC, unit.dir));
+    unit.rangeGrid = pathGrid(unit, p);
     battle.refreshRange(unit);
   }
-  noteAphrisLine(battle, unit, beam, p, sig);
+  if (unit.skill?.active && unit.skill.id === S2) refreshBeam(battle, unit);
 }
 
-/**
- * The beam's tiles, when S2 is on and the path changed after the cast. The cast itself emits `beam` (onStart sets
- * aphrisFxSig first, so this skillStart does not emit a second line). Not a per-enemy beam. Display only.
- */
-function noteAphrisLine(battle, unit, beam, p, sig) {
-  if (!beam) {
-    if (unit.mem.aphrisFxSig != null) unit.mem.aphrisFxSig = null;
-    return;
-  }
-  if (unit.mem.aphrisFxSig === sig) return;
-  unit.mem.aphrisFxSig = sig;
+/** Only the active skill owns the unbounded path. A 流形 copying on the cast frame sees the normal attack range. */
+function refreshBeam(battle, unit, cast = false) {
+  const p = aphrisPath(battle, unit, true);
+  const sig = pathKey(p);
+  if (!cast && unit.mem.aphrisBeamSig === sig) return;
+  unit.mem.aphrisBeamSig = sig;
+  unit.skill.spec.targeting.rangeGrid = pathGrid(unit, p);
+  battle.refreshRange(unit);
   const path = [];
   for (const [r, c] of p.tiles) { path.push(r); path.push(c); }
-  // cosmetic fx (round 88)
-  battle.fx('aphrisPath', { x: unit.x, y: unit.y, id: unit.id, skill: 'aphris:beam', path, relays: p.relays.slice() });
+  const fx = { x: unit.x, y: unit.y, id: unit.id, skill: 'aphris:beam', path, relays: p.relays.slice() };
+  if (cast) battle.fx('beam', fx);
+  else battle.fx('aphrisPath', fx);
 }
 
 /** How many 中继器 her path passed before `e`'s tile (S3 aphris_sk3 "extendTimes"). */
@@ -228,17 +230,16 @@ export default {
         },
         [S2]: {
           kind: 'duration',
+          targeting: { rangeGrid: null },
           attack: { noAttack: true },
           onStart({ battle, unit }) {
             unit.mem.beamAt = 0;
             unit.mem.beamNext = BEAM_FIRST;
-            // skillStart's refreshPath runs after this and would emit a second line; remember the beam path first.
-            const p = aphrisPath(battle, unit, true);
-            const path = [];
-            for (const [r, c] of p.tiles) { path.push(r); path.push(c); }
-            unit.mem.aphrisFxSig = p.tiles.map(([r, c]) => r * COLS + c).join(',');
-            // cosmetic fx (round 88): the tiles, so the client can draw the line. The procedural strike still uses this event.
-            battle.fx('beam', { x: unit.x, y: unit.y, id: unit.id, skill: 'aphris:beam', path, relays: p.relays.slice() });
+            refreshBeam(battle, unit, true);
+          },
+          onEnd({ battle, unit, skill }) {
+            skill.spec.targeting.rangeGrid = null;
+            battle.refreshRange(unit);
           },
           onTick({ battle, unit, skill, dt }) {
             const iv = stepOf('interval', num(b2.interval, 0.5), 0.5);
@@ -322,9 +323,15 @@ export default {
         battle.on('tick', () => refreshPath(battle, unit), { owner: unit });
         // S2: the beam's path is its trigger range too (the owner's larger-range rule, see the header)
         if (unit.skill?.id === S2) unit.skill.addTriggerRange(() => (up(unit) ? [aphrisPath(battle, unit, true).tiles.map(([r, c]) => r * COLS + c)] : []));
-        // S3's 强制缴械 from the cast on: the attack loop goes on to the attack the cast was made for (ai.js updateAlly
-        // checks `disarm` before the cast only) — no target, no attack, no bullet spent
-        battle.on('beforeAttack', (c) => { if (c.attacker === unit && unit.findBuff(CHARGE_KEY)) c.targets = []; }, { owner: unit });
+        // An earlier ally (e.g. 余 S2) can move enemies after the tile index was built. Check each target's
+        // actual tiles at the strike, including forced attacks and S3 bullets. Keep the usual blocker exception.
+        battle.on('beforeAttack', (c) => {
+          if (c.attacker !== unit) return;
+          // The attack that triggered S3 can still be pending. No attack or ammo during its charge or S2.
+          if (unit.findBuff(CHARGE_KEY) || (unit.skill?.active && unit.skill.id === S2)) { c.targets = []; return; }
+          const keys = unit.s.rangeExtend > 0 ? unit.rangeKeySet : unit.mem.aphrisPath.index;
+          c.targets = c.targets.filter(t => t.blockedBy === unit || bodyInKeys(t, keys));
+        }, { owner: unit });
       },
     };
   },

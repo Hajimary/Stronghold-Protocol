@@ -101,7 +101,7 @@ import { failShopCanvasFonts, preloadShopRuntime, prepareShopRuntimePreload } fr
 import { uninstallThemeFontFaces } from '../ui/prefab/shopDocs.js';
 import { useLang } from '../ui/lang.js';
 import { selectedBondTimers } from '../ui/bondTimers.js';
-import { DetailPanel, resolveDetail } from '../ui/detailPanel.js';
+import { DetailPanel, resolveDetail, selectedColumbiaAttack } from '../ui/detailPanel.js';
 import { RewardOverlay } from '../ui/rewardOverlay.js';
 import { FinalAssaultPlate, HiddenCorePlate, EndPlate, preloadBossPlateArt, bossPlateArtReady, finalPlateRows, endPlateOf } from '../ui/bossPlates.js';
 import { DownedPlate, downedDue, preloadDownedArt, downedArtReady } from '../ui/downedPlate.js';
@@ -1879,12 +1879,19 @@ function MatchScreen() {
     }, 120);
     return () => clearTimeout(t);
   }, [prepStatsUid, priv, phase]);
+  const shownSnapshot = () => enteredFieldRef.current === field ? latestSnapRef.current : null;
+  const selectedUnitId = () => resolved?.unitId ?? (Number.isInteger(resolved?.piece?.uid)
+    ? field?.units?.find(u => u.uid === resolved.piece.uid && u.ownerId === myId)?.id : null);
   const liveStats = (() => {
     if (prepStatsUid != null) {
       const e = unitStats && unitStats.round === pub?.round ? unitStats.units.get(prepStatsUid) : null;
       return e ? { ...e, src: 'prep' } : null;
     }
     // a battle unit's card, or an own board piece's card left open into the battle (its unit found by uid)
+    if (!showPrep && field && !field.prep && !field.local && resolved?.type === 'chess') {
+      const id = selectedUnitId();
+      return id == null ? null : () => selectedColumbiaAttack(shownSnapshot(), field, id);
+    }
     const id = resolved?.unitId;
     const pieceUid = id == null && Number.isInteger(resolved?.piece?.uid) ? resolved.piece.uid : null;
     if ((id == null && pieceUid == null) || !cc || !battleRunner || !field?.local || showPrep) return null;
@@ -1897,16 +1904,12 @@ function MatchScreen() {
   })();
 
   // One snapshot path for local/Worker/server fields, spectators and reconnects; no wall-clock countdown.
-  const bondTimers = playerSettings.bondTimers && !showPrep && !field?.prep && field?.fieldId ? () => {
-    const id = resolved?.unitId ?? (Number.isInteger(resolved?.piece?.uid)
-      ? field.units?.find(u => u.uid === resolved.piece.uid && u.ownerId === myId)?.id : null);
-    return selectedBondTimers(latestSnapRef.current, field.fieldId, id);
-  } : null;
+  const bondTimers = playerSettings.bondTimers && !showPrep && !field?.prep && field?.fieldId
+    ? () => selectedBondTimers(shownSnapshot(), field.fieldId, selectedUnitId()) : null;
 
   const issueOrders = combat && view && alive && !paused && !meP?.autoplay && conn.status === 'online'
     && !drawer && !settingsOpen && !exitOpen && !adminOpen && pub?.fields?.some(f => f.fieldId === field?.fieldId && f.live !== false);
   const allowOrders = issueOrders && !watchingOther && ownView;
-  const shownSnapshot = () => enteredFieldRef.current === field ? latestSnapRef.current : null;
   const closePanels = () => { setDetail(null); setBondOpen(null); };
   // In 联防 an eligible player might not own one of the field's two boards. The server
   // sends only their own magazine, and only on a field they can actually support.

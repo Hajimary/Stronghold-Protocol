@@ -165,6 +165,13 @@
   color: var(--text-on-mint); background: var(--mint-500); pointer-events: auto; cursor: help;
 }
 .dstats__tag.is-battle { background: var(--orange); color: #1d0c00; }
+.dstats-wrap.is-attack-only { flex-wrap: wrap; }
+.is-attack-only .dstat__row { flex-wrap: wrap; column-gap: .04rem; }
+.is-attack-only .dstat small { margin-left: 0; }
+.dcolumbia-attack {
+  flex: 0 0 100%; padding: .06rem .1rem; background: #122633; color: #8ad8ff;
+  border-left: 2px solid #6eccff; font-size: max(calc(.15 * var(--t)), 11px); line-height: 1.4;
+}
 .drange { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .06rem; padding: .06rem .1rem; background: #0f1311; border: 1px solid var(--line); min-width: 1.1rem; }
 .rgrid { --rg: .14rem; display: grid; gap: 2px; }
 .rgrid i { width: var(--rg); height: var(--rg); border: 1px solid rgba(255, 255, 255, .06); }

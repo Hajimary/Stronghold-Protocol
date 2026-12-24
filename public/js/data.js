@@ -317,7 +317,7 @@ export function createDataStore(opts = {}) {
         value = localizeBellone(name, value, t);
         value = localizeUnited(name, value, t);
         value = localizeLastKnight(name, value, t);
-        value = localizeColumbia(name, value, t);
+        value = localizeColumbia(name, value, t, () => localizedEntry('backups')?.value);
       }
       l = { lang: locale, base: e.value, versioned, value, index: null };
       localized.set(name, l);

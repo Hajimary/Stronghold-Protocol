@@ -220,7 +220,7 @@ test('only the owner can fire during a wave, and reconnect, pause or admin resta
   assert.equal(m.clientCombat, false);
   const first = h.lastTo(id, 'm.field');
   assert.equal(first.columbia.ammo, 2);
-  assert.equal(first.columbia.damage, 1000 * first.columbia.layers);
+  assert.equal(first.columbia.damage, 2000 + 700 * first.columbia.layers);
   assert.equal(h.lastTo('viewer', 'b.snap').columbia, undefined);
   assert.equal(m.handle('viewer', fire(first.battleId)).error, ERR.SPECTATOR);
   m.handle(peer.playerId, { t: 'g.watch', fieldId: first.fieldId });
@@ -270,7 +270,7 @@ test('a perfect third defender can fire in 联防 without a board, leakers canno
   h.sched.advance(150);
   const { battleId, columbia } = h.lastTo(remote, 'm.field');
   assert.equal(columbia.ammo, 1);
-  assert.equal(columbia.damage, 1000 * columbia.layers);
+  assert.equal(columbia.damage, 2000 + 700 * columbia.layers);
   assert.notEqual(battleId, old);
   assert.equal(h.lastTo('p_3', 'b.snap').columbia, undefined);
   assert.ok(m.handle(remote, fire(old)).error);

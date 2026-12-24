@@ -250,8 +250,12 @@ Each enemy is hit at most once, including multi-tile bosses. The renderer receiv
 | 1 | Allied operators regenerate 5% of max HP each second for 5 ticks. Only an absolute HP recovery ban blocks this | 淬羽赫默 raises the rate to 7% / 10% |
 | 2 | Apply 50% slow for 5 seconds | 多萝西 adds 1 second of bind |
 | 3 | Multiply DEF and RES by 0.7 for 5 seconds | 塞雷娅 gives a 40% cut / 50% for 7 seconds. 伊芙利特 adds 2 seconds |
-| 4 | Source-less true damage of 1000 × opening layers, credited to the shooter | 迷迭香 raises the coefficient to 1050 / 1100 |
-| 5 | Allied operators gain +30% ATK per 100 opening layers of the shooter for 10 seconds (250 layers grant +75%) | None |
+| 4 | Source-less true damage of 2000 + 700 × layers, credited to the shooter | 迷迭香 increases total damage by 5% / 10% |
+| 5 | Allied operators gain +30% ATK plus 2.5 percentage points per layer for 10 seconds (250 layers grant +655%) | None |
+
+The magazine preview and the hit use the same permanent layer count at the instant of firing.
+Layer gains do not replenish ammunition or change earlier buffs. In 联防 the magazine keeps its
+owner's carried layers, including for a remote helper.
 
 The power shell affects deployed operators at impact, including allies on a shared field. Its
 `atkPct` adds to Weapons Engineering. Equal hits refresh the timer. After a stronger hit expires,
@@ -2002,6 +2006,10 @@ server's digests (DESIGN §32.14.16). The match adds phase credits into its sing
 
 ### Community follow-up contracts (DESIGN §29)
 
+- Optional snapshot `columbiaAttack: [[unitId, atk, baseAtk, percent?, remaining?]]` carries the
+  live ATK of visible deployed operators hit by a power shell. The final two values identify
+  the strongest active bonus and its remaining seconds. After expiry, the three-value row keeps
+  the panel accurate while other modifiers change. It carries no shooter or magazine information.
 - Optional snapshot `bondTimers: [[unitId, [{ id, count, remaining }]]]` (#746, DESIGN §35.3) carries declared timed
   bond effects for living, deployed, visible allies. `remaining` is the next expiry, rounded upward to 0.1 seconds.
   `count` is the number of active instances. `shared/bondTimers.js` declares buff keys or an absolute deadline.

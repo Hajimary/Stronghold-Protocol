@@ -77,19 +77,21 @@ for (const lobbyVersion of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) test(
   assert.equal(await c.page.evaluate(() => globalThis.__SP_CONTENT__.state().version), lobbyVersion);
   const groups = await c.page.$$eval('.sw-co-members', sections =>
     sections.map(g => Array.from(g.querySelectorAll('summary'), e => e.textContent.trim())));
-  assert.deepEqual(groups.map(g => g.length), [14, 6]);
+  assert.deepEqual(groups.map(g => g.length), [15, 5]);
+  assert.ok(groups[0].some(label => label.includes('黑')));
+  assert.ok(!groups[1].some(label => label.includes('黑')));
   for (const name of ['异客', '缄默德克萨斯', '涤火杰西卡', '霜叶', '云迹', '霍尔海雅']) {
     assert.ok(!groups.flat().some(label => label.includes(name)), name);
   }
-  for (const [name, phrase] of [['杰克', '普通攻击'], ['麦哲伦', '重力弹']]) {
+  for (const [name, phrase] of [['杰克', '普通攻击'], ['黑', '武器工程'], ['麦哲伦', '重力弹']]) {
     const row = await c.page.evaluateHandle(name => {
       const entry = Array.from(document.querySelectorAll('.sw-co-members summary')).find(e => e.textContent.includes(name));
       entry.scrollIntoView({ block: 'center' });
       return entry;
     }, name);
     await row.click();
-    assert.ok(await row.evaluate((e, text) => e.parentElement.open
-      && [...e.parentElement.querySelectorAll('p')].filter(p => p.textContent.includes(text)).length === 2, phrase));
+    assert.ok(await row.evaluate((e, text, count) => e.parentElement.open
+      && [...e.parentElement.querySelectorAll('p')].filter(p => p.textContent.includes(text)).length === count, phrase, name === '黑' ? 1 : 2));
   }
   await c.click('.sw-tab', '装备报告');
   for (const name of ['简易通讯机', '寻呼模块', '人事部记录', '信标']) {

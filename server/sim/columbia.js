@@ -2,7 +2,7 @@
 // profile at battle start. A single mutable magazine may serve multiple 联防 fields.
 import { PROJECT_RATES as RATE } from '../../shared/columbiaProjects.js';
 import {
-  APHRIS, MAGALLAN, ATTACK_ROUND_SECONDS, attackRoundPercent, columbiaHitTiles, isColumbiaRound,
+  APHRIS, MAGALLAN, ATTACK_ROUND_SECONDS, attackRoundPercent, columbiaHitTiles, isColumbiaRound, supportDamage,
 } from '../../shared/columbiaAmmo.js';
 import { COLUMBIA_BOND as BOND } from '../../shared/columbiaRoster.js';
 import { Unit } from './units.js';
@@ -49,10 +49,20 @@ function eligible(battle, playerId, gun) {
   return battle.kind === 'unite' || gun === columbiaGun(battle, playerId);
 }
 
+// Only the potency follows permanent layer gains. Never refill a live magazine, change an
+// existing buff, or borrow a defender's layers for an external helper's shot.
+function shotProfile(battle, gun) {
+  const p = gun.profile;
+  if (battle.kind === 'unite') return p;
+  const layers = battle.getPlayer(gun.playerId)?.bonds?.[BOND]?.layers ?? p.layers;
+  return layers === p.layers ? p : { ...p, layers, damage: supportDamage(layers, p.rosmontis) };
+}
+
 /** Owner-only display. Free uses go first and are included in both ammo and capacity. */
 export function columbiaSnapshot(battle, playerId, gun = columbiaGun(battle, playerId)) {
   if (!eligible(battle, playerId, gun)) return null;
-  const { profile, ammo } = gun;
+  const { ammo } = gun;
+  const profile = shotProfile(battle, gun);
   return { ...profile, ammo, free: Math.max(0, profile.free - (profile.capacity - ammo)) };
 }
 
@@ -128,17 +138,21 @@ export function fireColumbia(battle, playerId, { kind, row, col } = {}, gun = co
       || !isColumbiaRound(kind) || !Number.isInteger(row) || !Number.isInteger(col)
       || !battle.grid.inRect(row, col)) return false;
   const keys = new Set(columbiaHitTiles(battle.rect, row, col).map(([r, c]) => r * COLS + c));
-  const p = gun.profile;
+  const p = shotProfile(battle, gun);
   gun.ammo--;
   battle.fx('columbia', { x: col, y: row, kind, playerId });
   if (kind === 1 || kind === 5) {
     for (const u of battle.allyUnits) {
       if (u.kind !== 'op' || !present(u) || !bodyInKeys(u, keys)) continue;
       if (kind === 1) healingRound(battle, u, p.heal);
-      else battle.applyStrongest(u, 'bond:columbia:attack', {
-        duration: ATTACK_ROUND_SECONDS, betweenTicks: true, value: attackRoundPercent(p.layers) / 100,
-        mods: atk => directMods({ atk }),
-      });
+      else {
+        battle.applyStrongest(u, 'bond:columbia:attack', {
+          duration: ATTACK_ROUND_SECONDS, betweenTicks: true, value: attackRoundPercent(p.layers) / 100,
+          mods: atk => directMods({ atk }),
+        });
+        // A streamed battle keeps showing the actual ATK after the bonus expires.
+        u.mem.columbiaAttackReadout = true;
+      }
     }
   } else {
     // Snapshot targets before settling damage. A split or summon on death is not a second hit.

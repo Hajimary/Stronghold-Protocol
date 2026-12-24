@@ -113,8 +113,9 @@ test('Columbia teammate upgrades, cancellation, 3×3 preview and confirmed impac
       assert.deepEqual(rounds.map(r => r.name), ['回血弹', '重力弹', '削弱弹', '支援弹', '力量弹']);
       assert.ok(rounds.every(r => r.visible));
       assert.equal(new Set(rounds.map(r => r.color)).size, 5);
-      assert.match(rounds[3].title, /351000/);
-      assert.equal(rounds[4].title, '攻击力 +105.3%，持续 10 秒');
+      assert.match(rounds[3].title, /247700/);
+      assert.equal(rounds[4].title, '攻击力 +907.5%（受层数影响） · 351 层 · 持续 10 秒');
+      assert.deepEqual(await page.$$eval('.co-round small', els => els.map(e => e.textContent)), ['247700', '+907.5%']);
       await page.waitForSelector('.mpop', { hidden: true });
       await page.evaluate(() => {
         const v = globalThis.__SP_VIEW__;

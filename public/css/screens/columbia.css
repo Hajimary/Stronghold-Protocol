@@ -61,9 +61,11 @@
   background: #071217f5; border: 1px solid #90b5c577; color: white;
   box-shadow: 0 2px 9px #0007; font-size: max(calc(.16 * var(--t)), 11px);
 }
-.co-ammo { bottom: max(.15rem, var(--sa-b, 0px)); touch-action: manipulation; }
+.co-ammo { bottom: max(.15rem, var(--sa-b, 0px)); touch-action: manipulation; align-items: stretch; }
+.co-round { display: grid; justify-items: center; gap: 2px; font-weight: inherit; }
+.co-round small { font-size: max(.14rem, 10px); line-height: 1; white-space: nowrap; color: inherit; }
 .co-ammo--raised { bottom: calc(max(.72rem, 32px, calc(36px * var(--sp-ui, 1))) + .43rem); }
-.co-magazine { display: grid; justify-items: center; padding: 0 .1rem; line-height: 1.12; color: #b8cbda; }
+.co-magazine { display: grid; place-content: center; justify-items: center; padding: 0 .1rem; line-height: 1.12; color: #b8cbda; }
 .co-magazine strong { font-size: max(.23rem, 14px); color: white; }
 .co-magazine small { color: var(--gold); font-size: max(.12rem, 9px); }
 .co-ammo > button {

@@ -1,8 +1,12 @@
 // Third period only. Apply after content verification and before freezing the data. The two
 // halves disagree on some chess ids, so the operator's charId identifies both forms.
-import { ATTACK_ROUND_PERCENT_PER_100_LAYERS, ATTACK_ROUND_SECONDS, supportDamagePerLayer } from './columbiaAmmo.js';
+import {
+  ATTACK_ROUND_BASE_PERCENT, ATTACK_ROUND_PERCENT_PER_LAYER, ATTACK_ROUND_SECONDS, SUPPORT_BASE_DAMAGE,
+  SUPPORT_DAMAGE_PER_LAYER, SUPPORT_PERCENT_PER_LAYER, supportBonusPercent,
+} from './columbiaAmmo.js';
 import { NASTI_LAYERS_PER_POINT } from './columbiaProjects.js';
 import { format as chinese } from './i18n.js';
+import { installSchwarz, localizeSchwarz } from './columbiaSchwarz.js';
 
 export const COLUMBIA_BOND = 'columbiaShip';
 const EFFECT = 'bondeffect_columbia';
@@ -13,12 +17,20 @@ function bondText(t) {
   const desc = [
     t('<在场3名不同【哥伦比亚】干员>解锁工程研发。每50层获得1工程点，可强化自己或队友的干员。'),
     t('<在场6名不同【哥伦比亚】干员>解锁开发协议。战斗开始时每100层获得1份战术弹药，五种弹药共用。在场干员可强化弹药，同名只取最高效果。协防时重置弹药，不再叠层。'),
-    t('命中选中地块及周围8格，共9格。回血弹使友方干员每秒回复5%最大生命值，重力弹使敌人减速50%，削弱弹使敌人防御力和法术抗性降低30%，均持续5秒。支援弹造成{n}×层数的真实伤害。',
-      { n: supportDamagePerLayer() }),
-    t('力量弹按发射者开战时的【哥伦比亚】层数强化友方干员，每100层攻击力+{n}%，不足100层的部分按比例计算，持续{s}秒。同强度刷新时间，不同强度取当前最高值。',
-      { n: ATTACK_ROUND_PERCENT_PER_100_LAYERS, s: ATTACK_ROUND_SECONDS }),
+    t('命中选中地块及周围8格，共9格。回血弹使友方干员每秒回复5%最大生命值，重力弹使敌人减速50%，削弱弹使敌人防御力和法术抗性降低30%，均持续5秒。'),
+    t('支援弹造成{base}点基础真实伤害，每层【哥伦比亚】额外增加基础伤害的{per}%。',
+      { base: SUPPORT_BASE_DAMAGE, per: SUPPORT_PERCENT_PER_LAYER }),
+    t('力量弹使友方干员攻击力+{base}%，每层【哥伦比亚】额外+{per}%，持续{s}秒。同强度刷新时间，不同强度取当前最高值。',
+      { base: ATTACK_ROUND_BASE_PERCENT, per: ATTACK_ROUND_PERCENT_PER_LAYER, s: ATTACK_ROUND_SECONDS }),
   ].join('\n');
-  return { name: t('哥伦比亚'), effectName: t('工程研发与开发协议'), desc, descRaw: desc, effectDesc: desc, effectDescRaw: desc };
+  // The handbook explains the formula. The match popup also resolves the two current
+  // values through the same blackboard parameters as other layer-dependent bonds.
+  const effectDescRaw = [
+    t('力量弹攻击力<@autochess.dgreen>+{atk}</><@ba.acrem>（受层数影响）</>', { atk: '{0:0.0%}' }),
+    t('支援弹真实伤害<@autochess.dgreen>{damage}</><@ba.acrem>（受层数影响，未计迷迭香）</>', { damage: '{1:0}' }),
+    desc,
+  ].join('\n');
+  return { name: t('哥伦比亚'), effectName: t('工程研发与开发协议'), desc, descRaw: desc, effectDesc: desc, effectDescRaw };
 }
 
 function bond(members, visibleMembers) {
@@ -28,7 +40,14 @@ function bond(members, visibleMembers) {
     maxCount: null, thresholdTemplate: 'count_threshold_upward', countMode: 'BOARD', countsHand: false,
     countsGoldenOnly: false, activeType: 'BATTLE', isActiveInDeck: false, noStack: false, weight: 10,
     maxInactiveBondCount: -1, layerMilestones: [], phaseType: 'PEOPLE_COUNT', phaseCounts: [3, 6],
-    effectId: EFFECT, effectDescParams: [], bb: {}, bbStr: {}, buffs: [], baseParams: [], perStackParams: [],
+    effectId: EFFECT, effectDescParams: [
+      { index: 0, format: '0.0%', base: 'power_base', perStack: 'power_per_stack' },
+      { index: 1, format: '0', base: 'support_base', perStack: 'support_per_stack' },
+    ],
+    bb: {
+      power_base: ATTACK_ROUND_BASE_PERCENT / 100, power_per_stack: ATTACK_ROUND_PERCENT_PER_LAYER / 100,
+      support_base: SUPPORT_BASE_DAMAGE, support_per_stack: SUPPORT_DAMAGE_PER_LAYER,
+    }, bbStr: {}, buffs: [], baseParams: [], perStackParams: [],
     members, visibleMembers, ...bondText(chinese),
   };
 }
@@ -36,8 +55,8 @@ function bond(members, visibleMembers) {
 function effect(b) {
   return {
     effectId: EFFECT, effectType: 'BOND', name: b.effectName, desc: b.effectDesc, descRaw: b.effectDescRaw,
-    displayThresholds: b.thresholds, effectDescParams: [], phaseType: b.phaseType, phaseCounts: b.phaseCounts,
-    counterType: 'NONE', continuedRound: -1, decoIconId: null, enemyPrice: 0, buffs: [], params: {}, skills: [],
+    displayThresholds: b.thresholds, effectDescParams: b.effectDescParams, phaseType: b.phaseType, phaseCounts: b.phaseCounts,
+    counterType: 'NONE', continuedRound: -1, decoIconId: null, enemyPrice: 0, buffs: [], params: b.bb, skills: [],
   };
 }
 
@@ -75,7 +94,7 @@ const traits = {
   char_264_f12yin: (t, k) => t('<在场时>自己研发的生命工程和防护工程效果+{n}%。', { n: k * 25 }),
   char_4230_mcnist: (t, k) => research(t, k === 2 ? 100 : 150),
   char_1031_slent2: (t, k) => t('回血弹每秒回复量提升至最大生命值的{n}%。', { n: k === 2 ? 10 : 7 }),
-  char_391_rosmon: (t, k) => t('支援弹的真实伤害提升至{n}×【哥伦比亚】层数。', { n: supportDamagePerLayer(k) }),
+  char_391_rosmon: (t, k) => t('支援弹的真实伤害提高{n}%。', { n: supportBonusPercent(k) }),
   char_202_demkni: (t, k) => k === 2
     ? t('削弱弹使敌人防御力和法术抗性降低50%，持续时间延长2秒。')
     : t('削弱弹使敌人防御力和法术抗性降低40%。'),
@@ -113,6 +132,7 @@ const withBond = rec => [COLUMBIA_BOND, ...rec.bonds.filter(id => id !== COLUMBI
 export function applyColumbiaRoster(data) {
   if (!versions.has(data.config?.version?.id) || !data.bonds || data.bonds[COLUMBIA_BOND] || !data.chess || !data.garrisons) return;
   const chess = { ...data.chess }, garrisons = { ...data.garrisons };
+  installSchwarz(data, chess);
   const members = [], visibleMembers = [];
   for (const rec of Object.values(chess)) {
     if (rec.isDiy || !Object.hasOwn(traits, rec.charId)) continue;
@@ -171,7 +191,8 @@ export function installColumbiaFiles(values) {
   }
 }
 
-export function localizeColumbia(name, records, t) {
+export function localizeColumbia(name, records, t, getBackups = null) {
+  if (name === 'chess') return localizeSchwarz(records, getBackups);
   if (name === 'bonds' && records?.[COLUMBIA_BOND]) {
     return { ...records, [COLUMBIA_BOND]: { ...records[COLUMBIA_BOND], ...bondText(t) } };
   }

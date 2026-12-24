@@ -40,6 +40,7 @@ import { bondEffectRecord } from './bondEffect.js';
 import { data } from '../data.js';
 import { t, tParts, tName } from '../../../shared/i18n.js';
 import { KNIGHT_BOND, LAST_KNIGHT } from '../../../shared/lastKnight.js';
+import { COLUMBIA_BOND } from '../../../shared/columbiaRoster.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
 
@@ -349,7 +350,7 @@ export function BondPopup({ bondId, entry, priv, bandId = priv?.bandId, banned =
   <div class="bpop__body">
   ${coreAbsent ? html`<p class="bpop__off" role="note">${briefingBondTip(b.name, 'off', 0, true)}</p>` : modeOff ? html`<p class="bpop__off" role="note">${t('本模式下该盟约不会激活（其干员仍可能因所属的其他盟约出现）')}</p>` : null}
     <section class="bpop__sec">
-      <${RichText} as="p" text=${popupEffect(b, total, bandId)} class="bpop__desc" />
+      <${RichText} as="p" text=${popupEffect(b, bondId === COLUMBIA_BOND ? layers : total, bandId)} class="bpop__desc" />
     </section>
     <section class="bpop__sec">
       ${harmony ? (harmonyBy.length

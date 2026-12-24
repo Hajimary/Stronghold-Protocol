@@ -91,8 +91,10 @@ const ROUNDS = [
   { name: N_('重力弹'), color: 0xc3a5ff, desc: a => t('减速 {n}%，持续 {s} 秒', { n: Math.round(a.slow * 100), s: a.slowDuration })
     + (a.bind ? ' · ' + t('束缚 {s} 秒', { s: a.bind }) : '') },
   { name: N_('削弱弹'), color: 0xffc15c, desc: a => t('防御与法抗 −{n}%，持续 {s} 秒', { n: Math.round(a.weaken * 100), s: a.weakenDuration }) },
-  { name: N_('支援弹'), color: 0xff8073, desc: a => t('{n} 真实伤害', { n: a.damage }) },
-  { name: N_('力量弹'), color: 0x6eccff, desc: a => t('攻击力 +{n}%，持续 {s} 秒', { n: attackRoundPercent(a.layers), s: ATTACK_ROUND_SECONDS }) },
+  { name: N_('支援弹'), color: 0xff8073, value: a => a.damage, desc: a => t('{n} 真实伤害', { n: a.damage }) },
+  { name: N_('力量弹'), color: 0x6eccff, value: a => '+' + attackRoundPercent(a.layers) + '%',
+    desc: a => t('攻击力 +{n}%（受层数影响） · {layers} 层 · 持续 {s} 秒',
+      { n: attackRoundPercent(a.layers), layers: a.layers, s: ATTACK_ROUND_SECONDS }) },
 ];
 
 export function magazine(field, snap) {
@@ -235,10 +237,11 @@ export function ColumbiaBar({ control, united, helping }) {
       <strong class="num">${ammo.ammo}/${ammo.capacity}</strong>
       ${ammo.free > 0 ? html`<small>${t('含免费 {n}', { n: ammo.free })}</small>` : null}
     </div>
-    ${ROUNDS.map(({ name, color, desc }, i) => html`<button type="button" key=${i} disabled=${!ready} aria-pressed=${kind === i + 1}
+    ${ROUNDS.map(({ name, color, desc, value }, i) => html`<button type="button" key=${i} disabled=${!ready} aria-pressed=${kind === i + 1}
       style=${{ '--round': '#' + color.toString(16) }} title=${desc(ammo)} aria-keyshortcuts=${String(i + 1)}
       onClick=${() => kind === i + 1 ? cancel() : select(i + 1)}>
-      <kbd>${i + 1}</kbd><span>${t(name)}</span></button>`)}
+      <kbd>${i + 1}</kbd><b class="co-round"><span>${t(name)}</span>
+        ${value ? html`<small class="num">${value(ammo)}</small>` : null}</b></button>`)}
     ${kind ? html`<div class="co-aim-hint" role="status">
       <span>${selected.desc(ammo)}<small>${t('影响瞄准地块及周围 8 格')}</small></span>
       ${control.touchTile ? html`<button class="co-fire" type="button" onClick=${() => control.fire(...control.touchTile)}>${t('发射')}</button>` : null}

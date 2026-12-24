@@ -859,6 +859,11 @@ Writes (validated, never throw on bad input; funds and available stock stay non-
 
 ### 2.5 Items: consume-on-equip and Arts
 
+In the third period, `shared/columbiaSchwarz.js` composes both ranks of 黑 from her existing
+backup forms and the tier-3 economy before the roster is indexed. She counts only for Columbia,
+keeps her 20% Weapons Engineering bonus, and uses the usual preset skill and module selectors.
+The DIY roster omits her so old picks are filtered by normal per-slot validation.
+
 In the third period, `shared/columbiaRoster.js` puts Columbia first on each native member
 including DIY and elite forms (§37.510). For 简易通讯机, 寻呼模块 and 人事部记录 only,
 `firstRecruitBond` also recognizes a morph-granted Columbia membership. Both grants of an

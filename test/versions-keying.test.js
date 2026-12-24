@@ -130,9 +130,10 @@ const EXPECT = Object.freeze({
     cells: ['chess_item_5_08_e_a'],
   },
   // Both regulation seasons include the Bellone variants, borrowing the Vigil tier and Demetr charId kits.
+  // Schwarz uses her existing charId kit in tier 3 and no longer occupies a DIY pick (§37.511).
   // 规程·序列Ⅰ: every operator has its kit (PENDING_KIT_CHARS is empty); the 10 owned 自选 picks borrow their tier kits
   'data/versions/act3autochess-v3_1': {
-    kits: { own: 3, tier: 67, op: 75, pending: 0 }, diy: { kitted: 68, generic: 3, pending: 0 }, standIns: { kitted: 112, generic: 22 },
+    kits: { own: 3, tier: 67, op: 76, pending: 0 }, diy: { kitted: 67, generic: 3, pending: 0 }, standIns: { kitted: 112, generic: 22 },
     // its items reuse few 盟约 effects (24 records, 13 handlers): no meta override binds, no 突变细胞.
     // 终极维式重锤's hammer_1..5 are the five special hammers; battle parts also cover the regulation buff hooks.
     items: 24, handlers: 13, battleEffect: 88,
@@ -142,7 +143,7 @@ const EXPECT = Object.freeze({
   // 规程·序列Ⅱ: 镜匠 is one more charId kit. 瑰盐, 凯瑟琳 and 诗怀雅 keep a tier kit, so the tier count is one higher
   // and the charId-kit count stays. 莫菲丝 has op-morphs.js (PENDING_NEW_DIY_CHARS is empty).
   'data/versions/act3autochess-v3_1_1': {
-    kits: { own: 3, tier: 68, op: 75, pending: 0 }, diy: { kitted: 69, generic: 3, pending: 0 }, standIns: { kitted: 112, generic: 22 },
+    kits: { own: 3, tier: 68, op: 76, pending: 0 }, diy: { kitted: 68, generic: 3, pending: 0 }, standIns: { kitted: 112, generic: 22 },
     items: 24, handlers: 13, battleEffect: 88,
     hammers: ['chess_item_4_05_e', 'chess_item_3_08_e', 'chess_item_3_09_e', 'chess_item_2_03_e', 'chess_item_5_07_e'],
     meta: { dispatchTicket: [], pager: [], pointer: [], customerBounty: [], scroll: [], customerDestroy: [], cauldron: [] }, cells: [],

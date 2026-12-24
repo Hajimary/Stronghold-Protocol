@@ -187,9 +187,22 @@ export function liveStat(live, key, fallback, fmt = fmtNum) {
   return { v: fmt(cur), tone, sub, title: base != null ? t('基础 {v}', { v: fmt(base) }) : undefined };
 }
 
+/** Server battles stream ATK only for 力量弹 recipients. Keep normal stats and HP fallbacks for everything else. */
+export function selectedColumbiaAttack(snap, field, unitId) {
+  if (!snap?.columbiaAttack || !field?.fieldId || field.fieldId !== snap.fieldId || unitId == null
+      || (field.battleId && snap.battleId && field.battleId !== snap.battleId)
+      || !snap.units?.some(u => u[0] === unitId && u[3] > 0)) return null;
+  const row = snap.columbiaAttack.find(entry => entry[0] === unitId);
+  if (!row) return null;
+  const [, atk, base, percent, seconds] = row;
+  return { src: 'battle', atk, base: { atk: base }, attackOnly: true,
+    columbiaAttack: percent > 0 && seconds > 0 ? { percent, seconds } : null };
+}
+
 /** The tag of a live stats block: 实时 (battle) / 开战时 (the prep preview). */
 function LiveTag({ live }) {
   if (!live) return null;
+  if (live.attackOnly) return html`<span class="dstats__tag is-battle">${t('攻击')} · ${t('实时')}</span>`;
   const battle = live.src === 'battle';
   return html`<span class=${cx('dstats__tag', battle && 'is-battle')} title=${battle ? t('当前作战中的实时数值（绿色为增益，红色为减益）')
     : t('下一场作战开始时的数值：已计入装备、盟约层数、特质、策略与机变效果（不含技能与作战中的临时效果）')}>${battle ? t('实时') : t('开战时')}</span>`;
@@ -398,7 +411,7 @@ export function chessStatsBlock({ rec, chess, live = null }) {
     blockCnt: liveStat(live, 'blockCnt', s.blockCnt, (v) => String(v)),
   };
   return html`
-    <div key="stats" class=${cx('dstats-wrap', live && 'is-live')} data-live=${live ? live.src || 'prep' : undefined}>
+    <div key="stats" class=${cx('dstats-wrap', live && 'is-live', live?.attackOnly && 'is-attack-only')} data-live=${live ? live.src || 'prep' : undefined}>
       <div class="dstats">
         <${LiveTag} live=${live} />
         <${Stat} k=${t('生命上限')} ...${st.maxHp} />
@@ -411,6 +424,8 @@ export function chessStatsBlock({ rec, chess, live = null }) {
         <${Stat} k=${t('再部署')} v=${s.respawnTime != null ? `${s.respawnTime}s` : '—'} />
       </div>
       <div class="drange"><span class="dstat__k">${t('攻击范围')}</span><${RangeGrid} grid=${cardRangeGrid(live, rec, chess)} /></div>
+      ${live?.columbiaAttack ? html`<div class="dcolumbia-attack num">${t('力量弹 +{n}%（受层数影响） · 剩余 {s} 秒',
+        { n: live.columbiaAttack.percent, s: live.columbiaAttack.seconds.toFixed(1) })}</div>` : null}
     </div>`;
 }
 
