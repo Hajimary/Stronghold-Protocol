@@ -6,8 +6,9 @@ import { canRestart, restartCombat } from './adminRestart.js';
 import { editWave, inspectWave } from './adminWave.js';
 import { editBounties, inspectBounties } from './adminBounty.js';
 import { canEditFollowers, editFollowers, inspectFollowers } from './adminFollowers.js';
+import { canEditShop, editShop, inspectShop } from './adminShop.js';
 
-const sections = ['wave', 'bounty', 'followers'];
+const sections = ['wave', 'bounty', 'followers', 'shop'];
 
 // A restart changes the fight for the whole room without changing its round or phase.
 // Invalidate old editors for all seats together. A new Match always starts at revision zero.
@@ -24,12 +25,12 @@ function apply(m, ps, op, mode, revision) {
     // Future plans leave the current field and every pending player choice alone.
     const result = mode === 'wave' ? editWave(m, ps, op)
       : mode === 'bounty' ? editBounties(m, op)
-      : mode === 'followers' ? editFollowers(ps, op) : editInventory(ps, op, true);
+      : mode === 'followers' ? editFollowers(ps, op)
+      : mode === 'shop' ? editShop(ps, op) : editInventory(ps, op, true);
     if (!result.ok) return result;
     revisions.set(m, revision + 1);
     // The test input journal does not contain privileged HTTP commands.
     if (m.test) m.testReplayable = false;
-    if (mode === 'wave' || mode === 'followers') return result;
     if (mode === 'bounty') {
       // A pending player click may arrive before the next throttled public frame.
       if (op.round === m.round && m.phase === PHASE.SP_DRAFT) m.flush(true);
@@ -79,6 +80,9 @@ export function handleAdminMatch(m, playerId, request) {
     })}`);
     if (!result.ok) return result;
   }
+  if (request.section === 'shop') return {
+    ok: true, phase: m.phase, round: m.round, revision: revisions.get(m) ?? 0, shop: inspectShop(ps),
+  };
   if (request.section === 'followers') return {
     ok: true, phase: m.phase, round: m.round, revision: revisions.get(m) ?? 0, followers: inspectFollowers(ps),
   };
@@ -91,6 +95,6 @@ export function handleAdminMatch(m, playerId, request) {
   };
   return {
     ok: true, phase: m.phase, round: m.round, mode: editMode(m, ps),
-    revision: revisions.get(m) ?? 0, canEditFollowers: canEditFollowers(ps), ...inspectInventory(ps),
+    revision: revisions.get(m) ?? 0, canEditFollowers: canEditFollowers(ps), canEditShop: canEditShop(ps), ...inspectInventory(ps),
   };
 }

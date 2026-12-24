@@ -42,6 +42,10 @@ room host status and test-mode commands confer no authority here.
 The editor reports the result to the administrator. An inventory edit sends no administrative
 `m.toast` to any seat, including when the edit restarts combat. Normal state updates still apply.
 
+With `section: "shop"`, only the moderator gets the pending positions and the target's shop catalogue.
+Writes include the displayed shop level and refresh sequence in addition to the match revision (META §1.4d).
+The plan never enters a player frame, including on reconnect. Only the resulting offers appear on refresh.
+
 With `section: "wave"`, the same endpoint returns the next wave, legal enemies and routes, and the difficulty
 curve. Send `op.kind: "wave"`, `scope` (player or room) and `action` (save with rows and scale, or reset).
 The round and revision must still match. A phase transition within the round leaves the draft valid.

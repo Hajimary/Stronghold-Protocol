@@ -1,4 +1,13 @@
 {
+  "{name}（暂不可选）": "{name} (unavailable)",
+  "请更换暂不可选的商品或恢复随机。": "Replace unavailable offers or reset them to random.",
+  "下次手动刷新或回合刷新时生效一次。冻结保留的格子顺延，缺货时随机抽取。": "Applies once on the next manual or round refresh. Frozen slots carry over until they refresh. Out-of-stock picks roll at random.",
+  "下次商店刷新": "Next shop refresh",
+  "{cost} 声望": "{cost} Renown",
+  "商店已变化，请重新加载后再编辑。": "The shop has changed. Reload it before editing.",
+  "重新加载": "Reload",
+  "未指定的格子按原规则刷新。标价不含临时折扣。": "Unassigned slots refresh as usual. Prices exclude temporary discounts.",
+  "当前没有可编辑的商店。": "There is no shop to edit right now.",
   "每级基础 {value}": "Base {value}/level",
   "工程支援": "R&D support",
   "队友为你的全体干员提供以下工程加成。": "Your allies granted these upgrades to all your operators.",

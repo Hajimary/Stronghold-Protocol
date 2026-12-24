@@ -145,6 +145,9 @@ export class SharedPool {
     return out;
   }
 
+  /** Preview the same choices as roll() without sampling or reserving copies. */
+  eligibleIds(opts = {}) { return this._eligible(opts).map(([id]) => id); }
+
   /**
    * Copy-weighted roll: one copy uniformly among remaining copies of eligible chess. Returns a base id or null.
    * @param {Function} rng

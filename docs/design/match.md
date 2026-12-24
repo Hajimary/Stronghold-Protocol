@@ -576,6 +576,16 @@ so that grants do not run twice. Restore opening boss LP and damage accounting b
 A solo pause remains paused. A settled field is closed to writes. Inventory changes cannot be queued.
 Successful writes advance a match-wide revision and invalidate test replay when applicable.
 
+**Next shop (§37.509).** A moderator can pin a subset of the selected human player's next shop.
+The seat's current level, roster, exclusions, shared stock and personal market determine the choices.
+Saving leaves the displayed row, currency and inventory alone. An empty plan cancels all pins.
+[ASSUMED] The first successful ordinary manual roll (including free rolls) or round opening uses
+each fresh pin once. A retained frozen card defers its pin. Command rows, external recruitment
+and scripted test shops leave the plan pending. Roll normally first so untouched positions retain
+their effects and the shared random sequence stays intact. A legal pin takes priority in its slot.
+If a pick has become unavailable, keep that slot's normal result. Last Knight moves an existing
+copy to the pinned position when necessary to preserve uniqueness. See META §1.4d.
+
 **Next wave (§37.477).** The separate wave editor always targets round R+1. Inspection clones the wave RNG.
 Saving validates the entire batch against that difficulty, including flight type, scripted routes, last spawn time,
 and both solo and paired boss layouts. The selected round supplies the base scaling. Multiply HP, ATK, DEF, RES

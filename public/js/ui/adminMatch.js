@@ -10,8 +10,9 @@ import { toast } from './toasts.js';
 import { AdminWave } from './adminWave.js';
 import { AdminBounty } from './adminBounty.js';
 import { AdminFollowers } from './adminFollowers.js';
+import { AdminShop } from './adminShop.js';
 
-const editors = { wave: AdminWave, bounty: AdminBounty, followers: AdminFollowers };
+const editors = { wave: AdminWave, bounty: AdminBounty, followers: AdminFollowers, shop: AdminShop };
 
 const AREAS = { board: N_('在场'), hand: N_('整备区'), temp: N_('临时整备区'), equipped: N_('已装备') };
 const ACTIONS = {
@@ -218,6 +219,8 @@ export function AdminMatch({ room: initialRoom, code, playerId, phase, round, on
         onClick=${() => setEditor('wave')}>${t('编辑下一波')}<//>` : null}
       ${player ? html`<${Button} size="sm" icon="edit" disabled=${busy}
         onClick=${() => setEditor('bounty')}>${t('编辑悬赏')}<//>` : null}
+      ${player && view?.canEditShop ? html`<${Button} size="sm" icon="edit" class="am-shop" disabled=${busy || !!error}
+        onClick=${() => setEditor('shop')}>${t('下次商店刷新')}<//>` : null}
       ${player && view?.canEditFollowers ? html`<${Button} size="sm" icon="edit" disabled=${busy}
         onClick=${() => setEditor('followers')}>${t('追随者们')}<//>` : null}
       <${Button} size="sm" icon="refresh" loading=${busy} onClick=${() => execute()}>${t('刷新')}<//>

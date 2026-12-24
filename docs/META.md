@@ -390,6 +390,22 @@ determines each available command's unlocked level. The plan applies once to the
 `skill_change_2` pair. A newly ineligible slot falls back to a normal draw. The player resolves the
 offer through `g.commandChoice` as usual (§37.505).
 
+### 1.4d Administrator shop edits
+
+When `canEditShop` is true, use `section: 'shop'` on the same administrator endpoint. The response includes
+`shop` with the seat's `level`, `refreshSeq`, `layout`, `frozen`, `knight`, pending `slots`, names of currently
+`unavailable` picks by position, and the `chess` and `items` catalogues with base prices and currencies.
+Write the returned round, phase and revision with e.g.
+`op: { kind: 'shop', level: 1, refreshSeq: 1, slots: [null, 'chess_char_1_13_a', null, null] }`
+for a three-operator, one-item shop where that operator is available. All slots must be present.
+Use `null` for an ordinary roll. A new save replaces this player's whole plan. A level change or
+intervening refresh invalidates the editor even within one phase. Prices come from the server.
+
+`server/match/adminShop.js` stores the two groups of positions separately on a per-seat basis.
+A later upgrade preserves item indices relative to the item section. Recheck each pick when the
+slot refreshes. Preparing a plan consumes no stock or randomness. Purchases use normal prices,
+currency, discounts and copy accounting. No administrative notification is sent to the player.
+
 ### 1.5 AI player (bot.js)
 
 The synchronous prep orchestrator lives in `server/match/botPrep.js`. `bot.js` binds its existing actions through
