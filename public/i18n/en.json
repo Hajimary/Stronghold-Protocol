@@ -26,6 +26,7 @@
   "重力弹额外束缚敌人1秒。": "Gravity shells also Bind enemies for 1s.",
   "削弱弹持续时间额外延长2秒。": "Weakening shells last an additional 2s.",
   "重力弹命中敌人时，【哥伦比亚】层数+{n}（每发计一次，每回合至多叠加{cap}层）。": "When a gravity shell hits an enemy, [Columbia] gains {n} stacks, once per shot and up to {cap} per round.",
+  "持有时，【哥伦比亚】永久层数每满{n}层，额外获得1工程点，计入获得前的层数。整备区生效，同名只计一次，出售最后一名时收回。": "While owned, gain 1 extra Engineering Point per {n} permanent [Columbia] stacks, including stacks gained before recruitment. Works on the bench. Duplicate copies do not stack. Selling the last copy removes the bonus.",
   "持有期间【哥伦比亚】每累计获得{n}层，额外获得1工程点。整备区生效，同名只计一次，不追溯，出售后撤回奖励。": "While owned, gain 1 extra Engineering Point for every {n} new [Columbia] stacks. Works on the bench. Duplicate copies do not stack. Selling the last copy removes the bonus.",
   "持续叠加": "Stack gain",
   "自选编队：使用所选技能与模组，拥有哥伦比亚特质": "Custom squad with selected skill, module and Columbia trait",

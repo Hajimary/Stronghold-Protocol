@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getVersionData } from '../../server/data.js';
+import { editInventory } from '../../server/match/adminInventory.js';
 import { planUnite } from '../../server/match/unite.js';
 import { restartCombat } from '../../server/match/adminRestart.js';
 import { setGameData } from '../../server/sim/content/support/index.js';
@@ -77,7 +78,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     }
   });
 
-  test(version + ' bench research starts on acquisition, shares one counter per name and unwinds overspending on sale', t => {
+  test(version + ' Nasti counts earlier layers on the bench while Mechanist counts only new gains', t => {
     const h = setup(t, version);
     const [ps, peer] = h.m.order;
     const view = () => ps.privateView().columbia;
@@ -88,21 +89,25 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     const a = put(ps, '机械师');
     const n = ps.acquireChess(slot);
     assert.ok(n);
-    assert.deepEqual(view().bonus, { mechanist: 0, nasti: 0 });
-    ps.addLayers(bond, 99);
+    assert.deepEqual(view().bonus, { mechanist: 0, nasti: 1 });
+    ps.addLayers(bond, 29);
+    assert.equal(view().bonus.nasti, 1);
+    ps.addLayers(bond, 1);
+    assert.equal(view().bonus.nasti, 2);
+    ps.addLayers(bond, 69);
     const b = put(ps, '机械师');
     ps.addLayers(bond, 1);
-    assert.deepEqual(view().bonus, { mechanist: 0, nasti: 1 });
+    assert.deepEqual(view().bonus, { mechanist: 0, nasti: 2 });
     ps.addLayers(bond, 50);
-    assert.deepEqual(view().bonus, { mechanist: 1, nasti: 1 });
-    assert.equal(view().points, 8);
+    assert.deepEqual(view().bonus, { mechanist: 1, nasti: 3 });
+    assert.equal(view().points, 10);
     assert.ok(ps.sell(a.uid).ok);
-    assert.equal(view().points, 8);
+    assert.equal(view().points, 10);
     for (let i = 0; i < 6; i++) assert.ok(cmd('atk').ok);
     assert.ok(cmd('sp', ps).ok);
-    assert.ok(cmd('hp').ok);
+    for (let i = 0; i < 3; i++) assert.ok(cmd('hp').ok);
     assert.ok(cmd('hp').error);
-    assert.equal(peer.battleInput().columbia.engineering.hp, 1);
+    assert.equal(peer.battleInput().columbia.engineering.hp, 3);
     assert.ok(ps.sell(n.uid).ok);
     assert.equal(view().points, 7);
     assert.equal(view().spent, 7);
@@ -111,10 +116,68 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     assert.equal(view().spent, 6);
     assert.equal(ps.battleInput().columbia, undefined);
     assert.ok(ps.acquireChess(slot));
-    assert.equal(view().bonus.nasti, 0);
+    assert.equal(view().bonus.nasti, 3);
     ps.addLayers(bond, 100);
-    assert.equal(view().bonus.nasti, 1);
+    assert.equal(view().bonus.nasti, 4);
     assert.equal(view().spent, 6);
+  });
+
+  test(version + ' Nasti uses permanent layers once across copies, promotions, admin edits and reacquisition', t => {
+    const h = setup(t, version);
+    const [ps] = h.m.order;
+    const view = () => ps.privateView().columbia;
+    const setLayers = layers => assert.ok(editInventory(ps, { kind: 'bond', id: bond, layers }, true).ok);
+    light(ps, 3);
+    setLayers(99);
+    ps.tempLayers = { [bond]: 201 };
+    ps.pendingLayerGains = { [bond]: 200 };
+    const first = ps.acquireChess(slot);
+    assert.equal(view().bonus.nasti, 0);
+    setLayers(100);
+    assert.equal(view().bonus.nasti, 1);
+    setLayers(399);
+    const second = ps.acquireChess(slot);
+    assert.equal(view().bonus.nasti, 3);
+    assert.ok(ps.sell(first.uid).ok);
+    assert.equal(view().bonus.nasti, 3);
+    ps.promote(second);
+    assert.ok(ps.gd.chess(second.id).isGolden);
+    ps.recompute();
+    h.m.onDisconnect(ps.playerId);
+    h.m.onReconnect(ps.playerId);
+    assert.equal(view().bonus.nasti, 3);
+    setLayers(999);
+    assert.equal(view().bonus.nasti, 9);
+    assert.equal(view().points, 28);
+    setLayers(199);
+    assert.equal(view().bonus.nasti, 1);
+    assert.ok(ps.sell(second.uid).ok);
+    assert.equal(view().bonus.nasti, 0);
+    setLayers(300);
+    assert.ok(ps.acquireChess(slot));
+    assert.equal(view().bonus.nasti, 3);
+  });
+
+  test(version + ' selling Nasti sends the restored engineering levels to a teammate immediately', t => {
+    const h = setup(t, version);
+    const [ps, peer] = h.m.order;
+    const invest = () => assert.ok(h.m.handle(ps.playerId, engineer(peer.playerId, 'atk')).ok);
+    const received = () => {
+      h.m.flush(true);
+      return h.lastTo(peer.playerId, 'm.private').columbia.effective[peer.playerId].atk;
+    };
+    light(ps, 3);
+    ps.addLayers(bond, 300);
+    for (let i = 0; i < 6; i++) invest();
+    const nasti = ps.acquireChess(slot);
+    for (let i = 0; i < 3; i++) invest();
+    assert.equal(received(), 9);
+    assert.ok(ps.sell(nasti.uid).ok);
+    assert.equal(received(), 6);
+    assert.equal(peer.battleInput().columbia.engineering.atk, 6);
+    assert.ok(ps.acquireChess(slot));
+    assert.equal(ps.privateView().columbia.spent, 6);
+    assert.equal(received(), 6);
   });
 }
 

@@ -769,6 +769,10 @@ dispatch as the original traits. A second independent row lets 塞雷娅 copy th
 effect along with the original one. 涤火杰西卡 retains only her original equipment-based grant to
 维多利亚 and 坚守. Existing self-bond effects follow each operator’s current memberships.
 
+Nasti's Columbia bonus uses the permanent layer balance at every roster update, including layers
+earned before acquisition. Mechanist tracks gains while owned separately. The last copy's removal
+reclaims unspent points first, then the most recent excess investments across all recipients.
+
 At prep start 铃兰 targets the operator one step ahead in her facing direction. Her elite
 `SERVER_TRIGGER_FRONT_COUNT` with `bbStr.event = SERVER_GAIN` dispatches that operator's gain effects
 twice, resolving 投资人 and any state changes separately each time. An empty tile or a target without

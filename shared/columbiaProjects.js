@@ -1,3 +1,4 @@
+export const NASTI_LAYERS_PER_POINT = 100;
 // Team-wide caps are per recipient. The investment itself belongs to its donor.
 export const PROJECT_CAPS = Object.freeze({ redeploy: 6, hp: 10, atk: 10, sp: 5, def: 10, aspd: 10 });
 // Per-level change, in displayed percentage points or flat stat units. Both the

@@ -63,13 +63,15 @@ test('Columbia teammate upgrades, shared-field aim, cancellation, confirmed impa
       await page.goto(`http://127.0.0.1:${server.port}/dev/game-mock.html?shot=1&phase=PREP&render=${kind}`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(k => globalThis.__SP_VIEW__?.kind === k, {}, kind);
       await page.evaluate(caps => globalThis.__MOCK__.mutate(s => {
-        s.priv.columbia = { active: true, layers: 200, points: 5, spent: 1, bonus: { nasti: 1 },
+        s.priv.columbia = { active: true, layers: 200, points: 6, spent: 1, bonus: { nasti: 2 },
           allocations: { ai_2: { atk: 1 } }, levels: { ai_2: { atk: 1, hp: 10 } }, effective: { ai_2: { atk: 1.2, hp: 10 } }, caps };
       }), PROJECT_CAPS);
       const requests = () => page.evaluate(() => globalThis.__MOCK__.S().requests.filter(([k]) => k.startsWith('g.columbia')));
       await page.click('.co-open');
       await page.waitForSelector('.co-panel');
       await page.evaluate(() => Promise.all(document.querySelector('.co-panel').getAnimations().map(a => a.finished)));
+      assert.equal(await page.$eval('.co-status .num', el => el.textContent), '5');
+      assert.match(await page.$eval('.co-bonus', el => el.textContent), /娜斯提 \+2/);
       await page.click('.co-players button:nth-child(2)');
       const add = id => '.co-project[data-project="' + id + '"] button:last-child';
       assert.equal(await page.$eval(add('hp'), el => el.disabled), true);

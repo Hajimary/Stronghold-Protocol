@@ -1,8 +1,8 @@
-// Columbia's permanent research ledger. Progress is earned from positive changes to permanent
-// layers, never from the temporary combat display. Previews and private views are read-only.
+// Columbia engineering uses permanent layers only. Nasti counts the whole balance,
+// Mechanist counts positive changes while owned. Previews and private views are read-only.
 import { COLUMBIA_BOND as BOND } from '../../shared/columbiaRoster.js';
 import { APHRIS, columbiaAmmo } from '../../shared/columbiaAmmo.js';
-import { PROJECT_CAPS, isProject } from '../../shared/columbiaProjects.js';
+import { NASTI_LAYERS_PER_POINT, PROJECT_CAPS, isProject } from '../../shared/columbiaProjects.js';
 import { ERR } from '../../shared/constants.js';
 import { OK, fail } from './player/common.js';
 
@@ -36,16 +36,11 @@ function multipliers(ps) {
     aspd: rank(ops, APHRIS) ? 1.2 : 1, redeploy: 1 };
 }
 
-// Integer thirds of a percent keep the unfinished fraction on promotion. This avoids re-pricing
-// all previously earned layers at the new rate. One same-name source, even across a 3:1 merge.
-function updateSource(state, name, owned, progress) {
-  if (!owned) { delete state[name]; return; }
-  const prev = state[name];
-  state[name] = (prev ?? 0) + (prev == null ? 0 : progress);
-}
-
 function bonus(state) {
-  return { mechanist: Math.floor((state.mechanist || 0) / 300), nasti: Math.floor((state.nasti || 0) / 300) };
+  return {
+    mechanist: Math.floor((state.mechanist || 0) / 300),
+    nasti: state.hasNasti ? Math.floor(state.layers / NASTI_LAYERS_PER_POINT) : 0,
+  };
 }
 
 function budget(state) {
@@ -76,15 +71,21 @@ export function syncColumbia(ps) {
     if (op?.charId === NASTI) nasti = true;
     return nasti && mech === 2;
   });
-  updateSource(state, 'mechanist', mech, gained * (mech === 2 ? 3 : 2));
-  updateSource(state, 'nasti', nasti, gained * 3);
+  state.hasNasti = nasti;
+  // Mechanist keeps fractional progress on promotion. Only gains after acquisition count.
+  if (!mech) delete state.mechanist;
+  else if (state.mechanist == null) state.mechanist = 0;
+  else state.mechanist += gained * (mech === 2 ? 3 : 2);
   // Removing the last copy first uses up unspent points, then unwinds newest investments.
   // Retain the exact order even across different projects and target seats.
   if (state.spent.length) {
-    state.spent.length = Math.min(state.spent.length, budget(state));
+    const previous = state.spent.length;
+    state.spent.length = Math.min(previous, budget(state));
     const rates = enabled(ps) ? multipliers(ps) : null;
-    const key = JSON.stringify([state.spent.length, rates]);
-    if (key !== state.key) notifyTeam(ps.m);
+    // engineer() can spend newly available points between two roster recomputations.
+    // Even if the total returns to the previous roster's level, the team saw those increases.
+    const key = JSON.stringify(rates);
+    if (state.spent.length !== previous || key !== state.key) notifyTeam(ps.m);
     state.key = key;
   }
 }

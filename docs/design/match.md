@@ -184,11 +184,12 @@ below tier 1 and can still be refunded. An eliminated target frees its donors' p
 tracks the order of investments separately per donor. On loss of funding it consumes unallocated
 points first, undoing only the newest excess allocations.
 
-While owned, including on the bench, Nasti earns one additional point per 100 new layers. Mechanist
-earns one per 150 (elite 100). Each name contributes once regardless of duplicate copies, with the
-best rank setting the rate on new gains. Promotion preserves the fraction already earned. Losing
-the final copy removes its points and progress. A new copy starts at zero. Recomputing, reactivating
-or reconnecting cannot multiply a gain. The permanent ledger excludes temporary and pending gains.
+While owned, including on the bench, Nasti grants one additional point per full 100 permanent
+layers, including layers earned before recruitment. Reacquisition uses the current total. Mechanist
+only counts new layers while owned, one point per 150 (elite 100). Promotion preserves fractional
+progress. Each name contributes once. Losing the final copy removes its bonus and resets any
+Mechanist progress. Teammates receive corrected project levels when investments are rolled back.
+Temporary and pending layers are excluded.
 
 [ASSUMED] Target caps across all donors, in order, are 6/10/10/5/10/10 for redeploy time (−5%),
 max HP (+10%), ATK (+5%), SP (+0.1/s), DEF (+10%) and ASPD (+5) per point. Each contribution uses

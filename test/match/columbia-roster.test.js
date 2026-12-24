@@ -80,6 +80,14 @@ for (const id of ids) {
     const rosmontis = regular.find(x => x.rec.name === '迷迭香');
     assert.match(rosmontis.normal, /支援弹的真实伤害提升至1050×/);
     assert.match(rosmontis.elite, /支援弹的真实伤害提升至1100×/);
+    const nasti = custom.find(x => x.rec.name === '娜斯提');
+    for (const desc of [nasti.normal, nasti.elite]) {
+      assert.match(desc, /永久层数每满100层.*计入获得前的层数/);
+      assert.doesNotMatch(desc, /不追溯/);
+    }
+    const mechanist = regular.find(x => x.rec.name === '机械师');
+    assert.match(mechanist.normal, /每累计获得150层.*不追溯/);
+    assert.match(mechanist.elite, /每累计获得100层.*不追溯/);
     const magallan = custom.find(x => x.rec.name === '麦哲伦');
     assert.match(magallan.elite, /重力弹.*20层/);
     assert.deepEqual(gd.chess(unit(data, '塞雷娅')).bonds, ['steadShip', 'emptyShip', BOND]);
