@@ -60,15 +60,13 @@ function effect(b) {
   };
 }
 
-// Use the same dispatcher as the original traits. In particular, obtaining, copying a prep-end
-// trait and repeating an acquisition under Investor must work for both the original and the new gain.
+// Let the normal dispatcher handle merges and copies of prep-end traits.
 function grant(desc, eventType, bb, effectKey = 'SERVER_ADD_BOND', extra = {}) {
   const bbStr = eventType === 'SERVER_PREP_FIN' ? { conditionkey: 'character_target_inboard' } : {};
   return { desc, eventType, effectType: effectKey, effectKey, bb, bbStr: { ...bbStr, bond: COLUMBIA_BOND, ...extra } };
 }
 
 const prep = (desc, bb, key, extra = {}) => grant(desc, 'SERVER_PREP_FIN', bb, key, extra);
-const gain = (t, n) => grant(t('<获得时>【哥伦比亚】层数+{n}', { n }), 'SERVER_GAIN', { count: n });
 
 // Each entry returns the extra trait only. Self/active-bond effects already process the
 // expanded membership. Their notes, engineering and artillery bonuses have no second trigger.
@@ -79,10 +77,7 @@ const traits = {
     bb: { check_cnt: 4, bond_add_count: k, max_add_count_per_battle: 4 * k },
     bbStr: { bond_type: 'bond_by_id', bond_id: COLUMBIA_BOND, bond_add_type: 'by_count' },
   }),
-  char_4151_tinman: (t, k) => gain(t, 4 * k),
   char_274_astesi: t => grant(t('<合成精锐时>【哥伦比亚】层数+10'), 'SERVER_MERGE', { count: 10 }),
-  char_150_snakek: (t, k) => prep(t('<休整期结束时>使已激活的【哥伦比亚】层数+{n}', { n: 4 * k }),
-    { count: 4 * k }, 'SERVER_ADD_BOND'),
   char_484_robrta: (t, k) => prep(
     t('<休整期结束时>同一行每有1名干员，使已激活的【哥伦比亚】层数+{n}（至多叠加{cap}层）', { n: 2 * k, cap: 6 * k }),
     { multi: 2 * k, max: 6 * k }, 'SERVER_ADD_BOND_METHOD', { add_method: 'same_row' }),

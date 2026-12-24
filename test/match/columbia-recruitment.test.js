@@ -11,6 +11,8 @@ import { giveItem, makeMatch } from './harness.js';
 const MUELSYSE = 'chess_char_6_19_a';
 const JACKIE = 'chess_char_1_12_a';
 const CUORA = 'chess_char_2_12_a';
+const TIN_MAN = 'chess_char_2_15_a';
+const ROBERTA = 'chess_char_3_19_a';
 const FROSTLEAF = 'chess_char_1_13_a';
 const DIY = 'chess_char_5_diy1_a';
 const PAGER = 'chess_item_4_01_e_a';
@@ -18,12 +20,12 @@ const BEACON = 'chess_item_5_02_e_a';
 const TAG = 'chess_item_5_08_e_a';
 const MORPH = 'chess_item_6_03_e_a';
 
-function prep(t, data, id = MUELSYSE, { rules, seed = 3, teammate = false } = {}) {
+function prep(t, data, id = MUELSYSE, { rules, seed = 3, teammate = false, level = 2 } = {}) {
   const registry = registerBuiltins(new MetaRegistry(), data);
   const diy = id === DIY ? { [DIY]: { charId: 'char_134_ifrit', skillIndex: 0, uniEquipId: null } } : {};
   const seats = [{ seat: 0, playerId: 'p_0', name: 'P0', isBot: false, connected: true, diy }];
   if (teammate) seats.push({ seat: 1, playerId: 'p_1', name: 'P1', isBot: false, connected: true, diy: {} });
-  // Seed 3 leaves Columbia open in both halves. Five distinct members are legal at shop level 2.
+  // Seed 3 leaves Columbia open. Seed 12 also allows Cuora's original 坚守 in both halves.
   const h = makeMatch({ mode: 'coop', modeId: 'mode_multi_normal', data, registry, seats, rules, seed, fake: true }).start();
   const { m } = h;
   t.after(() => { m.dispose(); assert.deepEqual(h.logs.error, []); });
@@ -35,7 +37,7 @@ function prep(t, data, id = MUELSYSE, { rules, seed = 3, teammate = false } = {}
   ps.temp.fill(null);
   ps.offers.length = 0;
   ps.bandId = null;
-  ps.shop.level = 2;
+  ps.shop.level = level;
   ps.rollShop();
   const carrier = ps.acquireChess(id, { source: 'test' });
   assert.ok(carrier);
@@ -82,12 +84,29 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
   });
 
   test(version + ' 人事部记录 prioritizes Columbia in the operator slots only', t => {
-    const { ps, equip } = prep(t, data);
+    // Only three distinct Columbia operators remain at level 2. A full four-card roll needs level 3.
+    const { ps, equip } = prep(t, data, MUELSYSE, { level: 3 });
     const { chess, item } = ps.gd.shopSlots(ps.shop.level);
     equip('chess_item_5_09_e_a');
     checkDraw(ps, ps.shop.slots.filter(s => s?.kind === 'chess'), chess);
     assert.equal(ps.shop.slots.filter(s => s?.kind === 'item').length, item);
   });
+
+  for (const [id, bond, count] of [[CUORA, 'steadShip', 3], [TIN_MAN, 'investShip', 1]]) {
+    test(version + ' 寻呼模块 on ' + data.chess[id].name + ' uses the original bond unless paired', t => {
+      const { ps, equip } = prep(t, data, id, { seed: 4, rules: { morphPairing: 'plus' } });
+      equip(PAGER);
+      const cards = ps.offers[0].slots;
+      checkDraw(ps, cards, count, bond);
+      assert.ok(cards.every(c => !ps.gd.chess(c.id).bonds.includes(BOND)));
+      assert.ok(ps.m.handle(ps.playerId, { t: 'g.reward', idx: 0 }).ok);
+      equip(TAG);
+      equip(MORPH);
+      equip(PAGER);
+      checkDraw(ps, ps.offers[0].slots, 3);
+      assert.ok(ps.offers[0].slots.every(c => c.id !== CUORA && c.id !== TIN_MAN));
+    });
+  }
 
   test(version + ' 佣兵名牌 alone keeps the original first bond for 寻呼模块', t => {
     const { ps, equip } = prep(t, data, FROSTLEAF);
@@ -120,7 +139,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
   });
 
   test(version + ' auto-play scores the same recruitment bond as the item', t => {
-    const { ps, carrier } = prep(t, data, CUORA);
+    const { ps, carrier } = prep(t, data, ROBERTA, { seed: 12 });
     const other = ps.acquireChess(FROSTLEAF, { source: 'test' });
     const item = giveItem(ps.m, ps, 'chess_item_2_06_e_a');
     const select = (focus, second) => itemTarget(ps.m, ps, item, { focus, second }, false);
@@ -129,7 +148,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
   });
 
   test(version + ' 寻呼模块 stops at the last eligible Columbia member', t => {
-    const { ps, equip } = prep(t, data, CUORA);
+    const { ps, equip } = prep(t, data, ROBERTA, { seed: 12 });
     const pool = ps.m.pool;
     for (const id of data.bonds[BOND].members) if (id !== JACKIE) pool.take(id, pool.left(id));
     equip(PAGER);
@@ -137,7 +156,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
   });
 
   test(version + ' 进阶通讯机 cannot recruit from the old bond after exhausting Columbia', t => {
-    const { ps, carrier, equip } = prep(t, data, CUORA);
+    const { ps, carrier, equip } = prep(t, data, ROBERTA, { seed: 12 });
     const pool = ps.m.pool;
     for (const id of data.bonds[BOND].members) pool.take(id, pool.left(id) - (id === JACKIE ? 1 : 0));
     equip('chess_item_2_06_e_b');
@@ -146,7 +165,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
   });
 
   test(version + ' 人事部记录 keeps its ordinary fallback once Columbia runs out', t => {
-    const { ps, equip } = prep(t, data, CUORA);
+    const { ps, equip } = prep(t, data, ROBERTA, { seed: 12 });
     const pool = ps.m.pool;
     for (const id of data.bonds[BOND].members) if (id !== JACKIE) pool.take(id, pool.left(id));
     equip('chess_item_5_09_e_a');
@@ -166,7 +185,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
   });
 
   test(version + ' 信标 keeps the unrestricted tier pool, original gift and free pick', t => {
-    const { ps, carrier, equip, h } = prep(t, data, CUORA, { teammate: true });
+    const { ps, carrier, equip, h } = prep(t, data, CUORA, { seed: 12, teammate: true });
     equip(BEACON);
     assert.equal(ps.find(carrier.uid), null);
     const offer = ps.offers[0];

@@ -77,10 +77,10 @@ for (const lobbyVersion of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) test(
   assert.equal(await c.page.evaluate(() => globalThis.__SP_CONTENT__.state().version), lobbyVersion);
   const groups = await c.page.$$eval('.sw-co-members', sections =>
     sections.map(g => Array.from(g.querySelectorAll('summary'), e => e.textContent.trim())));
-  assert.deepEqual(groups.map(g => g.length), [15, 5]);
+  assert.deepEqual(groups.map(g => g.length), [13, 5]);
   assert.ok(groups[0].some(label => label.includes('黑')));
   assert.ok(!groups[1].some(label => label.includes('黑')));
-  for (const name of ['异客', '缄默德克萨斯', '涤火杰西卡', '霜叶', '云迹', '霍尔海雅']) {
+  for (const name of ['异客', '缄默德克萨斯', '涤火杰西卡', '霜叶', '云迹', '霍尔海雅', '蛇屠箱', '锡人']) {
     assert.ok(!groups.flat().some(label => label.includes(name)), name);
   }
   for (const [name, phrase] of [['杰克', '普通攻击'], ['黑', '武器工程'], ['麦哲伦', '重力弹']]) {

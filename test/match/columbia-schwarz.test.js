@@ -77,7 +77,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     ps.acquireChess(BASE);
     assert.equal(ps.acquireChess(BASE).id, ELITE);
     assert.equal(h.m.pool.left(BASE), start - 3);
-    for (const [col, name] of ['杰克', '蛇屠箱', '黑'].entries()) {
+    for (const [col, name] of ['杰克', '星极', '黑'].entries()) {
       const id = ps.gd.visibleChess.find(k => data.chess[k].name === name);
       give(h.m, ps, id, 'board', [1, col + 1]);
     }

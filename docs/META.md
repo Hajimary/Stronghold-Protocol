@@ -780,10 +780,12 @@ that per garrison with `garrisonHooks(garrison) → hook[]`, e.g. "<进入休整
 | `SERVER_PRICE` 购买价格 | `onPrice` (first) | the chess in the priced slot (`ctx.source.where === 'shop'`); SERVER_CHESS_PRICE `bb.price` is the discount off the tier price (至简 3 − 2 = 1, 红豆 2 − 1 = 1: both texts say 购买价格为1) |
 | `IN_BATTLE` | — | battle side (server/sim/content/garrisons.js `install`) |
 
-In both third-period versions, the Columbia traits use the same acquisition and preparation
+In both third-period versions, the Columbia traits use the same merge and preparation
 dispatch as the original traits. A second independent row lets 塞雷娅 copy the extra end-of-preparation
 effect along with the original one. 涤火杰西卡 retains only her original equipment-based grant to
-维多利亚 and 坚守. Existing self-bond effects follow each operator’s current memberships.
+维多利亚 and 坚守. 蛇屠箱 grants 4/8 layers to active 坚守 at prep end. 锡人 grants 4/8 layers to
+投资人 on acquisition. Neither grants Columbia layers (§37.514).
+Existing self-bond effects follow each operator’s current memberships.
 
 Nasti's Columbia bonus uses the permanent layer balance at every roster update, including layers
 earned before acquisition. Mechanist tracks gains while owned separately. The last copy's removal

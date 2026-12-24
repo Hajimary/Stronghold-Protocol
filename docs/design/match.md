@@ -175,13 +175,14 @@ Implementation and protocol details: [META.md](../META.md#regulation-equipment-r
 - In 规程 (`config.version.family === 'regulation'`), `noStack` bonds have zero permanent and temporary layers. Common grant and settlement paths skip them; recompute removes obsolete balances. Highest-layer selection and helper layer ranking exclude them, while active-bond counts retain them. Covenant versions retain their hidden layer counts and ranking; covenant 余 keeps its existing noStack exclusion. The rule uses each content set’s metadata; [recordings and historical scope](../research/no-hidden-bond-layers-20261125.md).
 - Σ activated layers (hidden-core check) = Σ layers over bonds that are active at the moment of the check (end of R14 prep, per research).
 
-#### Columbia engineering and artillery (third period, §37.506–507, §37.510–513)
+#### Columbia engineering and artillery (third period, §37.506–507, §37.510–514)
 
 `columbiaShip` uses normal distinct-member counting and the 999 permanent layer cap. Both ranks
 of 佣兵名牌 pair with 变形同构体 to grant the wearer Columbia membership, including for the 3- and
 6-member thresholds. A native member still counts once. The tag retains its ATK and HP bonuses.
 
-In both halves, Columbia is the first bond of its 15 regular and 5 DIY members, in both ranks.
+In both halves, Columbia is the first bond of its 13 regular and 5 DIY members, in both ranks.
+蛇屠箱 and 锡人 have only 坚守 and 投资人 respectively unless another effect grants a bond.
 Schwarz is a tier-3 shop operator. Both ranks have Columbia first and Precision (精准) second.
 She counts once toward Precision's 2- and 3-member thresholds. Her default skill is 暮眼锐瞳.
 Other members keep their original bonds in order. 简易通讯机, 寻呼模块 and 人事部记录

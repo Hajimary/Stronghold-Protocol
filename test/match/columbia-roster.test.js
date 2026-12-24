@@ -46,13 +46,17 @@ test('Columbia is absent from legacy seasons', () => {
 
 for (const id of ids) {
   const data = getVersionData(id);
-  test(id + ' Columbia is a core with 15 shop members, 5 DIY and no lost original bonds or traits', () => {
+  test(id + ' Columbia is a core with 13 shop members, 5 DIY and no lost original bonds or traits', () => {
     const gd = new GameData(data, 'mode_multi_abyss');
     const native = JSON.parse(readFileSync(new URL(`../../data/${versionById(id).dir}chess.json`, import.meta.url), 'utf8'));
+    for (const name of ['蛇屠箱', '锡人']) for (const elite of [false, true]) {
+      const key = unit(data, name, elite);
+      assert.deepEqual(data.chess[key], native[key], name);
+    }
     const bond = gd.bond(BOND);
     assert.deepEqual(bond.thresholds, [3, 6]);
     assert.equal(bond.isCore, true);
-    assert.equal(bond.visibleMembers.length, 15);
+    assert.equal(bond.visibleMembers.length, 13);
     assert.deepEqual(bond.members, bond.visibleMembers);
     assert.equal(gd.bondIds.filter(i => gd.bond(i).isCore).length, 11);
     assert.ok(data.effects[bond.effectId]);
@@ -78,11 +82,11 @@ for (const id of ids) {
     }
     const { regular, custom } = columbiaReport(bond.visibleMembers.map(x => gd.chess(x)), data);
     assert.deepEqual(new Set(regular.map(x => x.rec.name)), new Set([
-      '杰克', '锡人', '星极', '蛇屠箱', '罗比菈塔', '溯光星源', '青枳', '星源', '黑', '山', '机械师', '淬羽赫默', '迷迭香', '塞雷娅', '缪尔赛思',
+      '杰克', '星极', '罗比菈塔', '溯光星源', '青枳', '星源', '黑', '山', '机械师', '淬羽赫默', '迷迭香', '塞雷娅', '缪尔赛思',
     ]));
     assert.deepEqual(new Set(custom.map(x => x.rec.name)), new Set(['娜斯提', '谬因', '多萝西', '伊芙利特', '麦哲伦']));
     const traits = Object.values(data.garrisons).filter(g => g.columbiaTrait);
-    assert.equal(traits.length, 40);
+    assert.equal(traits.length, 36);
     assert.deepEqual(new Set(traits.map(g => g.columbiaTrait)), new Set(COLUMBIA_IDS));
     for (const row of [...regular, ...custom]) assert.ok(row.normal && row.elite);
     const jack = regular.find(x => x.rec.name === '杰克');
@@ -128,6 +132,8 @@ for (const id of ids) {
   test(id + ' former Columbia operators keep their original traits, bonds and ban rules', () => {
     const gd = new GameData(data, 'mode_multi_abyss');
     const originals = [
+      ['蛇屠箱', ['steadShip'], 201],
+      ['锡人', ['investShip'], 120],
       ['霜叶', ['skillfulShip'], 135],
       ['云迹', ['skillfulShip', 'miraShip'], 104],
       ['霍尔海雅', ['arcaneShip', 'preciShip'], 101],
@@ -191,7 +197,7 @@ for (const id of ids) {
       assert.equal(data.items[tag].giveBondId, BOND);
       ps.layers[BOND] = 250;
       const jackie = place('杰克', 1);
-      place('蛇屠箱', 2);
+      place('星源', 2);
       const wearer = place('霜叶', 3);
       const first = tag === tags[0] ? tag : morph;
       const replaced = equip(wearer, first);
@@ -203,7 +209,7 @@ for (const id of ids) {
       const row = morphPairings(Object.values(data.items), Object.values(data.bonds), { carried }).find(r => r.bondId === BOND);
       assert.equal(row.worn, true);
       assert.deepEqual(row.items, [{ id: tags[0], name: '佣兵名牌', worn: true }]);
-      for (const [i, name] of ['星极', '锡人', '山'].entries()) place(name, i + 4);
+      for (const [i, name] of ['星极', '黑', '山'].entries()) place(name, i + 4);
       assert.equal(ps.bonds[BOND].count, 6);
       assert.equal(ammoProfile(ps).capacity, 3);
 
@@ -231,27 +237,27 @@ for (const id of ids) {
     const buy = (name, elite) => ps.acquireChess(unit(data, name, elite));
     buy('霜叶');
     buy('锡人');
-    assert.deepEqual([layers(), ps.layers.skillfulShip, ps.layers.investShip], [4, 2, 4]);
+    assert.deepEqual([layers(), ps.layers.skillfulShip, ps.layers.investShip], [0, 2, 4]);
     buy('星极');
-    assert.equal(layers(), 4);
+    assert.equal(layers(), 0);
     assert.equal(buy('星极').id, unit(data, '星极', true));
-    assert.equal(layers(), 14);
+    assert.equal(layers(), 10);
     buy('星极', true);
-    assert.equal(layers(), 14, 'an elite bought directly has not been merged');
-    place('蛇屠箱', 1);
+    assert.equal(layers(), 10, 'an elite bought directly has not been merged');
+    place('罗比菈塔', 1);
     place('杰克', 2);
     place('杰克', 3, true);
-    give(m, ps, unit(data, '蛇屠箱', true));
+    give(m, ps, unit(data, '罗比菈塔', true));
     assert.equal(ps.bonds[BOND].count, 2);
     m.dispatch(ps, 'onPrepEnd');
-    assert.equal(layers(), 14);
+    assert.equal(layers(), 10);
     place('霜叶', 4);
     assert.equal(ps.bonds[BOND].count, 2);
     place('星极', 5);
     assert.equal(ps.bonds[BOND].tier, 1);
     m.dispatch(ps, 'onPrepEnd');
-    assert.equal(layers(), 18, 'only the deployed snake grants layers');
-    place('锡人', 6);
+    assert.equal(layers(), 16, 'only the deployed Roberta grants layers');
+    place('黑', 6);
     place('山', 7);
     place('霍尔海雅', 8);
     assert.equal(ps.bonds[BOND].count, 5);
@@ -261,6 +267,24 @@ for (const id of ids) {
 
   for (const elite of [false, true]) {
     const k = elite ? 2 : 1;
+    test(id + ' 锡人 and 蛇屠箱 grant only their original layers even with Columbia active, elite=' + elite, t => {
+      const { ps, m, place, layers } = setup(t, data);
+      for (const [i, name] of ['杰克', '星极', '黑'].entries()) place(name, i + 1);
+      assert.equal(ps.bonds[BOND].tier, 1);
+      ps.acquireChess(unit(data, '锡人', elite));
+      assert.equal(ps.layers.investShip, 4 * k);
+      assert.equal(layers(), 0);
+      place('蛇屠箱', 4, elite);
+      assert.equal(ps.bonds[BOND].count, 3);
+      m.dispatch(ps, 'onPrepEnd');
+      assert.equal(ps.layers.steadShip ?? 0, 0);
+      ps.bondCountBonus.steadShip = 2;
+      ps.recompute();
+      m.dispatch(ps, 'onPrepEnd');
+      assert.equal(ps.layers.steadShip, 4 * k);
+      assert.equal(layers(), 0);
+    });
+
     test(id + ' prep grants use independent caps without clamping the original traits, elite=' + elite, t => {
       const { ps, m, place, layers } = setup(t, data);
       for (const [i, name] of ['罗比菈塔', '涤火杰西卡', '溯光星源', '蛇屠箱', '杰克'].entries()) {
@@ -271,7 +295,7 @@ for (const id of ids) {
       ps.bondCountBonus.arcaneShip = 3;
       ps.recompute();
       m.dispatch(ps, 'onPrepEnd');
-      assert.equal(layers(), (6 + 10 + 4) * k);
+      assert.equal(layers(), (6 + 10) * k);
       assert.equal(ps.layers.steadShip, (10 + 10 + 4) * k);
       assert.equal(ps.layers.arcaneShip, 18 * k);
     });

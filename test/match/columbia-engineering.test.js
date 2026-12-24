@@ -39,7 +39,7 @@ function put(ps, name, col) {
 }
 
 function light(ps, n) {
-  for (const [i, name] of ['杰克', '锡人', '星源', '蛇屠箱', '星极', '山', '青枳'].slice(0, n).entries()) put(ps, name, i + 3);
+  for (const [i, name] of ['杰克', '淬羽赫默', '星源', '黑', '星极', '山', '青枳'].slice(0, n).entries()) put(ps, name, i + 3);
 }
 
 test('engineering and artillery reject malformed commands, including forged project keys', () => {
@@ -80,7 +80,7 @@ for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
     const h = setup(t, version, 2, 'char_1028_texas2');
     const [ps, peer] = h.m.order;
     light(peer, 2);
-    for (const [i, name] of ['霜叶', '云迹', '涤火杰西卡', '霍尔海雅'].entries()) put(peer, name, i + 5);
+    for (const [i, name] of ['霜叶', '云迹', '涤火杰西卡', '霍尔海雅', '蛇屠箱', '锡人'].entries()) put(peer, name, i + 5);
     peer.addLayers(bond, 100);
     assert.equal(peer.bonds[bond].count, 2);
     assert.ok(h.m.handle(peer.playerId, engineer(peer.playerId, 'hp')).error);
