@@ -80,7 +80,7 @@ combat. In PREP, `g.columbiaEngineer {playerId,project,delta}` adds or refunds o
 own points on the target defense seat. Projects are redeploy, hp, atk, sp, def and aspd. The server
 publishes the owner's budget, spending, bonuses, allocations and team totals in `m.private.columbia`.
 Only the active shooter receives their magazine on `m.field` and `b.snap`. A `g.columbiaFire`
-request carries `{battleId,type,row,col}`, with type 1–4 and absolute stage coordinates. The server
+request carries `{battleId,type,row,col}`, with type 1–5 and absolute stage coordinates. The server
 checks phase, pause, connection, live watched field, eligibility and balance on each request. A valid
 shot emits `['fx','columbia',col,row,{kind,playerId}]` for all viewers of that field. Watching and
 reconnecting do not replenish ammunition. A battle restart issues a different battle ID.

@@ -2,16 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getData, getVersionData } from '../../server/data.js';
 import { GameData } from '../../server/match/gamedata.js';
+import { ammoProfile } from '../../server/match/columbia.js';
 import { specBounds } from '../../server/match/fields.js';
 import { DataSource } from '../../server/sim/simdata.js';
-import { setGameData } from '../../server/sim/content/support/index.js';
+import { setGameData, unitBonds } from '../../server/sim/content/support/index.js';
 import { diyRecord } from '../../shared/diy.js';
 import { COLUMBIA_BOND as BOND, COLUMBIA_IDS, installColumbiaFiles } from '../../shared/columbiaRoster.js';
+import { morphPairings } from '../../public/js/ui/gameLogic/bonds.js';
 import { columbiaReport } from '../../public/js/screens/sweep.js';
 import { makeBattle } from '../helpers/battleHarness.js';
-import { give, makeMatch } from './harness.js';
+import { give, giveItem, makeMatch } from './harness.js';
 
 const ids = ['act3autochess@V3_1', 'act3autochess@V3_1_1'];
+const tags = ['chess_item_5_08_e_a', 'chess_item_5_08_e_b'];
+const morph = 'chess_item_6_03_e_a';
 const unit = (data, name, elite = false) =>
   Object.values(data.chess).find(c => c.name === name && c.isGolden === elite).chessId;
 
@@ -75,7 +79,10 @@ for (const id of ids) {
     const jack = regular.find(x => x.rec.name === '杰克');
     assert.match(jack.normal, /弱点伤害/);
     assert.match(jack.elite, /普通攻击.*哥伦比亚/);
+    assert.match(bond.desc, /五种弹药共用/);
     assert.match(bond.desc, /支援弹造成1000×层数的真实伤害/);
+    assert.match(bond.desc, /选中地块及周围8格，共9格/);
+    assert.match(bond.desc, /力量弹.*每100层.*30%.*按比例.*10秒/);
     assert.equal(data.effects[bond.effectId].desc, bond.desc);
     const rosmontis = regular.find(x => x.rec.name === '迷迭香');
     assert.match(rosmontis.normal, /支援弹的真实伤害提升至1050×/);
@@ -138,13 +145,68 @@ for (const id of ids) {
     raw.set('bonds', Object.fromEntries(Object.entries(data.bonds).filter(([key]) => key !== BOND)));
     const c = unit(data, '杰克');
     raw.set('chess', { ...data.chess, [c]: { ...data.chess[c], bonds: ['raidShip'], garrisonIds: data.chess[c].garrisonIds.slice(0, -1) } });
+    const items = { ...data.items };
+    for (const key of tags) items[key] = { ...items[key], giveBondId: null };
+    raw.set('items', items);
     installColumbiaFiles(raw);
     const result = raw.get('chess');
+    const installed = raw.get('items');
+    for (const key of tags) {
+      assert.equal(items[key].giveBondId, null);
+      assert.deepEqual(installed[key], data.items[key]);
+    }
     installColumbiaFiles(raw);
     assert.equal(raw.get('chess'), result);
+    assert.equal(raw.get('items'), installed);
     assert.deepEqual(result[c], data.chess[c]);
     assert.deepEqual(raw.get('bonds')[BOND], data.bonds[BOND]);
   });
+
+  for (const tag of tags) {
+    test(id + ' 佣兵名牌 grants Columbia only with 变形同构体 in prep, detail and battle: ' + tag, t => {
+      const { m, ps, place } = setup(t, data);
+      const equip = (target, item, replaceUid) => {
+        const itemUid = giveItem(m, ps, item).uid;
+        assert.ok(m.handle(ps.playerId, { t: 'g.equip', itemUid, targetUid: target.uid, replaceUid }).ok);
+        return itemUid;
+      };
+      assert.equal(data.items[tag].giveBondId, BOND);
+      ps.layers[BOND] = 250;
+      const jackie = place('杰克', 1);
+      place('蛇屠箱', 2);
+      const wearer = place('霜叶', 3);
+      const first = tag === tags[0] ? tag : morph;
+      const replaced = equip(wearer, first);
+      assert.equal(ps.bonds[BOND].count, 2);
+      equip(wearer, first === tag ? morph : tag);
+      assert.equal(ps.bonds[BOND].count, 3);
+      assert.equal(ps.bonds[BOND].tier, 1);
+      const carried = wearer.items.map(i => i.id);
+      const row = morphPairings(Object.values(data.items), Object.values(data.bonds), { carried }).find(r => r.bondId === BOND);
+      assert.equal(row.worn, true);
+      assert.deepEqual(row.items, [{ id: tags[0], name: '佣兵名牌', worn: true }]);
+      for (const [i, name] of ['星极', '锡人', '山'].entries()) place(name, i + 4);
+      assert.equal(ps.bonds[BOND].count, 6);
+      assert.equal(ammoProfile(ps).capacity, 2);
+
+      setGameData(data);
+      t.after(() => setGameData(null));
+      const h = makeBattle({ data: new DataSource(data), autoFinish: false, units: [
+        { chessId: wearer.id, row: 10, col: 3, items: carried },
+        { chessId: jackie.id, row: 10, col: 4, items: carried },
+        { chessId: wearer.id, row: 10, col: 5, items: [tag] },
+      ] });
+      h.step();
+      assert.deepEqual(unitBonds(h.unit(1)), ['skillfulShip', BOND]);
+      assert.equal(unitBonds(h.unit(2)).filter(x => x === BOND).length, 1);
+      assert.ok(!unitBonds(h.unit(3)).includes(BOND));
+      assert.deepEqual(h.b.errors, []);
+
+      equip(wearer, 'chess_item_1_01_e_a', replaced);
+      assert.equal(ps.bonds[BOND].count, 5);
+      assert.equal(ammoProfile(ps), null);
+    });
+  }
 
   test(id + ' gain, two-copy Astesia merge, activation and bench exclusions', t => {
     const { ps, m, place, layers } = setup(t, data);

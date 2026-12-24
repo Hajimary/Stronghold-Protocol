@@ -177,8 +177,11 @@ Implementation and protocol details: [META.md](../META.md#regulation-equipment-r
 
 #### Columbia engineering and artillery (third period, §37.506–507)
 
-`columbiaShip` uses normal distinct-member counting and the 999 permanent layer cap. At tier 1,
-every full 50 permanent layers funds one engineering level. Donors assign points during preparation
+`columbiaShip` uses normal distinct-member counting and the 999 permanent layer cap. Both ranks
+of 佣兵名牌 pair with 变形同构体 to grant the wearer Columbia membership, including for the 3- and
+6-member thresholds. A native member still counts once. The tag retains its ATK and HP bonuses.
+
+At tier 1, every full 50 permanent layers funds one engineering level. Donors assign points during preparation
 to the entire roster of one living defense seat, themselves included. A donor's allocations pause
 below tier 1 and can still be refunded. An eliminated target frees its donors' points. The server
 tracks the order of investments separately per donor. On loss of funding it consumes unallocated
@@ -198,12 +201,13 @@ its donor's deployed enhancements once, before aggregation. The strongest copy o
 Actual benefits appear in the recipient's combat input and engineering preview.
 
 At tier 2, each full 100 layers grants one shell. A new field loads its magazine once from opening
-layers and the deployed roster. The four types share it. Only the owner's field is eligible except
+layers and the deployed roster. The five types share it. Only the owner's field is eligible except
 during 联防, where every perfect defender has one fresh magazine, even if neither helper slot is
 theirs. The reached layers of the previous field are included once, as for other 联防 bonds. No
 additional layers accrue there. Each support shell deals 1000 true damage per opening layer to
 each enemy hit. A deployed Rosmontis adds 50 per layer, or 100 at elite rank. Only the strongest
-copy applies. See [the battle rules](../SIM.md) and [the protocol](network.md).
+copy applies. The power shell grants allied operators +30% ATK per 100 of the shooter's
+opening layers for 10 seconds, including partial hundreds and shots by a remote helper. See [the battle rules](../SIM.md) and [the protocol](network.md).
 
 ### 6.4 Prep-phase effect dispatcher (effectsMeta.js)
 

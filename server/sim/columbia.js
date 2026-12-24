@@ -1,7 +1,9 @@
 // Columbia engineering and manual shots. The match authorizes the shooter and fixes their
 // profile at battle start. A single mutable magazine may serve multiple 联防 fields.
 import { PROJECT_RATES as RATE } from '../../shared/columbiaProjects.js';
-import { APHRIS, MAGALLAN, columbiaHitTiles } from '../../shared/columbiaAmmo.js';
+import {
+  APHRIS, MAGALLAN, ATTACK_ROUND_SECONDS, attackRoundPercent, columbiaHitTiles, isColumbiaRound,
+} from '../../shared/columbiaAmmo.js';
 import { COLUMBIA_BOND as BOND } from '../../shared/columbiaRoster.js';
 import { Unit } from './units.js';
 import { COLS, bodyInKeys, directMods, gainLayers, passiveBuff } from './content/support/index.js';
@@ -123,15 +125,20 @@ function supportRound(battle, targets, pid, profile) {
 /** Absolute field coordinates. A valid empty tile still spends one use. */
 export function fireColumbia(battle, playerId, { kind, row, col } = {}, gun = columbiaGun(battle, playerId)) {
   if (!battle.started || !eligible(battle, playerId, gun) || !(gun.ammo > 0)
-      || !Number.isInteger(kind) || kind < 1 || kind > 4 || !Number.isInteger(row) || !Number.isInteger(col)
+      || !isColumbiaRound(kind) || !Number.isInteger(row) || !Number.isInteger(col)
       || !battle.grid.inRect(row, col)) return false;
   const keys = new Set(columbiaHitTiles(battle.rect, row, col).map(([r, c]) => r * COLS + c));
   const p = gun.profile;
   gun.ammo--;
   battle.fx('columbia', { x: col, y: row, kind, playerId });
-  if (kind === 1) {
+  if (kind === 1 || kind === 5) {
     for (const u of battle.allyUnits) {
-      if (u.kind === 'op' && present(u) && bodyInKeys(u, keys)) healingRound(battle, u, p.heal);
+      if (u.kind !== 'op' || !present(u) || !bodyInKeys(u, keys)) continue;
+      if (kind === 1) healingRound(battle, u, p.heal);
+      else battle.applyStrongest(u, 'bond:columbia:attack', {
+        duration: ATTACK_ROUND_SECONDS, betweenTicks: true, value: attackRoundPercent(p.layers) / 100,
+        mods: atk => directMods({ atk }),
+      });
     }
   } else {
     // Snapshot targets before settling damage. A split or summon on death is not a second hit.

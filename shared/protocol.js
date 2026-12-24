@@ -2,6 +2,7 @@
 // Every client→server message is `{ t, rid?, ...fields }`. Unknown `t` or invalid fields ⇒ ERR.BAD_MSG.
 
 import { BOND_LAYER_CAP, ROOM_DIFFICULTIES, NAME_MAX_LEN, ROOM_CODE_LEN, MAX_SEATS, EMOTES, GEO, CRISIS_MAX_POINTS, REHEARSAL_MAX_CANDIDATES } from './constants.js';
+import { isColumbiaRound } from './columbiaAmmo.js';
 import { isProject } from './columbiaProjects.js';
 import { crisisFreeSlots } from './crisisSchedule.js';
 import { isVoiceAudio } from './teamVoice.js';
@@ -655,7 +656,7 @@ export const C2S = {
   'g.bandFocus': { bandId: nullable(isId), $optional: ['bandId'] },
   'g.buy': { slot: (v) => isInt(v, 0, 15) },
   'g.columbiaEngineer': { playerId: isId, project: isProject, delta: v => v === 1 || v === -1 },
-  'g.columbiaFire': { battleId: isId, type: v => isInt(v, 1, 4), row: v => isInt(v, 0, GEO.ROWS - 1), col: v => isInt(v, 0, GEO.COLS - 1) },
+  'g.columbiaFire': { battleId: isId, type: isColumbiaRound, row: v => isInt(v, 0, GEO.ROWS - 1), col: v => isInt(v, 0, GEO.COLS - 1) },
   'g.knightShop': { action: v => v === 'renown' || v === 'funds' || v === 'external' },
   'g.refresh': {},
   'g.freeze': {},

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from '../../../vendor/hooks.module.js';
 import { N_, t } from '../../../../shared/i18n.js';
 import { PROJECT_RATES } from '../../../../shared/columbiaProjects.js';
-import { columbiaHitTiles as hitTiles } from '../../../../shared/columbiaAmmo.js';
+import { ATTACK_ROUND_SECONDS, attackRoundPercent, columbiaHitTiles as hitTiles, isColumbiaRound } from '../../../../shared/columbiaAmmo.js';
 import { html, Icon, Modal } from '../../ui/components.js';
 import { actions } from '../../ui/gameActions.js';
 import { LONG_PRESS_MS } from '../../ui/device.js';
@@ -92,6 +92,7 @@ const ROUNDS = [
     + (a.bind ? ' · ' + t('束缚 {s} 秒', { s: a.bind }) : '') },
   { name: N_('削弱弹'), color: 0xffc15c, desc: a => t('防御与法抗 −{n}%，持续 {s} 秒', { n: Math.round(a.weaken * 100), s: a.weakenDuration }) },
   { name: N_('支援弹'), color: 0xff8073, desc: a => t('{n} 真实伤害', { n: a.damage }) },
+  { name: N_('力量弹'), color: 0x6eccff, desc: a => t('攻击力 +{n}%，持续 {s} 秒', { n: attackRoundPercent(a.layers), s: ATTACK_ROUND_SECONDS }) },
 ];
 
 export function magazine(field, snap) {
@@ -104,8 +105,8 @@ export function magazine(field, snap) {
 export function ammoHotkey(e) {
   if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || e.isComposing
     || e.target?.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/i.test(e.target?.tagName) || e.target?.closest?.('[role="textbox"]')) return 0;
-  const key = /^(?:Digit|Numpad)([1-4])$/.exec(e.code)?.[1] || e.key;
-  return /^[1-4]$/.test(key) ? Number(key) : 0;
+  const key = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1] || e.key;
+  return /^\d$/.test(key) && isColumbiaRound(Number(key)) ? Number(key) : 0;
 }
 
 // The camera can show either half of a shared battlefield. These are absolute stage coordinates,
@@ -177,7 +178,6 @@ export function useColumbiaFire({ field, snapshot, enabled, closePanels }) {
   return { kind, ammo, ready, select, cancel, fire, mark, pointer: selection?.pointer, touchTile: selection?.touchTile };
 }
 
-const CENTER = { group: 'columbiaCenter', color: 0xffffff, line: 0.9, fill: 0.05 };
 export function ColumbiaAim({ field, view, control }) {
   const { kind, fire, cancel, pointer, mark, touchTile } = control;
   const { rect } = field;
@@ -191,8 +191,7 @@ export function ColumbiaAim({ field, view, control }) {
     if (!pos) return;
     const style = { group: 'columbiaAim', color: ROUNDS[kind - 1].color, fill: 0.52, line: 1 };
     view.highlightTiles(hitTiles(rect, ...pos), style);
-    view.highlightTiles([pos], CENTER);
-    return () => { view.highlightTiles([], style); view.highlightTiles([], CENTER); };
+    return () => view.highlightTiles([], style);
   }, [view, kind, pos?.[0], pos?.[1]]);
   // device.js can synthesize contextmenu for a long touch. Only a physical secondary
   // press cancels the aim. Do not consume the following touch on the confirmation button.
@@ -241,7 +240,7 @@ export function ColumbiaBar({ control, united, helping }) {
       onClick=${() => kind === i + 1 ? cancel() : select(i + 1)}>
       <kbd>${i + 1}</kbd><span>${t(name)}</span></button>`)}
     ${kind ? html`<div class="co-aim-hint" role="status">
-      <span>${selected.desc(ammo)}<small>${t('瞄准地块，仅影响周围 8 格')}</small></span>
+      <span>${selected.desc(ammo)}<small>${t('影响瞄准地块及周围 8 格')}</small></span>
       ${control.touchTile ? html`<button class="co-fire" type="button" onClick=${() => control.fire(...control.touchTile)}>${t('发射')}</button>` : null}
       <button type="button" onClick=${cancel}>${t('取消')}</button>
     </div>` : null}

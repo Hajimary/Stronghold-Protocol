@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeBattle, chessRec, enemyRec } from '../helpers/battleHarness.js';
-import { APHRIS, MAGALLAN, columbiaAmmo, columbiaHitTiles } from '../../shared/columbiaAmmo.js';
+import { APHRIS, MAGALLAN, attackRoundPercent, columbiaAmmo, columbiaHitTiles } from '../../shared/columbiaAmmo.js';
 import { columbiaGun, columbiaSnapshot, createColumbiaGun, fireColumbia } from '../../server/sim/columbia.js';
 import { buildBattleSpec, createBattleFromSpec } from '../../server/sim/spec.js';
 import { LAST_KNIGHT, KNIGHT_BOND } from '../../shared/lastKnight.js';
@@ -155,7 +155,7 @@ test('player-bound magazine is immutable in the spec and rejects out-of-field, s
   h.b.start();
   assert.equal(fireColumbia(h.b, 'b', shot(1), columbiaGun(h.b, 'a')), false);
   assert.equal(fireColumbia(h.b, 'a', shot(1), createColumbiaGun('a', input.columbia.profile)), false);
-  for (const bad of [shot(5), shot(0), shot('2'), shot(1, 7), shot(1, 10, 1.5), shot(1, 10, 11)]) {
+  for (const bad of [shot(6), shot(4.5), shot(0), shot('2'), shot(1, 7), shot(1, 10, 1.5), shot(1, 10, 11)]) {
     assert.equal(fireColumbia(h.b, 'a', bad), false);
   }
   h.b.addLayers('a', 'columbiaShip', 100);
@@ -177,7 +177,17 @@ test('player-bound magazine is immutable in the spec and rejects out-of-field, s
   assert.equal(columbiaSnapshot(next.b, 'a').ammo, 3);
 });
 
-test('healing rounds tick five times on affected operators of either team member, never centre, tokens or late arrivals', () => {
+test('all Columbia rounds cover the centre and its eight neighbours, clipped to the active field', () => {
+  const rect = { r0: 8, r1: 12, c0: 3, c1: 7 };
+  assert.deepEqual(columbiaHitTiles(rect, 10, 5), [
+    [9, 4], [9, 5], [9, 6], [10, 4], [10, 5], [10, 6], [11, 4], [11, 5], [11, 6],
+  ]);
+  assert.deepEqual(columbiaHitTiles(rect, 8, 3), [[8, 3], [8, 4], [9, 3], [9, 4]]);
+  assert.deepEqual(columbiaHitTiles(rect, 12, 7), [[11, 6], [11, 7], [12, 6], [12, 7]]);
+  assert.deepEqual(columbiaHitTiles(rect, 10, 7), [[9, 6], [9, 7], [10, 6], [10, 7], [11, 6], [11, 7]]);
+});
+
+test('healing rounds tick five times on allied operators including the centre, never tokens or late arrivals', () => {
   const a = seat(profileOf(200, SILENCE), [pick(1, 9, 4), pick(2, 10, 5), pick(3, 9, 3),
     { uid: 4, kind: 'token', row: 11, col: 5, tokenId: 'token', def: { stats: { maxHp: 1000 } } }]);
   const h = field(a, { players: [a, { playerId: 'b', units: [pick(5, 11, 6)] }] });
@@ -191,8 +201,8 @@ test('healing rounds tick five times on affected operators of either team member
   h.run(0.1);
   assert.equal(h.unit(1).hp, 300);
   h.run(5);
-  assert.deepEqual([1, 2, 3, 4, 5].map(i => h.unit(i).hp), [1100, 100, 100, 100, 1100]);
-  assert.equal(h.eventsOf('heal').length, 10);
+  assert.deepEqual([1, 2, 3, 4, 5].map(i => h.unit(i).hp), [1100, 1100, 100, 100, 1100]);
+  assert.equal(h.eventsOf('heal').length, 15);
   assert.deepEqual(h.b.errors, []);
 });
 
@@ -213,18 +223,19 @@ test('a second player can extend the healing window without replacing a stronger
   assert.deepEqual(h.b.errors, []);
 });
 
-test('Passenger leaves gravity at 50% for five seconds while Dorothy, Saria and Ifrit still upgrade adjacent hits', () => {
+test('gravity and weakening apply Dorothy, Saria and Ifrit upgrades at the centre and corners, excluding Passenger', () => {
   const h = field(seat(profileOf(400, PASSENGER, SARIA, IFRIT, DOROTHY)));
   h.b.start();
   const e = h.spawn('dummy', { pos: [9, 6] });
   const centre = h.spawn('dummy', { pos: [10, 5] });
-  assert.equal(columbiaHitTiles(h.b.rect, 10, 5).length, 8);
-  assert.equal(columbiaHitTiles(h.b.rect, h.b.rect.r0, h.b.rect.c0).length, 3);
+  const outside = h.spawn('dummy', { pos: [10, 7] });
   assert.ok(fireColumbia(h.b, 'a', shot(2)));
   assert.ok(fireColumbia(h.b, 'a', shot(3)));
   assert.ok(fireColumbia(h.b, 'a', shot(3)));
-  assert.deepEqual([e.s.def, e.s.res, e.s.moveSpeed, e.s.flags.bind], [450, 40, 0, true]);
-  assert.deepEqual([centre.s.def, centre.s.res, centre.s.moveSpeed], [900, 80, 1]);
+  for (const enemy of [e, centre]) {
+    assert.deepEqual([enemy.s.def, enemy.s.res, enemy.s.moveSpeed, enemy.s.flags.bind], [450, 40, 0, true]);
+  }
+  assert.deepEqual([outside.s.def, outside.s.res, outside.s.moveSpeed], [900, 80, 1]);
   e.base.moveSpeed = 0.1;
   e.markDirty();
   h.run(1);
@@ -247,14 +258,85 @@ test('support shot hits a multi-tile body only once, respects immunity and credi
   const invuln = h.spawn('dummy', { pos: [11, 4] });
   h.b.addBuff(invuln, { key: 'immune', flags: { invulnerable: true } });
   const centre = h.spawn('dummy', { pos: [10, 5] });
+  const outside = h.spawn('dummy', { pos: [10, 7] });
   const hidden = h.spawn('dummy', { pos: [10, 6] });
   hidden.hidden = true;
   assert.ok(fireColumbia(h.b, 'a', shot(4)));
-  assert.deepEqual([big.hp, invuln.hp, centre.hp, hidden.hp], [80000, 300000, 300000, 300000]);
+  assert.deepEqual([big.hp, invuln.hp, centre.hp, hidden.hp, outside.hp], [80000, 300000, 80000, 300000, 300000]);
   assert.ok(fireColumbia(h.b, 'a', shot(4)));
-  assert.equal(big.alive, false);
+  assert.deepEqual([big.alive, centre.alive], [false, false]);
   const pp = h.result().perPlayer.a;
-  assert.deepEqual([pp.damageDealt, pp.creditedKills, h.unit(1).stats.kills], [300000, 1, 0]);
+  assert.deepEqual([pp.damageDealt, pp.creditedKills, h.unit(1).stats.kills], [600000, 2, 0]);
+  assert.deepEqual(h.b.errors, []);
+});
+
+test('attack rounds grant +30% per 100 opening layers, prorated for ten seconds on deployed operators in the 3×3 area', () => {
+  assert.deepEqual([100, 199, 250, 999].map(attackRoundPercent), [30, 59.7, 75, 299.7]);
+  const a = seat(profileOf(250), [pick(1, 9, 4), pick(2, 10, 5), pick(3, 9, 3),
+    { uid: 4, kind: 'token', row: 11, col: 5, tokenId: 'token', def: { stats: { maxHp: 1000, atk: 100 } } }], { atk: 1 });
+  const h = field(a, { players: [a, { playerId: 'b', units: [pick(5, 11, 6)] }] });
+  h.b.start();
+  const before = [1, 2, 3, 4, 5].map(i => h.unit(i).s.atk);
+  h.b.addTempLayers('a', 'columbiaShip', 200);
+  const enemy = h.spawn('dummy', { pos: [10, 4] });
+  const enemyAtk = enemy.s.atk;
+  assert.ok(fireColumbia(h.b, 'a', shot(5)));
+  assert.equal(columbiaSnapshot(h.b, 'a').ammo, 1);
+  assert.equal(enemy.s.atk, enemyAtk);
+  assert.deepEqual(h.eventsOf('fx').find(e => e[1] === 'columbia').slice(2), [5, 10, { kind: 5, playerId: 'a' }]);
+  const boosted = 500 * 0.75;
+  for (const i of [1, 2, 5]) approx(h.unit(i).s.atk, before[i - 1] + boosted);
+  for (const i of [3, 4]) assert.equal(h.unit(i).s.atk, before[i - 1]);
+  assert.ok(h.b.relocate(h.unit(3), 10, 6));
+  h.run(9.9);
+  approx(h.unit(1).s.atk, before[0] + boosted);
+  assert.equal(h.unit(3).s.atk, before[2]);
+  h.run(0.1);
+  assert.deepEqual([1, 2, 3, 4, 5].map(i => h.unit(i).s.atk), before);
+  assert.deepEqual(h.b.errors, []);
+});
+
+test('an attack shell refreshes equal hits, falls back to the weaker remaining duration and clears on retreat', () => {
+  const a = seat(profileOf(300), [pick(1, 9, 4)]);
+  const b = { ...seat(profileOf(200)), playerId: 'b' };
+  const h = field(a, { players: [a, b] });
+  h.b.start();
+  const u = h.unit(1);
+  const full = u.s.atk;
+  const expected = n => full * (1 + attackRoundPercent(n) / 100);
+  assert.ok(fireColumbia(h.b, 'a', shot(5)));
+  h.run(4);
+  assert.ok(fireColumbia(h.b, 'a', shot(5)));
+  approx(u.s.atk, expected(300));
+  h.run(5);
+  assert.ok(fireColumbia(h.b, 'b', shot(5)));
+  h.run(4.9);
+  approx(u.s.atk, expected(300));
+  h.run(0.1);
+  approx(u.s.atk, expected(200));
+  h.run(4.9);
+  approx(u.s.atk, expected(200));
+  h.run(0.1);
+  approx(u.s.atk, full);
+  assert.ok(fireColumbia(h.b, 'b', shot(5)));
+  approx(u.s.atk, expected(200));
+  assert.ok(fireColumbia(h.b, 'a', shot(5)));
+  approx(u.s.atk, expected(300));
+  h.b.retreat(u);
+  assert.ok(h.b.redeploy(u));
+  approx(u.s.atk, full);
+  assert.deepEqual(h.b.errors, []);
+});
+
+test('a remote attack shell uses the helper’s layers and shared remaining ammunition', () => {
+  const h = field({ playerId: 'recipient', units: [pick(1, 9, 4)] }, { kind: 'unite' });
+  h.b.start();
+  const gun = createColumbiaGun('remote', profileOf(199));
+  const atk = h.unit(1).s.atk;
+  assert.ok(fireColumbia(h.b, 'remote', shot(5), gun));
+  approx(h.unit(1).s.atk, atk * 1.597);
+  assert.equal(fireColumbia(h.b, 'remote', shot(4), gun), false);
+  assert.equal(gun.ammo, 0);
   assert.deepEqual(h.b.errors, []);
 });
 
@@ -339,6 +421,7 @@ test('the same JSON battle spec and timed actions reproduce exactly across indep
   function play() {
     const b = createBattleFromSpec(spec, base.b.data);
     b.step();
+    assert.ok(fireColumbia(b, 'a', shot(5, 9, 4)));
     assert.ok(fireColumbia(b, 'a', shot(2)));
     b.step();
     assert.ok(fireColumbia(b, 'a', shot(4)));

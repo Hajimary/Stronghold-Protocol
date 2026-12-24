@@ -1,6 +1,6 @@
 // Third period only. Apply after content verification and before freezing the data. The two
 // halves disagree on some chess ids, so the operator's charId identifies both forms.
-import { supportDamagePerLayer } from './columbiaAmmo.js';
+import { ATTACK_ROUND_PERCENT_PER_100_LAYERS, ATTACK_ROUND_SECONDS, supportDamagePerLayer } from './columbiaAmmo.js';
 import { NASTI_LAYERS_PER_POINT } from './columbiaProjects.js';
 import { format as chinese } from './i18n.js';
 
@@ -12,9 +12,11 @@ const traitId = (id, elite) => 'garrison_columbia_' + id + (elite ? '_b' : '_a')
 function bondText(t) {
   const desc = [
     t('<在场3名不同【哥伦比亚】干员>解锁工程研发。每50层获得1工程点，可强化自己或队友的干员。'),
-    t('<在场6名不同【哥伦比亚】干员>解锁开发协议。战斗开始时每100层获得1份战术弹药，四种弹药共用。在场干员可强化弹药，同名只取最高效果。协防时重置弹药，不再叠层。'),
-    t('选择地块，命中周围8格，不含中心。回血弹使友方干员每秒回复5%最大生命值，重力弹使敌人减速50%，削弱弹使敌人防御力和法术抗性降低30%，均持续5秒。支援弹造成{n}×层数的真实伤害。',
+    t('<在场6名不同【哥伦比亚】干员>解锁开发协议。战斗开始时每100层获得1份战术弹药，五种弹药共用。在场干员可强化弹药，同名只取最高效果。协防时重置弹药，不再叠层。'),
+    t('命中选中地块及周围8格，共9格。回血弹使友方干员每秒回复5%最大生命值，重力弹使敌人减速50%，削弱弹使敌人防御力和法术抗性降低30%，均持续5秒。支援弹造成{n}×层数的真实伤害。',
       { n: supportDamagePerLayer() }),
+    t('力量弹按发射者开战时的【哥伦比亚】层数强化友方干员，每100层攻击力+{n}%，不足100层的部分按比例计算，持续{s}秒。同强度刷新时间，不同强度取当前最高值。',
+      { n: ATTACK_ROUND_PERCENT_PER_100_LAYERS, s: ATTACK_ROUND_SECONDS }),
   ].join('\n');
   return { name: t('哥伦比亚'), effectName: t('工程研发与开发协议'), desc, descRaw: desc, effectDesc: desc, effectDescRaw: desc };
 }
@@ -137,6 +139,14 @@ export function applyColumbiaRoster(data) {
     }
     data.backups = { ...data.backups, diy: { ...diy, operators } };
   }
+  // Both ranks of 佣兵名牌 grant membership only through the existing 变形同构体 pairing.
+  if (data.items) {
+    const items = { ...data.items };
+    for (const id of ['chess_item_5_08_e_a', 'chess_item_5_08_e_b']) {
+      if (items[id]?.trapId === 'trap_1141_acarm141') items[id] = { ...items[id], giveBondId: COLUMBIA_BOND };
+    }
+    data.items = items;
+  }
   const b = bond(members, visibleMembers);
   data.bonds = { ...data.bonds, [COLUMBIA_BOND]: b };
   if (data.effects) data.effects = { ...data.effects, [EFFECT]: effect(b) };
@@ -155,7 +165,7 @@ export function applyColumbiaRoster(data) {
 export function installColumbiaFiles(values) {
   const data = Object.fromEntries(values);
   applyColumbiaRoster(data);
-  for (const key of ['config', 'chess', 'bonds', 'garrisons', 'effects', 'backups']) {
+  for (const key of ['config', 'chess', 'bonds', 'garrisons', 'effects', 'backups', 'items']) {
     if (data[key] !== values.get(key)) values.set(key, data[key]);
   }
 }

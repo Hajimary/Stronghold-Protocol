@@ -3,12 +3,21 @@
 export const MAGALLAN = 'char_248_mgllan';
 export const APHRIS = 'char_4229_aphris';
 
-/** A tile rule in absolute field coordinates. The centre and off-field tiles are excluded. */
+export const ATTACK_ROUND_SECONDS = 10;
+export const ATTACK_ROUND_PERCENT_PER_100_LAYERS = 30;
+export const isColumbiaRound = kind => Number.isInteger(kind) && kind >= 1 && kind <= 5;
+
+/** The shooter’s opening stack count drives both the aiming hint and the battle buff. */
+export function attackRoundPercent(layers) {
+  return ATTACK_ROUND_PERCENT_PER_100_LAYERS * layers / 100;
+}
+
+/** A tile rule in absolute field coordinates. All five rounds hit the full 3×3 area clipped to the field. */
 export function columbiaHitTiles(rect, row, col) {
   const tiles = [];
   for (let r = Math.max(rect.r0, row - 1); r <= Math.min(rect.r1, row + 1); ++r) {
     for (let c = Math.max(rect.c0, col - 1); c <= Math.min(rect.c1, col + 1); ++c) {
-      if (r !== row || c !== col) tiles.push([r, c]);
+      tiles.push([r, c]);
     }
   }
   return tiles;

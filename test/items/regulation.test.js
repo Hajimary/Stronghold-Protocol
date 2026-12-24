@@ -1124,9 +1124,15 @@ test('prep: passbook, dice, documents, dolls, letter, identity, pager, beacon, m
     }
     assert.ok(added.length >= 0);
   });
-  withPrep(24, ({ m, ps, equip }) => {
+  // With Columbia in the core draw, seed 24 excludes all 助力 operators. Exercise both
+  // preference and fallback with the same eligible roster, exhausting its stock deliberately.
+  for (const empty of [false, true]) withPrep(25, ({ m, ps, equip }) => {
     const t = give(m, ps, XIA, 'hand');
     ps.shop.level = 5;
+    const eligible = [...m.pool.entries.keys()].filter(id => m.pool.left(id) > 0 &&
+      ps.gd.tierOf(id) <= ps.shop.level && ps.gd.chess(id).bonds.includes('deputShip'));
+    assert.ok(eligible.length);
+    if (empty) for (const id of eligible) m.pool.take(id, m.pool.left(id));
     ps.rollShop();
     const n = ps.shop.layout.chess;
     ps.shop.slots[n] = slot('item', A('1_02'), { frozen: true });
@@ -1134,8 +1140,10 @@ test('prep: passbook, dice, documents, dolls, letter, identity, pager, beacon, m
     assert.deepEqual(equip(giveItem(m, ps, A('5_09')), t), OK);
     assert.equal(ps.shop.slots[n]?.kind, 'item', 'special refresh includes an equipment roll');
     assert.notEqual(ps.shop.slots[n], oldItem, 'frozen equipment is refreshed too');
-    assert.ok(ps.shop.slots.slice(0, n).every((s) => !s || s.kind === 'chess'));
-    assert.ok(ps.shop.slots.slice(0, n).some((s) => s && (ps.gd.chess(s.id).bonds || []).includes('deputShip')));
+    const draws = ps.shop.slots.slice(0, n);
+    assert.ok(draws.every(s => s?.kind === 'chess'));
+    assert.equal(draws.filter(s => ps.gd.chess(s.id).bonds.includes('deputShip')).length,
+      empty ? 0 : Math.min(n, eligible.length));
   });
   withPrep(25, ({ m, ps, equip }) => {
     const t = give(m, ps, XIA, 'hand');

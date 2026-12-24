@@ -281,13 +281,14 @@ export class BattleStatus {
    * strongest `value` applies, a weaker application only extends past the stronger one's end (it then resumes), an
    * equal one refreshes to the longer duration. `mods(value)` builds the buff's mods. The engine's default for two
    * same-named buffs (PRTS 作战机制 "同名buff的默认叠加策略buff只能表现出一个"). Returns true when applied.
+   * For manual commands applied between ticks, include the expiring tick when resuming a weaker effect.
    * @param {object} target
    * @param {string} key
-   * @param {{ duration: number, value: number, mods: (v: number) => object, source?: object|null }} opts
+   * @param {{ duration: number, value: number, mods: (v: number) => object, source?: object|null, betweenTicks?: boolean }} opts
    */
-  applyStrongest(target, key, { duration, value, mods, source = null } = {}) {
+  applyStrongest(target, key, { duration, value, mods, source = null, betweenTicks = false } = {}) {
     if (!target || !target.alive || source?.unitedExit || !(Number(duration) > 0) || !Number.isFinite(value) || typeof mods !== 'function') return false;
-    this._applyValuedStatus(target, key, { mods, valued: value, plain: true }, Number(duration), value, source);
+    this._applyValuedStatus(target, key, { mods, valued: value, plain: true, betweenTicks }, Number(duration), value, source);
     return true;
   }
 
@@ -323,8 +324,10 @@ export class BattleStatus {
       visible: !tpl.plain, source,
       data: entry(v, s, { tail }),
       onExpire: ({ battle, unit, buff }) => {
-        const t = after(buff.data.tail, battle.time + 1e-6);
-        if (t && unit.alive) battle.addBuff(unit, make(t.value, t.until - battle.time, t.tail || null, t.stackAs));
+        // The expiring buff has already consumed dt. A resumed buff first ticks on the next step.
+        const now = battle.time + (tpl.betweenTicks ? battle.dt : 0);
+        const t = after(buff.data.tail, now + 1e-6);
+        if (t && unit.alive) battle.addBuff(unit, make(t.value, t.until - now, t.tail || null, t.stackAs));
       },
     });
     const old = target.buffs.find((b) => b.key === key && (tpl.plain || b.status === key));

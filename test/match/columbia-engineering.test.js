@@ -43,9 +43,9 @@ function light(ps, n) {
 }
 
 test('engineering and artillery reject malformed commands, including forged project keys', () => {
-  for (const msg of [engineer('p_0', 'sp'), engineer('p_1', 'hp', -1), fire('b.1.1')]) assert.equal(validateC2S(msg), null);
+  for (const msg of [engineer('p_0', 'sp'), engineer('p_1', 'hp', -1), fire('b.1.1'), fire('b.1.1', 5)]) assert.equal(validateC2S(msg), null);
   for (const msg of [engineer('p_1', 'constructor'), engineer('p_0', 'sp', 2), engineer('', 'atk'),
-    fire(''), fire('abc', 5), fire('abc', 1, -1), fire('abc', 3, 4, 5.5)]) assert.ok(validateC2S(msg));
+    fire(''), fire('abc', 6), fire('abc', 4.5), fire('abc', 1, -1), fire('abc', 3, 4, 5.5)]) assert.ok(validateC2S(msg));
 });
 
 for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
@@ -275,7 +275,7 @@ test('a perfect third defender can fire in 联防 without a board, leakers canno
   assert.equal(h.lastTo('p_3', 'b.snap').columbia, undefined);
   assert.ok(m.handle(remote, fire(old)).error);
   assert.ok(m.handle('p_3', fire(battleId)).error);
-  assert.ok(m.handle(remote, fire(battleId)).ok);
+  assert.ok(m.handle(remote, fire(battleId, 5)).ok);
   m.onDisconnect(remote);
   m.onReconnect(remote);
   assert.equal(h.lastTo(remote, 'b.snap').columbia.ammo, 0);

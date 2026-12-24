@@ -241,8 +241,8 @@ uses if capacity is positive. A new 联防 magazine starts full. `columbiaSnapsh
 and supplies the owner's magazine when a helper fires into another field. `fireColumbia` in
 `server/sim/columbia.js` accepts absolute field coordinates, including on mirrored and shifted boards.
 Use the same command at the same simulation tick to replay a shot. Valid empty shots also spend a use.
-The shared `columbiaHitTiles` selects the eight neighbouring tiles at impact, excluding the centre and
-clipping to the field. Each enemy is hit at most once, including multi-tile bosses. The renderer receives
+The shared `columbiaHitTiles` selects the 3×3 area at impact, including the centre and clipping to the field.
+Each enemy is hit at most once, including multi-tile bosses. The renderer receives
 `['fx', 'columbia', col, row, { kind, playerId }]`.
 
 | Kind | Settlement | Ordinary / elite upgrades |
@@ -251,6 +251,12 @@ clipping to the field. Each enemy is hit at most once, including multi-tile boss
 | 2 | Apply 50% slow for 5 seconds | 多萝西 adds 1 second of bind |
 | 3 | Multiply DEF and RES by 0.7 for 5 seconds | 塞雷娅 gives a 40% cut / 50% for 7 seconds. 伊芙利特 adds 2 seconds |
 | 4 | Source-less true damage of 1000 × opening layers, credited to the shooter | 迷迭香 raises the coefficient to 1050 / 1100 |
+| 5 | Allied operators gain +30% ATK per 100 opening layers of the shooter for 10 seconds (250 layers grant +75%) | None |
+
+The power shell affects deployed operators at impact, including allies on a shared field. Its
+`atkPct` adds to Weapons Engineering. Equal hits refresh the timer. After a stronger hit expires,
+a weaker hit can apply for the remainder of its own duration. Retreat removes the effect.
+Manual power shots set `betweenTicks: true` so a resumed effect expires exactly 10 seconds after impact.
 
 [ASSUMED] Overlapping effects keep the strongest active value. 麦哲伦 gains 2 / 4 layers once per
 gravity shot that hits any enemy. 谬因 gains 1 / 2 per direct kill inside her live attack path,
@@ -840,9 +846,11 @@ its own end, and they resume strongest first (`buff.data.tail` is a chain ordere
 applied one after another, the 25 % follows the 30 %, then the 20 % — GitHub #342, PR #348); `stackAs` = the strength such an
 application competes with instead of its `value`, which stays its effect (Raidian S3's 虚弱: PRTS 备注 "在叠加时视为90%…的
 虚弱（仅影响叠加优先级，不影响实际效果）").
-`battle.applyStrongest(target, key, { duration, value, mods: (v) => mods, source })` gives a content effect that is not a
+`battle.applyStrongest(target, key, { duration, value, mods: (v) => mods, source, betweenTicks })` gives a content effect that is not a
 catalogue status the same rule (one invisible buff `key` per target whatever applies it — no immunity, 抵抗, status hooks
-or icon): the engine default for two same-named buffs (PRTS 作战机制 "同名buff的默认叠加策略buff只能表现出一个"). 奥术 uses
+or icon). For commands issued between simulation steps, `betweenTicks: true` counts the just-completed
+buff tick when resuming a waiting effect. In-step applications keep their existing timer by default.
+This follows the engine default for two same-named buffs (PRTS 作战机制 "同名buff的默认叠加策略buff只能表现出一个"). 奥术 uses
 it, so the two players of a pair field compete for one instance instead of multiplying, and so do 灵知's 坚冰 and the
 莱恩哈特 / 缄默德克萨斯 RES cuts, once keyed per unit (DESIGN §20.10). 庇护 (gamedata_const ba.protect "受到的物理和法术伤害降低相应比例（同名效果取最高）") is one such effect whoever grants it: every kit holds it under the shared key (`kits/shared/tier1.js` `PROTECT` / `holdProtect`, mods phys / artsTakenMul ×(1 − v)) — 宴, 余, 缪尔赛思, 赫拉格, 左乐 and 赫德雷 since 0.2.0 (they used private multipliers that multiplied with each other) —, except 遥's bubbles (the client's damage_resistance[bonus], which multiplies with the common damage_resistance[inf]). "Strongest" = the largest |value|. PRTS 盟约记录's
 奥术 note "※同一单位仅可对同一目标同时施加1个该盟约法术伤害提升效果" limits each unit to one instance per target; read with
@@ -1135,7 +1143,7 @@ logged error names the open frames (`chain: hit(enemy_x→chess_y) > damaged(che
 |---|---|
 | `dealDamage(src, tgt, dmg)`, `heal(src, tgt, amount, opts)`, `loseHp(tgt, amount, {source, from, tags, sourceless})` | §4 |
 | `applyStatus(tgt, key, {duration, source, value, force, point, stackAs})`, `removeStatus(tgt, key)`, `resistOf(unit)` | §3 |
-| `applyStrongest(tgt, key, {duration, value, mods, source})` | §3 — "同名效果取最高" for a non-catalogue effect |
+| `applyStrongest(tgt, key, {duration, value, mods, source, betweenTicks})` | §3 — "同名效果取最高" for a non-catalogue effect |
 | `addBuff(unit, buff)`, `removeBuff(unit, key)` | §3 |
 | `spawnToken(ownerUnit | playerId, tokenId, row, col, { def, stats, hp, duration, untargetable, dir, kit, force, anySource, preBattleAggroSeq })` | field tiles; def from data/tokens.json `variants[ownerChessId]` for the owner unit's selected skill / module (`tokenDef`); `dir` defaults to the owner unit's (else the player's: RIGHT, mirrored side LEFT; a legacy `facing` ±1 is still read); `preBattleAggroSeq` is a negative priority reserved for a prepared stage map character, before ordinary initial units; returns the token or null (tile busy; or the owner runs a **non-default** skill that does not produce the token — `producesToken` — unless `anySource`: kit install hooks written for the default skill run under every skill). `spawnDevice(key, row, col, { …, dir })` likewise |
 | `spawnOperator(playerId, chessId, row, col, { loadout, stats, items, dir, kit, skin, uid })` | field tiles; fields a chess that was not on the board (规程 bench switch). Refuses a tile outside the rect, a living unit or a knocked-out operator (`downOn`), except a living 卡尔顿 (`token_10073_morphs_ghost`) whose owner has 美梦无尽时 selected: that deploy knocks the summon out (`yieldsDeployTile`); does not spend the match hand. The bond bench switch passes the hand piece's inventory `uid` (the same uid as `input.bench`) and will not summon a uid already created as a unit. `loadout` is `getChess`'s (null = the record's default); `stats` overwrite base stats before setup. Returns the operator, or null (unknown chess, bad tile, or deploy failed — the half-built unit is `removed` and its hooks dropped) |
