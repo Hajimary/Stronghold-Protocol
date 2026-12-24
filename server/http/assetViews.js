@@ -144,6 +144,7 @@ const minerModel = {
   animations: { Start: 1.3, Idle: 1.3333, Move: 1, Attack: 1.5333, Die: 1, Default: 0 },
   events: ['OnAttack'], hits: { Attack: [0.5667] },
 };
+const columbiaIcon = '/assets/bond/columbiaShip.webp';
 const knightAvatar = '/assets/band/' + LAST_KNIGHT + '.webp';
 const unitedAvatar = '/assets/band/' + UNITED + '.webp';
 
@@ -161,6 +162,7 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
   const buildReady = installed(spineUrls(vigilBuild));
   const minerReady = installed(spineUrls(minerModel));
   const avatarReady = installed([unitedAvatar]);
+  const columbiaReady = installed([columbiaIcon]);
   const knightReady = installed([knightAvatar]);
   const enemyFiles = publicDir && enemyArtCandidates(publicDir);
   let enemyArt;
@@ -182,9 +184,10 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
     const includeBuild = name === 'assets.json' && await buildReady;
     const includeMiner = name === 'assets.json' && await minerReady;
     const includeAvatar = name === 'assets.json' && await avatarReady;
+    const includeColumbia = name === 'assets.json' && await columbiaReady;
     const includeKnight = name === 'assets.json' && await knightReady;
     const enemyCandidates = name === 'assets.json' && await enemyFiles;
-    let customArt = includeBuild || includeMiner || includeAvatar || includeKnight;
+    let customArt = includeBuild || includeMiner || includeAvatar || includeKnight || includeColumbia;
     if (!indexed && !localStat && !customArt && (!enemyCandidates || enemyArt?.length === 0)) return null;
     const file = path.join(dir, name);
     const st = await fsp.stat(file).catch(() => null);
@@ -234,6 +237,7 @@ export function createManifestViews({ dataDir, publicDir, index, log = noopLog }
     if (includeBuild && isObj(doc?.chars?.char_427_vigil?.spine)) doc.chars.char_427_vigil.spine.build = vigilBuild;
     if (includeMiner && isObj(doc?.tokens)) doc.tokens[MINER] = { spine: minerModel };
     if (includeAvatar && isObj(doc?.bands)) doc.bands[UNITED] = unitedAvatar;
+    if (includeColumbia && isObj(doc?.bonds)) doc.bonds.columbiaShip = columbiaIcon;
     if (includeKnight && isObj(doc?.bands)) doc.bands[LAST_KNIGHT] = knightAvatar;
     // one synchronous step: the view and the model lists the index checks a model's URLs against
     const { doc: out, models, hashed, plain } = rewriteManifest(doc, name, indexed ? index : plainIndex);

@@ -68,6 +68,7 @@ const HANDLER_EXTRAS = new Set(['run', 'garrisonHooks']);
 /** Garrison eventType → dispatcher hook. */
 export const GARRISON_HOOK = Object.freeze({
   SERVER_GAIN: 'onGain',
+  SERVER_MERGE: 'onMerge',
   SERVER_PREP_START: 'onPrepStart',   // 「进入休整期时」: PREP opens, after the 机变 draft (DESIGN §35.53; was onRoundStart)
   SERVER_PREP_FIN: 'onPrepEnd',
   SERVER_CHESS_SOLD: 'onSold',
@@ -350,6 +351,11 @@ export class EffectDispatcher {
         this._call(ps, key, h, hook, { kind: 'garrison', key, piece, garrisonId: gid, garrison: g, bb: g.bb || {}, bbStr: g.bbStr || {}, where }, ev, repeat);
       }
     };
+    if (hook === 'onMerge') {
+      // Only the resulting elite. Acquiring an elite directly or promoting in place is not a merge.
+      if (ev?.piece?.kind === 'chess') run(ev.piece, ev.area);
+      return;
+    }
     if (hook === 'onGain' || hook === 'onSold') {
       if (ev && ev.piece && ev.piece.kind === 'chess') run(ev.piece, hook === 'onGain' ? 'gained' : 'sold');
       return;

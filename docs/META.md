@@ -752,6 +752,7 @@ that per garrison with `garrisonHooks(garrison) → hook[]`, e.g. "<进入休整
 
 | eventType | hook | whose garrisons |
 |---|---|---|
+| `SERVER_MERGE` 合成精锐时 | `onMerge` | the resulting elite operator, once per actual merge. For 星极 this grants 10 Columbia stacks. A direct elite grant, an in-place promotion and an equipment merge do not trigger it. |
 | `SERVER_GAIN` 获得时 | `onGain` | the gained piece — run **×2 while 投资人 is active, ×3 at ≥ 100 投资人 layers** |
 | `SERVER_PREP_START` 进入休整期时 | `onPrepStart` (PREP opens, after the 机变 draft — DESIGN §35.53; the strategies' grants moved in §35.24; until 0.3.2 `onRoundStart`) | owned chess: board, and hand unless `bbStr.conditionkey === 'character_target_inboard'` |
 | `SERVER_PREP_FIN` 休整期结束时 | `onPrepEnd` | same |
@@ -759,6 +760,11 @@ that per garrison with `garrisonHooks(garrison) → hook[]`, e.g. "<进入休整
 | `SERVER_CHESS_SOLD` 售出时 | `onSold` | the sold piece |
 | `SERVER_PRICE` 购买价格 | `onPrice` (first) | the chess in the priced slot (`ctx.source.where === 'shop'`); SERVER_CHESS_PRICE `bb.price` is the discount off the tier price (至简 3 − 2 = 1, 红豆 2 − 1 = 1: both texts say 购买价格为1) |
 | `IN_BATTLE` | — | battle side (server/sim/content/garrisons.js `install`) |
+
+In both third-period versions, the Columbia traits use the same acquisition and preparation
+dispatch as the original traits. A second independent row lets 塞雷娅 copy the extra end-of-preparation
+effect along with the original one. The per-trigger cap for equipped operators counts each wearer once.
+The cap belongs to the Columbia row only. Existing self-bond effects already see the expanded roster.
 
 At prep start 铃兰 targets the operator one step ahead in her facing direction. Her elite
 `SERVER_TRIGGER_FRONT_COUNT` with `bbStr.event = SERVER_GAIN` dispatches that operator's gain effects

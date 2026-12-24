@@ -9,6 +9,7 @@ import { COLS, BOSS_ROW_OFFSET } from '../constants.js';
 import { GEO } from '../../../shared/constants.js';
 import { UNITED } from '../../../shared/united.js';
 import { deployLimit, knightOperator, returnsOnDefeat, unitedCount, unitedReady } from '../unitedDeploy.js';
+import { applyEngineering } from '../columbia.js';
 import { Unit } from '../units.js';
 import { normDir, mirrorDir } from '../dir.js';
 import { SkillRuntime } from '../skills.js';
@@ -261,6 +262,7 @@ export class BattlePlayers {
     u.items = [];
     u.rangeGrid = def.rangeGrid;
     u.player = ps;
+    if (kind === 'op' && ps?.input?.columbia?.engineering) applyEngineering(this, u, ps.input.columbia.engineering);
     if (kind === 'op' && ps?.knightCards) {
       const card = ps.knightCards.get(u.uid);
       if (card?.chessId === def.id && (isKnight(def.raw) || isKnight(def))) {

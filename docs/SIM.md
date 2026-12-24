@@ -226,6 +226,37 @@ stays. While the mark stands, prep placement refuses that board tile and the pri
 `prepMapChars`. `[ASSUMED]` reserve units
 replace the original body for that battle and are selected from the rightmost legal bench operator at input creation.
 
+**Columbia (third period, both halves).** The match writes two optional fields under
+`PlayerBattleInput.columbia`. The recipient's `engineering` contains effective levels after team bonuses,
+including fractions. An operator gets one persistent modifier at creation, including reserve cards and
+mid-battle arrivals. Each level gives −5% redeploy time, +10% HP, +5% ATK, +0.1 SP/s, +10% DEF or
++5 attack speed for `redeploy`, `hp`, `atk`, `sp`, `def` or `aspd` respectively. Summons and devices are excluded.
+Time-based skills use `spRecoveryFlat`. Attack- and hurt-charging skills keep their normal charge triggers
+and receive the engineering rate through `gainSp`, subject to SP locks and timed skill restrictions.
+
+At the six-member threshold, `profile` holds the opening permanent layers, shot capacity and upgrades
+from `shared/columbiaAmmo.js`. Every full 100 layers grants one shared use. 缪尔赛思 adds one or two free
+uses if capacity is positive. A new 联防 magazine starts full. `columbiaSnapshot` returns the remaining
+`ammo` including any remaining `free` uses, which are spent first. The match authorizes each live shot
+and supplies the owner's magazine when a helper fires into another field. `fireColumbia` in
+`server/sim/columbia.js` accepts absolute field coordinates, including on mirrored and shifted boards.
+Use the same command at the same simulation tick to replay a shot. Valid empty shots also spend a use.
+The shared `columbiaHitTiles` selects the eight neighbouring tiles at impact, excluding the centre and
+clipping to the field. Each enemy is hit at most once, including multi-tile bosses. The renderer receives
+`['fx', 'columbia', col, row, { kind, playerId }]`.
+
+| Kind | Settlement | Ordinary / elite upgrades |
+|---|---|---|
+| 1 | Allied operators regenerate 5% of max HP each second for 5 ticks. Only an absolute HP recovery ban blocks this | 淬羽赫默 raises the rate to 7% / 10% |
+| 2 | Apply 50% slow for 5 seconds | 异客 gives 7 seconds / 65% for 10 seconds. 多萝西 adds 1 second of bind |
+| 3 | Multiply DEF and RES by 0.7 for 5 seconds | 塞雷娅 gives a 40% cut / 50% for 7 seconds. 伊芙利特 adds 2 seconds |
+| 4 | Source-less true damage of 200 × opening layers, credited to the shooter | 迷迭香 raises the coefficient to 250 / 300 |
+
+[ASSUMED] Overlapping effects keep the strongest active value. 麦哲伦 gains 2 / 4 layers once per
+gravity shot that hits any enemy. 谬因 gains 1 / 2 per direct kill inside her live attack path,
+including relay turns. A cancelled death gives no layers. Each trait has a separate 10 / 20 layer
+budget per player per round. 联防 disables both gains.
+
 ### 1.2 Enemies, routes, ownership
 
 `SpawnSpec = { time, enemyKey, routeIndex, count=1, interval=0, mods:{hpMul,atkMul,defMul,resMul,speedMul,aspdAdd?,supplyHpMul?}, sourcePlayerId?,
@@ -1931,7 +1962,8 @@ potential and no 练度 (a raw unit: tests, tools). `unitStatsEntry` counts the 
 the record cards do; UnitInfo carries `potential` (below 6) and `cultivate`.
 自选 (DATA.md §18): `getChess(slotId, { diy })` = `getDiy(slotId, pick)` — shared/diy.js `diyRecordOf` of the DIY slot
 record (`_a` normal, `_b` elite) with the pick over this source, normalised: `id` / `baseId` / `golden` / `tier` of the
-slot, `bonds` the pick's derived ones, `raw.garrisonIds` `[]` (no 特质), every combat field of the operator at the slot's
+slot, `bonds` the pick's derived ones, `raw.garrisonIds` empty except for third-period Columbia traits,
+every combat field of the operator at the slot's
 status with the pick's skill and module (a prototype's locked ones), `charId` the operator's, `diyFor` the slot's base
 id, `loadout` the selection with `diy` = the checked pick `{ charId, skillIndex, uniEquipId }`, `tokenOwner` =
 `<charId>@<statusKey>`; null for an illegal pick (shared/diy.js `checkDiyPick`); cached per (id, pick). Its summons:

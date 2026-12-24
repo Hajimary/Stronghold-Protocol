@@ -3,6 +3,7 @@
 // (server-run streaming, client-side combat), the per-field results and the sim-error log, then 联防 or SETTLE.
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { useColumbiaServer } from '../columbia.js';
 import { PHASE, GEO } from '../../../shared/constants.js';
 import { deriveSeed } from '../../sim/rng.js';
 import { personalAdditions, withBounties } from '../waves.js';
@@ -84,6 +85,7 @@ export class MatchCombat {
   }
 
   startCombat() {
+    useColumbiaServer(this);
     if (this.clientCombat) { this._startCombatClient(); return; }
     this.phase = PHASE.COMBAT;
     const alive = this.alivePlayers();

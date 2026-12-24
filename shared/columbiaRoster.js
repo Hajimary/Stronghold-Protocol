@@ -1,0 +1,179 @@
+// Third period only. Apply after content verification and before freezing the data. The two
+// halves disagree on some chess ids, so the operator's charId identifies both forms.
+import { format as chinese } from './i18n.js';
+
+export const COLUMBIA_BOND = 'columbiaShip';
+const EFFECT = 'bondeffect_columbia';
+const versions = new Set(['act3autochess@V3_1', 'act3autochess@V3_1_1']);
+const traitId = (id, elite) => 'garrison_columbia_' + id + (elite ? '_b' : '_a');
+
+function bondText(t) {
+  const desc = [
+    t('<在场3名不同【哥伦比亚】干员>解锁工程研发。每50层获得1工程点，可强化自己或队友的干员。'),
+    t('<在场6名不同【哥伦比亚】干员>解锁开发协议。战斗开始时每100层获得1份战术弹药，四种弹药共用。在场干员可强化弹药，同名只取最高效果。协防时重置弹药，不再叠层。'),
+    t('选择地块，命中周围8格，不含中心。回血弹使友方干员每秒回复5%最大生命值，重力弹使敌人减速50%，削弱弹使敌人防御力和法术抗性降低30%，均持续5秒。支援弹造成200×层数的真实伤害。'),
+  ].join('\n');
+  return { name: t('哥伦比亚'), effectName: t('工程研发与开发协议'), desc, descRaw: desc, effectDesc: desc, effectDescRaw: desc };
+}
+
+function bond(members, visibleMembers) {
+  return {
+    bondId: COLUMBIA_BOND, identifier: 27, isCore: true, bondType: 'SEASON', bondOrder: 2,
+    powerIdList: ['columbia'], iconId: 'icon_columbiaShip', activeCount: 3, thresholds: [3, 6],
+    maxCount: null, thresholdTemplate: 'count_threshold_upward', countMode: 'BOARD', countsHand: false,
+    countsGoldenOnly: false, activeType: 'BATTLE', isActiveInDeck: false, noStack: false, weight: 10,
+    maxInactiveBondCount: -1, layerMilestones: [], phaseType: 'PEOPLE_COUNT', phaseCounts: [3, 6],
+    effectId: EFFECT, effectDescParams: [], bb: {}, bbStr: {}, buffs: [], baseParams: [], perStackParams: [],
+    members, visibleMembers, ...bondText(chinese),
+  };
+}
+
+function effect(b) {
+  return {
+    effectId: EFFECT, effectType: 'BOND', name: b.effectName, desc: b.effectDesc, descRaw: b.effectDescRaw,
+    displayThresholds: b.thresholds, effectDescParams: [], phaseType: b.phaseType, phaseCounts: b.phaseCounts,
+    counterType: 'NONE', continuedRound: -1, decoIconId: null, enemyPrice: 0, buffs: [], params: {}, skills: [],
+  };
+}
+
+// Use the same dispatcher as the original traits. In particular, obtaining, copying a prep-end
+// trait and repeating an acquisition under Investor must work for both the original and the new gain.
+function grant(desc, eventType, bb, effectKey = 'SERVER_ADD_BOND', extra = {}) {
+  const bbStr = eventType === 'SERVER_PREP_FIN' ? { conditionkey: 'character_target_inboard' } : {};
+  return { desc, eventType, effectType: effectKey, effectKey, bb, bbStr: { ...bbStr, bond: COLUMBIA_BOND, ...extra } };
+}
+
+const prep = (desc, bb, key, extra = {}) => grant(desc, 'SERVER_PREP_FIN', bb, key, extra);
+const gain = (t, n) => grant(t('<获得时>【哥伦比亚】层数+{n}', { n }), 'SERVER_GAIN', { count: n });
+
+// Each entry returns the extra trait only. Self/active-bond effects already process the
+// expanded membership. Their notes, engineering and artillery bonuses have no second trigger.
+const traits = {
+  char_347_jaksel: (t, k) => ({
+    desc: t('<战斗中>每完成4次普通攻击，使已激活的【哥伦比亚】层数+{n}（每回合至多叠加{cap}层）', { n: k, cap: 4 * k }),
+    eventType: 'IN_BATTLE', effectType: 'ADD_BOND', effectKey: 'columbia_basic_attack',
+    bb: { check_cnt: 4, bond_add_count: k, max_add_count_per_battle: 4 * k },
+    bbStr: { bond_type: 'bond_by_id', bond_id: COLUMBIA_BOND, bond_add_type: 'by_count' },
+  }),
+  char_193_frostl: (t, k) => gain(t, 2 * k),
+  char_4151_tinman: (t, k) => gain(t, 4 * k),
+  char_274_astesi: t => grant(t('<合成精锐时>【哥伦比亚】层数+10'), 'SERVER_MERGE', { count: 10 }),
+  char_150_snakek: (t, k) => prep(t('<休整期结束时>使已激活的【哥伦比亚】层数+{n}', { n: 4 * k }),
+    { count: 4 * k }, 'SERVER_ADD_BOND'),
+  char_484_robrta: (t, k) => prep(
+    t('<休整期结束时>同一行每有1名干员，使已激活的【哥伦比亚】层数+{n}（至多叠加{cap}层）', { n: 2 * k, cap: 6 * k }),
+    { multi: 2 * k, max: 6 * k }, 'SERVER_ADD_BOND_METHOD', { add_method: 'same_row' }),
+  char_1034_jesca2: (t, k) => prep(
+    t('<休整期结束时>场上每有1名携带装备的干员，使已激活的【哥伦比亚】层数+{n}（至多叠加{cap}层）', { n: 2 * k, cap: 8 * k }),
+    { count: 2 * k, max: 8 * k }, 'SERVER_ADD_BOND_BOARD_EQUIP_CHAR'),
+  char_1047_halo2: (t, k) => prep(
+    t('<休整期结束时>本回合每消耗5资金，使已激活的【哥伦比亚】层数+{n}（至多叠加{cap}层）', { n: 2 * k, cap: 10 * k }),
+    { count: 5, layer: 2 * k, max: 10 * k }, 'SERVER_ADD_BOND_ROUND_COIN_COST'),
+  char_4165_ctrail: t => t('【哥伦比亚】激活后也可通过上述技能特质叠层。'),
+  char_4027_heyak: t => t('【哥伦比亚】激活后也可通过上述技能特质叠层。'),
+  char_488_buildr: t => t('【哥伦比亚】激活后也计入自身及身后干员的已激活盟约。'),
+  char_135_halo: t => t('【哥伦比亚】激活后也可成为层数最多的盟约。'),
+  char_264_f12yin: (t, k) => t('<在场时>自己研发的生命工程和防护工程效果+{n}%。', { n: k * 25 }),
+  char_4230_mcnist: (t, k) => research(t, k === 2 ? 100 : 150),
+  char_1031_slent2: (t, k) => t('回血弹每秒回复量提升至最大生命值的{n}%。', { n: k === 2 ? 10 : 7 }),
+  char_472_pasngr: (t, k) => k === 2 ? t('重力弹减速提升至65%，持续时间延长至10秒。') : t('重力弹持续时间延长2秒。'),
+  char_391_rosmon: (t, k) => t('支援弹的真实伤害提升至{n}×【哥伦比亚】层数。', { n: 200 + 50 * k }),
+  char_202_demkni: (t, k) => k === 2
+    ? t('削弱弹使敌人防御力和法术抗性降低50%，持续时间延长2秒。')
+    : t('削弱弹使敌人防御力和法术抗性降低40%。'),
+  char_249_mlyss: (t, k) => t('战斗开始时若有战术弹药，额外获得{n}次免费发射机会。协防时重置。', { n: k }),
+  // DIY: keep original factions and 协防干员.
+  char_4212_nasti: t => research(t, 100),
+  char_340_shwaz: t => t('<在场时>自己研发的武器工程效果+20%。'),
+  char_1028_texas2: t => t('<在场时>自己研发的快速部署工程效果+20%。'),
+  char_4229_aphris: (t, k) => t('<在场时>自己研发的动力工程效果+20%。战术弹药每击杀1名攻击范围内的敌人，【哥伦比亚】层数+{n}（每回合至多叠加{cap}层）。', { n: k, cap: k * 10 }),
+  char_4048_doroth: t => t('重力弹额外束缚敌人1秒。'),
+  char_134_ifrit: t => t('削弱弹持续时间额外延长2秒。'),
+  char_248_mgllan: (t, k) => t('重力弹命中敌人时，【哥伦比亚】层数+{n}（每发计一次，每回合至多叠加{cap}层）。', { n: k * 2, cap: k * 10 }),
+};
+export const COLUMBIA_IDS = Object.freeze(Object.keys(traits));
+
+function research(t, n) {
+  return t('持有期间【哥伦比亚】每累计获得{n}层，额外获得1工程点。整备区生效，同名只计一次，不追溯，出售后撤回奖励。', { n });
+}
+
+function trait(charId, elite, owners, t) {
+  const row = traits[charId](t, elite ? 2 : 1);
+  const note = typeof row === 'string';
+  const desc = note ? row : row.desc;
+  return {
+    garrisonId: traitId(charId, elite), columbiaTrait: charId, charLevel: 0, owners,
+    eventTypeDesc: note ? t('哥伦比亚') : t('持续叠加'), eventTypeIcon: 'icon_bond',
+    battleRuneKey: null, descRaw: desc,
+    ...(note ? { desc, eventType: 'NONE', effectType: 'NONE', effectKey: 'NONE', bb: {}, bbStr: {} } : row),
+  };
+}
+
+const withBond = rec => rec.bonds.includes(COLUMBIA_BOND) ? rec.bonds : [...rec.bonds, COLUMBIA_BOND];
+
+export function applyColumbiaRoster(data) {
+  if (!versions.has(data.config?.version?.id) || !data.bonds || data.bonds[COLUMBIA_BOND] || !data.chess || !data.garrisons) return;
+  const chess = { ...data.chess }, garrisons = { ...data.garrisons };
+  const members = [], visibleMembers = [];
+  for (const rec of Object.values(chess)) {
+    if (rec.isDiy || !Object.hasOwn(traits, rec.charId)) continue;
+    const g = trait(rec.charId, rec.isGolden, [rec.chessId], chinese);
+    garrisons[g.garrisonId] = g;
+    const garrisonIds = rec.garrisonIds.includes(g.garrisonId) ? rec.garrisonIds : [...rec.garrisonIds, g.garrisonId];
+    chess[rec.chessId] = { ...rec, bonds: withBond(rec), garrisonIds };
+    if (!rec.isGolden) {
+      members.push(rec.chessId);
+      if (rec.visible && !rec.isHidden) visibleMembers.push(rec.chessId);
+    }
+  }
+  const diy = data.backups?.diy;
+  if (diy?.operators) {
+    const operators = { ...diy.operators };
+    for (const charId of COLUMBIA_IDS) {
+      const op = operators[charId];
+      if (!op) continue;
+      const columbiaTraits = [false, true].map(elite => {
+        const g = trait(charId, elite, [], chinese);
+        garrisons[g.garrisonId] = g;
+        return g.garrisonId;
+      });
+      operators[charId] = { ...op, bonds: withBond(op), columbiaTraits };
+    }
+    data.backups = { ...data.backups, diy: { ...diy, operators } };
+  }
+  const b = bond(members, visibleMembers);
+  data.bonds = { ...data.bonds, [COLUMBIA_BOND]: b };
+  if (data.effects) data.effects = { ...data.effects, [EFFECT]: effect(b) };
+  data.chess = chess;
+  data.garrisons = garrisons;
+  if (data.config.modes) {
+    const modes = { ...data.config.modes };
+    for (const [key, mode] of Object.entries(modes)) {
+      if (!Array.isArray(mode.activeBondIds) || mode.inactiveBondIds?.includes(COLUMBIA_BOND) || mode.activeBondIds.includes(COLUMBIA_BOND)) continue;
+      modes[key] = { ...mode, activeBondIds: [...mode.activeBondIds, COLUMBIA_BOND] };
+    }
+    data.config = { ...data.config, modes };
+  }
+}
+
+export function installColumbiaFiles(values) {
+  const data = Object.fromEntries(values);
+  applyColumbiaRoster(data);
+  for (const key of ['config', 'chess', 'bonds', 'garrisons', 'effects', 'backups']) {
+    if (data[key] !== values.get(key)) values.set(key, data[key]);
+  }
+}
+
+export function localizeColumbia(name, records, t) {
+  if (name === 'bonds' && records?.[COLUMBIA_BOND]) {
+    return { ...records, [COLUMBIA_BOND]: { ...records[COLUMBIA_BOND], ...bondText(t) } };
+  }
+  if (name === 'effects' && records?.[EFFECT]) return { ...records, [EFFECT]: effect({ ...bond([], []), ...bondText(t) }) };
+  if (name !== 'garrisons' || !records?.[traitId(COLUMBIA_IDS[0], false)]) return records;
+  const out = { ...records };
+  for (const id of COLUMBIA_IDS) for (const elite of [false, true]) {
+    const key = traitId(id, elite);
+    if (records[key]) out[key] = trait(id, elite, records[key].owners, t);
+  }
+  return out;
+}

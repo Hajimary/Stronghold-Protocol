@@ -11,6 +11,7 @@ import { OK, fail } from './common.js';
 import { bossLayerGainsEnabled } from '../finalAssault.js';
 import { onHumanEmote } from '../botEmotes.js';
 import { knightShopAction } from '../knightShop.js';
+import { engineer } from '../columbia.js';
 import { interactiveIntent } from '../interactive.js';
 
 export class MatchIntents {
@@ -39,6 +40,8 @@ export class MatchIntents {
       case 'g.sell': return ps.sell(msg.uid);
       // dir: the deploy wheel's facing (DESIGN §3; absent ⇒ PlayerState reads to.dir, then RIGHT)
       case 'g.move': return ps.move(msg.uid, msg.to, msg.dir);
+      case 'g.columbiaEngineer': return engineer(ps, msg);
+      case 'g.columbiaFire':
       case 'g.belloneMove':
       case 'g.unitedDeploy':
       case 'g.unitedRecall': return interactiveIntent(this, ps, msg);

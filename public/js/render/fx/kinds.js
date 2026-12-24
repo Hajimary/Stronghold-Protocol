@@ -6,6 +6,10 @@
  * kinds fall back to a keyword guess, then to a generic sparkle (fxSpec).
  */
 export const FX_KINDS = Object.freeze({
+  // Columbia's affected cells flash in both renderers through the battle screen's named tile highlights.
+  columbia: { a: 'none' },
+  // The renderer swaps the enemy's model itself (app.js), without particle effects.
+  rogueAppearance: { a: 'none' },
   // blasts
   // [ASSUMED] Clementia's S3 uses the shared blast placeholder until her official effect is ported.
   blast: { a: 'blast', c: 0xffb35c },

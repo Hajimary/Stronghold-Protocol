@@ -171,6 +171,7 @@ import { HUD_HZ_MS, MERGE_HL, SEL_RANGE, cx } from './game/marks.js';
 import { keepEarly, replayEarly, audioEarly, noteKnightUnits } from './game/early.js';
 import { MatchEnded, PausedOverlay } from './game/overlays.js';
 import { useBelloneMove } from './game/belloneMove.js';
+import { EngineeringButton, EngineeringPanel, useColumbiaImpacts, useColumbiaFire, ColumbiaAim, ColumbiaBar, ammoHotkey } from './game/columbia.js';
 import { UnitedBench, unitedState } from './game/unitedBench.js';
 import { inspectRange } from './game/range.js';
 import { t, tParts } from '../../../shared/i18n.js';
@@ -458,6 +459,11 @@ function MatchScreen() {
   const prepLoadoutOpen = ruleOption(roomRules, 'prepLoadout') === 'prep';
   const hasOffers = !!pub?.offers?.length;
   const editable = !offerBlocksPrep(pub?.offers) && phase === PHASE.PREP && !!priv && alive && !priv.ready && !watchingOther && !hasPersonalChoice;
+  const [engineering, setEngineering] = useState(false);
+  const received = !priv?.columbia?.active && !priv?.columbia?.spent && !!priv?.columbia?.levels?.[myId];
+  const canEngineer = phase === PHASE.PREP && !spectator && alive && !watchingOther && !commandDraft && !hasOffers
+    && !hasPersonalChoice && (priv?.columbia?.active || priv?.columbia?.spent > 0 || received);
+  useEffect(() => { if (!canEngineer) setEngineering(false); }, [canEngineer]);
   // the phases that can draw a shop (showShop mounts the canvas in them; the preload below is seat-gated, not phase-gated)
   const shopPhase = phase === PHASE.PREP || phase === PHASE.SP_DRAFT || phase === PHASE.ROUND_START;
   const showShop = !!priv && alive && shopPhase && !watchingOther;
@@ -664,6 +670,7 @@ function MatchScreen() {
   const viewModeRef = useRef(null);
   const snapUnitsRef = useRef(new Map());
   const latestSnapRef = useRef(null);
+  const columbiaImpacts = useColumbiaImpacts(view, field, reducedMotion());
   // the shown battle's device units (crates / “双眼皮” turrets: UnitInfo by id) — the meta's `units` plus the 'spawn' events,
   // for the tap on a device (gameLogic.deviceTipAt); the renderer's pick skips devices, a tap on one lands in tileClick
   const deviceUnitsRef = useRef(new Map());
@@ -935,6 +942,7 @@ function MatchScreen() {
         return;
       }
       view?.pushEvents(msg);
+      columbiaImpacts.current?.(msg.ev);
       noteDeviceUnits(deviceUnitsRef.current, { events: msg.ev });
       noteKnightUnits(knightUnitsRef.current, { events: msg.ev });
       audio.handleBattleEvents(msg.ev);
@@ -1895,11 +1903,17 @@ function MatchScreen() {
     return selectedBondTimers(latestSnapRef.current, field.fieldId, id);
   } : null;
 
-  const allowOrders = combat && view && alive && !paused && !watchingOther && ownView && !meP?.autoplay && conn.status === 'online'
+  const issueOrders = combat && view && alive && !paused && !meP?.autoplay && conn.status === 'online'
     && !drawer && !settingsOpen && !exitOpen && !adminOpen && pub?.fields?.some(f => f.fieldId === field?.fieldId && f.live !== false);
+  const allowOrders = issueOrders && !watchingOther && ownView;
   const shownSnapshot = () => enteredFieldRef.current === field ? latestSnapRef.current : null;
   const closePanels = () => { setDetail(null); setBondOpen(null); };
-  const belloneMove = useBelloneMove({ enabled: allowOrders, field, view, snapshot: shownSnapshot, closePanels });
+  // In 联防 an eligible player might not own one of the field's two boards. The server
+  // sends only their own magazine, and only on a field they can actually support.
+  const columbia = useColumbiaFire({ field, snapshot: shownSnapshot, closePanels,
+    enabled: issueOrders && !spectator && !cc && currentField && (allowOrders || phase === PHASE.UNITE) });
+  live.current.columbia = columbia;
+  const belloneMove = useBelloneMove({ enabled: allowOrders && !columbia?.kind, field, view, snapshot: shownSnapshot, closePanels });
   live.current.belloneMove = belloneMove;
   const currentUnited = () => allowOrders && !cc ? unitedState(priv?.bandId, field, shownSnapshot()) : null;
   const united = currentUnited();
@@ -1919,7 +1933,16 @@ function MatchScreen() {
       if (document.querySelector('.offerov[role="dialog"]')) return; // Only the visible dialog owns keyboard input.
       // dialogs / the guide / the theme screen (更换主题, §37.404) own the keyboard; behind the 本局信息 / 敌方情报 drawer
       // only Esc (closing it) acts
-      if (shortcutBlocked(act, { modal: !!document.querySelector('.modal, .guide, .tscr'), drawer: !!L.drawer })) return;
+      const modal = !!document.querySelector('.modal, .guide, .tscr');
+      if (!modal && !L.drawer && L.columbia?.ready && !awayStore.get().away) {
+        const type = ammoHotkey(e);
+        if (type) {
+          e.preventDefault();
+          L.columbia.select(type, pointer);
+          return;
+        }
+      }
+      if (shortcutBlocked(act, { modal, drawer: !!L.drawer })) return;
       // Spectating, eliminated, watching another board, or AI 托管: prep shortcuts do nothing. Esc still closes,
       // except a pending 教鞭 choice, whose overlay keeps Escape. Solo pause is below and does not run for these seats.
       const suspended = prepShortcutsSuspended({
@@ -1945,7 +1968,8 @@ function MatchScreen() {
         return; // ChoiceOverlay handles Escape without cancelling the server's pending choice.
       }
       if (act === 'escape') {
-        if (L.emoteOpen) setEmoteOpen(false);
+        if (L.columbia?.kind) L.columbia.cancel();
+        else if (L.emoteOpen) setEmoteOpen(false);
         else if (L.pen && !L.detail) togglePenRef.current(false);
         else if (L.bondOpen) setBondOpen(null);
         else if (L.detail) setDetail(null);
@@ -2197,6 +2221,7 @@ function MatchScreen() {
     <div class="gm__field" ref=${hostRef} onContextMenu=${(e) => e.preventDefault()}></div>
     ${viewKind === 'loading' ? html`<div class="gm__loading"><${Spinner} label="LOADING FIELD" /></div>` : null}
     <div class="gm__vignette" aria-hidden="true"></div>
+    ${columbia?.kind ? html`<${ColumbiaAim} view=${view} field=${field} control=${columbia} />` : null}
     ${tempNotice ? html`<${TempRowNotice} equipHand=${equipHand} view=${view} count=${temp.count} items=${temp.items} label=${!drag && !facing}
       ready=${phase === PHASE.PREP && !!priv?.ready} />` : null}
     ${showPrep && view && viewKind !== 'loading' && priv && !pen ? html`<${StandInTags} view=${view} priv=${priv} getChess=${gd.chess} backups=${gd.backups} diyData=${{ chess: data.get('chess'), backups: data.get('backups') }} />` : null}
@@ -2222,6 +2247,8 @@ function MatchScreen() {
             if (!bondsCollapsed && bondOpen?.from === 'strip') setBondOpen(null);
             setBondsCollapsed(!bondsCollapsed);
           }}><${Icon} name=${bondsCollapsed ? 'chevronRight' : 'chevronLeft'} /></button>
+        ${canEngineer && !pen && !drag && !facing ? html`<${EngineeringButton} state=${priv.columbia} received=${received}
+          onOpen=${() => { closePanels(); setEngineering(true); }} />` : null}
         <div id="match-bond-strip" class="gm__bond-list" hidden=${bondsCollapsed}>
           <${BondStrip} bonds=${stripBonds} layersDisabled=${layersDisabled} openId=${bondPop && bondPop.ownerId === strip.ownerId ? bondPop.bondId : null}
             owner=${strip.name} onOpen=${(id) => openBond(id, strip.ownerId, 'strip')} />
@@ -2274,11 +2301,12 @@ function MatchScreen() {
         : null}
 
       ${combat || mode === 'settle' ? html`<${CombatHud} pub=${pub} myId=${myId} watching=${watchingNow} hud=${hud} myDone=${!!myDone && alive}
-        spectating=${!alive} spectator=${spectator} onWatch=${watchField} move=${belloneMove} united=${!!united} showDp=${!united || priv?.bandId !== UNITED}
+        spectating=${!alive} spectator=${spectator} onWatch=${watchField} move=${belloneMove} united=${!!united || !!columbia} showDp=${!united || priv?.bandId !== UNITED}
         client=${cc ? { progress, observing: observingName ? { name: observingName } : null, onBack: alive ? backHome : null, layers, layer, onLayer: setLayer }
           : layers.length ? { layers, layer, onLayer: selectStandLayer } : null} />` : null}
 
-      ${united ? html`<${UnitedBench} key=${united.battleId} state=${united} current=${currentUnited} view=${view}
+      ${columbia ? html`<${ColumbiaBar} control=${columbia} united=${!!united} helping=${phase === PHASE.UNITE} />` : null}
+      ${united && !columbia?.kind ? html`<${UnitedBench} key=${united.battleId} state=${united} current=${currentUnited} view=${view}
         host=${hostRef.current} ownerId=${myId} shown=${ownShown} closePanels=${closePanels}
         record=${id => deployedRecord(ownChess(id), priv, ownChess, gd.backups)} />` : null}
 
@@ -2394,6 +2422,9 @@ function MatchScreen() {
     ${replace ? html`<${EquipReplaceDialog} request=${replace.request} getItem=${gd.item}
       onConfirm=${(uid) => closeReplace(uid)} onCancel=${() => closeReplace(null)} />` : null}
 
+    ${canEngineer && engineering ? html`<${EngineeringPanel} state=${priv.columbia} myId=${myId} received=${received}
+      players=${players.filter(p => p.playerId !== pub?.crisis?.playerId)} editable=${editable && !meP?.autoplay && conn.status === 'online'}
+      onClose=${() => setEngineering(false)} />` : null}
     ${adminOpen && adminCode ? html`<${AdminMatch} key=${adminCode} code=${adminCode} playerId=${myId}
       phase=${phase} round=${pub.round} onClose=${() => setAdminOpen(false)} />` : null}
     <${SettingsModal} open=${settingsOpen} onClose=${() => setSettingsOpen(false)} />

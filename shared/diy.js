@@ -9,7 +9,7 @@
 // - the picks of a tier: the owned 6★ outside the chess pool (`diy.ownedPool`: no preset operator, no collab) and the
 //   nine 6★ prototypes at both tiers, the six 4★ reserves (not 先锋 / 特种) at tier 5 only (`diy.prototypes[tier]`);
 // - a prototype may fill one tier-5 and one tier-6 slot, an owned operator one slot; the two picks of a tier differ;
-// - no 特质 (PRTS "甄选加入的干员不会拥有任何特质"); bonds from the operator's factions (`diy.operators[id].bonds`);
+// - no native 特质. Third-period Columbia bonus traits are attached to selected picks only below.
 // - the normal form is E2 Lv1, skill rank 4, no module; the elite E2 Lv60, rank 7, its module at stage 1 (tier 5) or 3
 //   (tier 6) — the slot record's `status` (activity_table diyChessDict) picks the unit form;
 // - an owned pick chooses its skill (any of 3) and module (any of its modules, or none — a roster never carries a module
@@ -214,9 +214,12 @@ export function diyRecordOf(slot, pick, data, { potential = null } = {}) {
   const unit = backups?.units?.[charId] ?? null;
   const proto = isPrototypePick(data, slot.tier, charId);
   const form = unitForm(backups, charId, slot.status);
+  const operator = backups?.diy?.operators?.[charId];
   const rec = composeUnitRecord(slot, unit, proto ? form : atPotential(form, potential),
-    { skillIndex, moduleId: uniEquipId, bonds: diyOf(data)?.operators?.[charId]?.bonds ?? null });
+    { skillIndex, moduleId: uniEquipId, bonds: operator?.bonds ?? null });
   if (!rec || !rec.skill) return null;
+  const trait = operator?.columbiaTraits?.[slot.isGolden ? 1 : 0];
+  if (trait) rec.garrisonIds = [...(rec.garrisonIds || []), trait];
   rec.diyFor = slot.baseId ?? slot.chessId;
   if (proto) rec.diyProto = true;
   return rec;

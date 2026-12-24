@@ -41,6 +41,10 @@ function randomIntent(rng, m, ps) {
     case 'g.buy': return { t, slot: rng.int(16) };
     case 'g.sell': case 'g.destroy': return { t, uid: uid() };
     case 'g.move': return { t, uid: uid(), to: to() };
+    case 'g.crisis': return { t, op: { matchId: 'test', action: 'ready', ready: true, round: 1 } };
+    case 'g.knightShop': return { t, action: rng.pick(['renown', 'funds', 'external']) };
+    case 'g.columbiaEngineer': return { t, playerId: 'p_0', project: 'sp', delta: 1 };
+    case 'g.columbiaFire': return { t, battleId: 'fuzz.2', type: 2, row: rng.int(19), col: rng.int(21) };
     case 'g.belloneMove': return { t, battleId: 'fuzz.1', row: rng.int(19), col: rng.int(21) };
     case 'g.unitedDeploy': return { t, battleId: 'fuzz.1', uid: uid(), row: rng.int(19), col: rng.int(21), dir: 'RIGHT' };
     case 'g.unitedRecall': return { t, battleId: 'fuzz.1', uid: uid() };

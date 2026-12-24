@@ -21,6 +21,7 @@
 import { installUnited } from '../shared/unitedData.js';
 import { installLastKnight } from '../shared/lastKnightData.js';
 import { installBellone } from '../shared/belloneData.js';
+import { applyColumbiaRoster } from '../shared/columbiaRoster.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,6 +95,7 @@ export function loadData(dir = DATA_DIR, { log = console, expected = DATA_FILES 
   installBellone(out);
   installUnited(out);
   installLastKnight(out);
+  applyColumbiaRoster(out);
   return deepFreeze(out);
 }
 
@@ -178,6 +180,7 @@ export function setData(data) {
   installBellone(data);
   installUnited(data);
   installLastKnight(data);
+  applyColumbiaRoster(data);
   singleton = deepFreeze(data);
   return singleton;
 }

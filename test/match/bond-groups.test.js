@@ -57,7 +57,10 @@ for (const [modeId, size, addons] of [['mode_single_1', 4, 2], ['mode_single_12'
     const groups = structuredClone(m.bondChoice.groups);
     assert.deepEqual(groups.map(g => g.length), [size, size]);
     assert.equal(new Set(groups.flat()).size, size * 2);
-    assert.deepEqual(groups.flat().sort(), available(m.gd).filter(id => m.gd.bond(id).isCore).sort());
+    const cores = available(m.gd).filter(id => m.gd.bond(id).isCore);
+    const shared = cores.filter(id => !groups.flat().includes(id));
+    assert.equal(shared.length, 1);
+    assert.deepEqual([...groups.flat(), ...shared].sort(), cores.sort());
     // the official briefing opens with group 1 activated (recording of 2026-11-30): group 2's cores are out
     assert.equal(m.bondChoice.picked, 0);
     assert.equal(m.disabledBonds.length, addons + size);
@@ -66,6 +69,7 @@ for (const [modeId, size, addons] of [['mode_single_1', 4, 2], ['mode_single_12'
     assert.deepEqual(pick(m, 1), { ok: true });
     assert.equal(m.bondChoice.picked, 1);
     assert.equal(m.disabledBonds.length, addons + size, 'a switch swaps the groups, the add-ons stay');
+    assert.ok(!m.disabledBonds.includes(shared[0]), 'the odd core is available to either group');
     assert.deepEqual(m.disabledBonds.filter(id => m.gd.bond(id).isCore).sort(), groups[0].sort());
     assert.equal(ps.acquireChess(m.gd.visibleChess[0]), null, 'still nothing while INFO_CHECK runs');
     assert.equal(m.rngShop.state(), beforeRng);
@@ -88,11 +92,9 @@ for (const [modeId, size, addons] of [['mode_single_1', 4, 2], ['mode_single_12'
 }
 
 test('odd core count leaves one active; training draws zero add-ons', () => {
-  const odd = structuredClone(data);
-  odd.bonds.yanShip.weight = 0;
-  const gd = new GameData(odd, 'mode_single_12');
+  const gd = new GameData(data, 'mode_single_12');
   const draw = drawDisabledBonds(gd, createRng(15));
-  assert.deepEqual(draw.choice.groups.map(g => g.length), [4, 4]);
+  assert.deepEqual(draw.choice.groups.map(g => g.length), [5, 5]);
   assert.equal(available(gd).filter(id => gd.bond(id).isCore && !draw.choice.groups.flat().includes(id)).length, 1);
   const training = drawDisabledBonds(new GameData(data, 'mode_training_2'), createRng(15));
   assert.deepEqual(training.drawn, []);
@@ -258,8 +260,8 @@ test('a lit core bond never loses a member, in solo groups and co-op draws (owne
   }
 });
 
-test('a 自选 piece of two core bonds stays while one of them is lit (seed 21 splits 炎 / 维多利亚)', t => {
-  const h = make(t, { modeId: 'mode_single_12', seed: 21 }), m = h.m, ps = h.ps('p_0');
+test('a 自选 piece of two core bonds stays while one of them is lit (seed 6 splits 炎 / 维多利亚)', t => {
+  const h = make(t, { modeId: 'mode_single_12', seed: 6 }), m = h.m, ps = h.ps('p_0');
   const slot = 'chess_char_5_diy1_a', charId = 'char_017_huang';
   assert.equal(ps.setDiy({ [slot]: { charId, skillIndex: 0 } }, { kitted: [charId] }), true);
   ps.diyBring = Object.freeze([slot]);
@@ -275,7 +277,7 @@ test('a 自选 piece of two core bonds stays while one of them is lit (seed 21 s
 
 test('pick rebuilds 自选 stock, shop, promotion rewards, named pools and direct grants respect exclusion', t => {
   const custom = structuredClone(data);
-  const h = make(t, { data: custom, modeId: 'mode_single_12', seed: 22 }), m = h.m, ps = h.ps('p_0');
+  const h = make(t, { data: custom, modeId: 'mode_single_12', seed: 3 }), m = h.m, ps = h.ps('p_0');
   const slot = 'chess_char_5_diy1_a', charId = 'char_017_huang';
   assert.equal(ps.setDiy({ [slot]: { charId, skillIndex: 0 } }, { kitted: [charId] }), true);
   ps.initDiyStock(new Set());

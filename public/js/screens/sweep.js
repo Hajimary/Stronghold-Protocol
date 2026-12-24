@@ -35,6 +35,8 @@ import { loadoutStore } from '../ui/loadoutSync.js';
 import { openGuide, guidePages } from '../ui/guide.js';
 import { t, N_ } from '../../../shared/i18n.js';
 import { rogueName } from '../../../shared/rogueWave.js';
+import { COLUMBIA_BOND } from '../../../shared/columbiaRoster.js';
+import { garrisonText } from '../ui/showTags.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
 const TAB_PREF = 'sweep.tab';
@@ -195,12 +197,52 @@ function EnemyThumb({ e, m, on = false, onClick = null, size = 'sm' }) {
 
 // ---- 盟约报告 ----------------------------------------------------------------------------------------------------------
 
+// The report includes all eligible custom picks without adding phantom pieces to the shop
+// or the in-match popup. These files arrive together in both third-period content sets.
+export function columbiaReport(members, { chess, backups, garrisons }) {
+  const lines = rec => [...new Set((rec?.garrisonIds || [])
+    .map(key => garrisons?.[key]).filter(Boolean).map(g => garrisonText(g, null, { chess: rec })))].join('\n');
+  const regular = members.map(rec => ({ rec, normal: lines(rec), elite: lines(chess?.[rec.goldenId]) }));
+  const custom = [];
+  for (const [charId, op] of Object.entries(backups?.diy?.operators || {})) {
+    if (!op.columbiaTraits) continue;
+    const rec = backups.units?.[charId];
+    if (!rec) continue;
+    const [normal, elite] = op.columbiaTraits.map(id => lines({ garrisonIds: [id] }));
+    custom.push({ rec, normal, elite });
+  }
+  return { regular, custom };
+}
+
+function ColumbiaMembers({ members, off, m }) {
+  const { regular, custom } = columbiaReport(members, {
+    chess: data.get('chess'), backups: data.get('backups'), garrisons: data.get('garrisons'),
+  });
+  return [[t('对应干员'), regular], [t('自选干员'), custom]].map(([label, rows]) =>
+    html`<section class="sw-co-members" key=${label}>
+      <h3 class="sw-box__k">${label}<small class="num">${rows.length}</small></h3>
+      ${rows.map(({ rec, normal, elite }) => html`<details key=${rec.charId}>
+        <summary>
+          <span class=${cx('sw-op', rec.tier && `sw-op--t${rec.tier}`, off.has(rec.chessId) && 'is-standin')}>
+            <${Img} src=${chessAvatarUrl(m, rec)} fallback=${html`<span class="sw-op__txt">${[...(rec.name || '?')][0]}</span>`} />
+            ${rec.tier ? html`<span class="sw-op__tier">${roman(rec.tier)}</span>` : null}
+          </span>
+          ${rec.name}${off.has(rec.chessId) ? html`<small>${t('替补')}</small>` : null}
+        </summary>
+        <b>${normal === elite ? t('干员特质') : t('初始')}</b>
+        <${RichText} as="p" text=${normal} />
+        ${normal === elite ? null : html`<b>${t('精锐')}</b><${RichText} as="p" text=${elite} />`}
+      </details>`)}
+    </section>`);
+}
+
 function BondPanel({ bond, m, notOwned }) {
   const off = new Set(Array.isArray(notOwned) ? notOwned : []);
   const ids = Array.isArray(bond.visibleMembers) && bond.visibleMembers.length ? bond.visibleMembers : (bond.members || []);
   const members = ids.map((id) => data.lookup('chess', id)).filter(Boolean)
     .sort((a, b) => (b.tier - a.tier) || ((a.shopSortId ?? 0) - (b.shopSortId ?? 0)));
   const anyOff = members.some((c) => off.has(c.chessId));
+  const columbia = bond.bondId === COLUMBIA_BOND;
   const steps = Array.isArray(bond.thresholds) ? bond.thresholds.filter((n) => Number.isFinite(n)) : [];
   return html`<div class="sw-detail">
     <${Hero} src=${bondIconUrl(m, bond.bondId)} glyph=${true} name=${bond.name}
@@ -210,8 +252,11 @@ function BondPanel({ bond, m, notOwned }) {
       ${steps.length > 1 ? html`<span class="sw-pill sw-pill--ghost" title=${t('达到这些人数时效果增强')}>${t('档位')}<b class="num">${steps.join(' / ')}</b></span>` : null}
       <span class="sw-kind">${bond.isCore ? t('核心盟约') : t('附加盟约')}</span>
     </div>
-    <div class="sw-text"><${RichText} as="p" text=${bond.descRaw || bond.desc || ''} /></div>
-    ${members.length ? html`<div class="sw-box">
+    <div class="sw-text">
+      <${RichText} as="p" text=${bond.descRaw || bond.desc || ''} />
+      ${columbia ? html`<${ColumbiaMembers} members=${members} off=${off} m=${m} />` : null}
+    </div>
+    ${members.length && !columbia ? html`<div class="sw-box">
       <div class="sw-box__head">
         <span class="sw-box__k"><${Icon} name="user" />${t('对应干员')}<small class="num">${members.length}</small></span>
         ${anyOff ? html`<span class="sw-box__note"><span class="sw-box__swap" aria-hidden="true">⇄</span>${t('未持有的干员由替补干员上场')}</span>` : null}

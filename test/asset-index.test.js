@@ -441,11 +441,12 @@ test('optional Vigil Move uses all three installed files, a shared model hash an
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('United portrait and the KG01 model register independently and share the model hash only across its three files', async t => {
+test('Columbia icon, band portraits and the KG01 model register independently with their own hashes', async t => {
   const stem = '/assets/spine/token/' + MINER + '/' + MINER;
   const portrait = '/assets/band/' + UNITED + '.webp';
   const knight = '/assets/band/' + LAST_KNIGHT + '.webp';
-  const source = JSON.stringify({ tokens: {}, bands: { existing: '/assets/band/existing.png' } });
+  const icon = '/assets/bond/columbiaShip.webp';
+  const source = JSON.stringify({ tokens: {}, bonds: {}, bands: { existing: '/assets/band/existing.png' } });
   const dir = tree({ 'data/assets.json': source, ['public' + stem + '.skel']: '{}', ['public' + stem + '.png']: 'png',
     ['public' + portrait]: 'head', 'data/local-assets.json': '{}', 'unknown.zip': 'not the original' });
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -463,11 +464,15 @@ test('United portrait and the KG01 model register independently and share the mo
   assert.equal(incomplete.tokens[MINER], undefined);
   assert.equal(incomplete.bands[UNITED], portrait);
   assert.equal(incomplete.bands[LAST_KNIGHT], undefined);
+  assert.equal(incomplete.bonds.columbiaShip, undefined);
+  fs.mkdirSync(path.dirname(path.join(publicDir, icon)), { recursive: true });
+  fs.writeFileSync(path.join(publicDir, icon), 'mark');
   fs.writeFileSync(path.join(publicDir, knight), 'helmet');
   assert.equal(incomplete.bands.existing, '/assets/band/existing.png');
   fs.writeFileSync(path.join(publicDir, stem + '.atlas'), 'model');
   const hashed = await served({ cacheFile: null, delayMs: 0 });
   assert.match(hashed.bands[LAST_KNIGHT], /^\/assets\/~[a-f0-9]{16}\/band\/band_last_knight\.webp$/);
+  assert.equal(hashed.bonds.columbiaShip, '/assets/~' + sha16('mark') + '/bond/columbiaShip.webp');
   const model = hashed.tokens[MINER].spine;
   assert.equal(model.skelFormat, 'json');
   assert.match(model.skel, /^\/assets\/~[a-f0-9]{16}\//);
@@ -480,5 +485,6 @@ test('United portrait and the KG01 model register independently and share the mo
   const squadOnly = await served(false);
   assert.equal(squadOnly.tokens[MINER].spine.skel, stem + '.skel');
   assert.equal(squadOnly.bands[UNITED], undefined);
+  assert.equal(squadOnly.bonds.columbiaShip, icon);
   assert.equal(fs.readFileSync(path.join(dataDir, 'assets.json'), 'utf8'), source);
 });

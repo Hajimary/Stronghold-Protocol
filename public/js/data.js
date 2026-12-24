@@ -48,6 +48,7 @@ import { t } from '../../shared/i18n.js';
 import { localizeUnited } from '../../shared/unitedData.js';
 import { localizeLastKnight } from '../../shared/lastKnightData.js';
 import { localizeBellone } from '../../shared/belloneData.js';
+import { localizeColumbia } from '../../shared/columbiaRoster.js';
 import { applyFileOverlay } from '../../shared/i18nData.js';
 import { rogueRecordOf } from '../../shared/rogueWave.js';
 import { canonicalLang } from '../../shared/i18nPacks.js';
@@ -305,7 +306,7 @@ export function createDataStore(opts = {}) {
       if (!o || (versioned && !(content && o.contentId === content.id))) return [];
       return [o.pluginOverlay?.files?.[name], o.files?.[name]];
     }).filter(Boolean);
-    if (!fileOverlays.length && !(versioned && (name === 'bands' || name === 'chess' || name === 'garrisons'))) return null;
+    if (!fileOverlays.length && !(versioned && ['bands', 'chess', 'garrisons', 'bonds', 'effects'].includes(name))) return null;
     let l = localized.get(name);
     if (!l || l.lang !== locale || l.base !== e.value || l.versioned !== versioned) {
       let value = e.value;
@@ -316,6 +317,7 @@ export function createDataStore(opts = {}) {
         value = localizeBellone(name, value, t);
         value = localizeUnited(name, value, t);
         value = localizeLastKnight(name, value, t);
+        value = localizeColumbia(name, value, t);
       }
       l = { lang: locale, base: e.value, versioned, value, index: null };
       localized.set(name, l);

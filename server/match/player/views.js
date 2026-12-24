@@ -3,6 +3,7 @@
 // Installed on PlayerState.prototype by server/match/PlayerState.js (a method container: never instantiated; `this` is
 // the player state).
 
+import { columbiaView } from '../columbia.js';
 import { knightView } from '../knightPromotion.js';
 import { itemProgress } from '../itemProgress.js';
 import { itemShowTags, garrisonShowTags } from '../showTags.js';
@@ -139,6 +140,7 @@ export class PlayerViews {
     return {
       t: 'm.private',
       playerId: this.playerId,
+      ...(this.columbia ? { columbia: columbiaView(this) } : {}),
       ...(crisisBallot ? { crisisBallot } : {}),
       ...(Number.isInteger(this.aiTakeoverRound) ? { aiTakeoverRound: this.aiTakeoverRound } : {}),
       seat: this.seat,

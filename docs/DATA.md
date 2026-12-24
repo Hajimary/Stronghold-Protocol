@@ -340,6 +340,21 @@ full-rank build from the others; the build fails unless `atRank` rebuilds every 
 | `members[]`, `visibleMembers[]` | `["chess_char_1_06_a",…]` | base (normal) chessIds incl. hidden / only visible |
 | `spec` | `{"tiers":[{"need":"…","effect":"…"}],"formulas":{…},"layerGain":"…",…}` | research 02 implementer spec (null without research) |
 
+### Third-period runtime addition
+
+For both halves of the third period, `shared/columbiaRoster.js` extends the verified records on
+the server and browser before they are indexed. The generated files retain their original hashes.
+The eleventh core bond `columbiaShip` uses the normal board count and thresholds 3 and 6. Its
+`members` and `visibleMembers` contain the 19 regular base chess IDs. Seven custom picks gain the
+same bond in `backups.diy.operators` and retain all previous memberships, including 协防干员.
+`shared/diy.js` chooses the normal or elite entry of a pick's `columbiaTraits` when filling a slot.
+The report can show all 26 members without adding extra shop entries.
+
+Each added trait carries its operator's `charId` in `columbiaTrait`. A description-only entry uses
+`eventType: 'NONE'` when another trait or the engineering or artillery system already implements
+the effect. The prep dispatcher and the simulation read the same Chinese originals. Localized
+views use the interface language packs. See `test/match/columbia-roster.test.js`.
+
 ## 4. `garrisons.json` — `{ [garrisonId]: Garrison }` (249; 43 distinct `effectKey`s)
 
 | Field | Example | Meaning |

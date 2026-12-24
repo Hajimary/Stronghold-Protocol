@@ -1,0 +1,41 @@
+// Development protocol. The match supplies the owner's board at battle start and permanent
+// Columbia layers only. This JSON profile travels with the field, including to a remote helper.
+export const MAGALLAN = 'char_248_mgllan';
+export const APHRIS = 'char_4229_aphris';
+
+/** A tile rule in absolute field coordinates. The centre and off-field tiles are excluded. */
+export function columbiaHitTiles(rect, row, col) {
+  const tiles = [];
+  for (let r = Math.max(rect.r0, row - 1); r <= Math.min(rect.r1, row + 1); ++r) {
+    for (let c = Math.max(rect.c0, col - 1); c <= Math.min(rect.c1, col + 1); ++c) {
+      if (r !== row || c !== col) tiles.push([r, c]);
+    }
+  }
+  return tiles;
+}
+
+/** Duplicate operators grant their strongest upgrade once. `capacity` includes the free shots. */
+export function columbiaAmmo(layers, operators = []) {
+  layers = Number.isFinite(layers) ? Math.max(0, Math.floor(layers)) : 0;
+  const ranks = new Map();
+  for (const op of operators) {
+    const id = op?.standInFor || op?.charId;
+    if (id) ranks.set(id, Math.max(ranks.get(id) || 0, op.isGolden || op.golden ? 2 : 1));
+  }
+  const passenger = ranks.get('char_472_pasngr') || 0;
+  const saria = ranks.get('char_202_demkni') || 0;
+  const count = Math.floor(layers / 100);
+  const free = count ? ranks.get('char_249_mlyss') || 0 : 0;
+  return {
+    layers, capacity: count + free, free,
+    heal: [0.05, 0.07, 0.10][ranks.get('char_1031_slent2') || 0],
+    slow: passenger === 2 ? 0.65 : 0.5,
+    slowDuration: [5, 7, 10][passenger],
+    bind: ranks.has('char_4048_doroth') ? 1 : 0,
+    weaken: [0.3, 0.4, 0.5][saria],
+    weakenDuration: 5 + (saria === 2 ? 2 : 0) + (ranks.has('char_134_ifrit') ? 2 : 0),
+    damage: (200 + 50 * (ranks.get('char_391_rosmon') || 0)) * layers,
+    magallan: 2 * (ranks.get(MAGALLAN) || 0),
+    aphris: ranks.get(APHRIS) || 0,
+  };
+}

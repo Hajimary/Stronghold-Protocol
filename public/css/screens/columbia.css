@@ -1,0 +1,106 @@
+/* The entry is part of the bond row and stays accessible when the strip is folded. */
+.gm__bonds .co-open {
+  flex: none; pointer-events: auto; display: flex; align-items: center; gap: .08rem;
+  margin-top: .06rem; padding: .06rem .12rem; min-height: max(.5rem, 30px);
+  border: 1px solid #9accf9; border-left: 3px solid #9accf9; background: #101c27f5;
+  color: #daefff; font-size: max(calc(.17 * var(--t)), 11px); font-weight: 700;
+}
+.gm__bonds .co-open:hover { background: #163247; }
+.co-open b { color: white; font-size: max(.24rem, 15px); }
+.co-panel .modal__body { font-size: max(calc(.17 * var(--t)), 12px); }
+.co-panel .modal__title { font-size: max(calc(.26 * var(--t)), 16px); }
+.co-status, .co-players, .co-players button, .co-step, .co-progress > div {
+  display: flex; align-items: center; gap: .08rem;
+}
+.co-status { justify-content: space-between; flex-wrap: wrap; }
+.co-status strong { color: var(--text-hi); }
+.co-status b { font-size: max(.29rem, 18px); color: var(--mint-400); }
+.co-bonus { margin-top: .06rem; color: var(--gold); }
+.co-players { margin: .16rem 0 .09rem; }
+.co-players button {
+  flex: 1 1 0; min-width: 0; max-width: 50%; justify-content: space-between;
+  padding: .09rem .14rem; min-height: max(.49rem, 31px); border: 1px solid var(--line-2);
+  background: #111b20; font: inherit; color: var(--text-hi);
+}
+.co-players button span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.co-players button b { color: var(--mint-400); }
+.co-players button[aria-pressed="true"] { background: var(--mint-500); color: var(--text-on-mint); font-weight: 700; }
+.co-players button[aria-pressed="true"] b { color: inherit; }
+.co-note { margin: 0 0 .1rem; }
+.co-bonus, .co-note, .co-progress { font-size: max(calc(.15 * var(--t)), 11px); }
+.co-project {
+  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto; gap: .2rem;
+  align-items: center; border-top: 1px solid var(--line-2); padding: .11rem .06rem;
+}
+.co-project__label { display: grid; gap: .02rem; }
+.co-project__label b { color: var(--text-hi); font-size: max(calc(.19 * var(--t)), 12px); }
+.co-project__label span { color: var(--mint-400); font-size: max(calc(.16 * var(--t)), 11px); }
+.co-progress > div { gap: 3px; margin-top: .05rem; }
+.co-progress .co-rate { margin-top: 0; justify-content: space-between; flex-wrap: wrap; }
+.co-rate span:last-child { color: #adc2ce; }
+.co-progress i { flex: 1; height: max(.08rem, 4px); background: #a6c3d733; }
+.co-progress .is-team { background: #94c8fc; }
+.co-progress .is-mine { background: var(--mint-500); }
+.co-step { gap: .05rem; }
+.co-step b { width: max(.44rem, 22px); text-align: center; color: var(--text-hi); font-size: max(.22rem, 15px); }
+.co-step button {
+  display: grid; place-items: center; width: max(.48rem, 32px); height: max(.48rem, 32px);
+  background: var(--mint-500); color: var(--text-on-mint); border: 1px solid var(--mint-500);
+}
+.co-step button:first-child { color: var(--mint-400); background: var(--mint-a10); }
+.co-step .icon { width: max(.22rem, 16px); height: max(.22rem, 16px); }
+.co-step button:disabled { opacity: .32; }
+.co-step button:enabled:hover, .co-players button:hover { filter: brightness(1.15); }
+
+/* Draw the preview in board space. This transparent input surface sits above the renderer
+   and below the HUD, so changing ammo never fires at a tile beneath the buttons. */
+.co-aim { position: absolute; inset: 0; z-index: 2; touch-action: none; cursor: crosshair; }
+.co-ammo, .co-aim-hint {
+  position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center;
+  padding: .07rem; gap: max(.06rem, 3px); width: max-content; max-width: 90%;
+  background: #071217f5; border: 1px solid #90b5c577; color: white;
+  box-shadow: 0 2px 9px #0007; font-size: max(calc(.16 * var(--t)), 11px);
+}
+.co-ammo { bottom: max(.15rem, var(--sa-b, 0px)); touch-action: manipulation; }
+.co-ammo--raised { bottom: calc(max(.72rem, 32px, calc(36px * var(--sp-ui, 1))) + .43rem); }
+.co-magazine { display: grid; justify-items: center; padding: 0 .1rem; line-height: 1.12; color: #b8cbda; }
+.co-magazine strong { font-size: max(.23rem, 14px); color: white; }
+.co-magazine small { color: var(--gold); font-size: max(.12rem, 9px); }
+.co-ammo > button {
+  display: flex; align-items: center; justify-content: center; gap: max(.07rem, 3px);
+  min-height: max(.56rem, 34px); min-width: 1.27rem; padding: .06rem .12rem;
+  border: 0; border-bottom: 3px solid var(--round); color: var(--round);
+  background: #172229; font: inherit; font-weight: 700; line-height: 1.12;
+}
+.co-ammo > button:hover:enabled { background: #314250; }
+.co-ammo > button[aria-pressed="true"]:enabled { background: var(--round); color: #0b1321; }
+.co-ammo > button:disabled { opacity: .45; }
+.co-ammo kbd {
+  display: inline-grid; place-items: center; width: max(.25rem, 14px); height: max(.25rem, 14px);
+  border: 1px solid currentColor; border-radius: 2px; font: inherit;
+}
+.co-aim-hint { max-width: 118%; bottom: calc(100% + .1rem); padding-left: .12rem; gap: .14rem; }
+.co-aim-hint span { pointer-events: none; }
+.co-aim-hint small { display: block; margin-top: .025rem; font-size: max(.14rem, 10px); color: #c6d5df; }
+.co-aim-hint button {
+  min-height: max(.43rem, 30px); padding: 0 .15rem; font: inherit; white-space: nowrap;
+  background: #253942; color: white; border: 1px solid var(--line-2);
+}
+.co-aim-hint .co-fire { color: var(--text-on-mint); background: var(--mint-500); font-weight: 700; }
+@media (max-height: 560px), (max-width: 900px) {
+  .modal__box.co-panel { max-height: 96vh; }
+  .co-panel .modal__body { padding: .08rem .21rem .18rem; }
+  .co-panel .modal__head { padding: .14rem .21rem .04rem; }
+  .co-project { padding: 2px .025rem; gap: .08rem; }
+  .co-project__label, .co-status, .co-note, .co-bonus { line-height: 1.16; }
+  .co-progress > div { margin-top: 2px; }
+  .co-progress { line-height: 1.18; }
+  .co-players { margin: .1rem 0; }
+  .co-ammo > button { flex-direction: column; padding: 3px 5px; min-width: max(1.1rem, 45px); }
+  .co-ammo kbd { border: 0; height: auto; }
+}
+@media (max-height: 430px) and (min-width: 650px) {
+  .co-project__label { grid-template-columns: auto auto; justify-content: start; gap: 10px; align-items: center; }
+  .co-step button { height: 28px; }
+  .co-players { margin: 4px 0; }
+}

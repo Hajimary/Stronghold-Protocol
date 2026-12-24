@@ -5,6 +5,7 @@
 // RESULT.
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { useColumbiaServer } from '../columbia.js';
 import { youngLoss } from '../../../shared/bellone.js';
 import { UNITED, UNITED_STAND_SECONDS } from '../../../shared/united.js';
 import { PHASE, GEO } from '../../../shared/constants.js';
@@ -44,6 +45,7 @@ const BOSS_LP_PER_GS = 1;
 
 export class MatchBoss {
   startFinalAssault(hidden, { restart = false } = {}) {
+    useColumbiaServer(this);
     const alive = this.alivePlayers();
     if (!alive.length) { this.finish({ victory: false, reason: 'eliminated' }); return; }
     this.phase = hidden ? PHASE.HIDDEN_CORE : PHASE.FINAL_ASSAULT;

@@ -73,6 +73,16 @@ selection/stamp rules live in design/client.md. In-flight protection requires th
 ### 8.2 Match
 
 **Live strategy controls.** Drafting 贝洛内帮 or 团结一心 selects server combat for the match.
+At a combat phase boundary, a room with a human using Columbia artillery switches to streamed server
+combat. In PREP, `g.columbiaEngineer {playerId,project,delta}` adds or refunds one of the sender's
+own points on the target defense seat. Projects are redeploy, hp, atk, sp, def and aspd. The server
+publishes the owner's budget, spending, bonuses, allocations and team totals in `m.private.columbia`.
+Only the active shooter receives their magazine on `m.field` and `b.snap`. A `g.columbiaFire`
+request carries `{battleId,type,row,col}`, with type 1–4 and absolute stage coordinates. The server
+checks phase, pause, connection, live watched field, eligibility and balance on each request. A valid
+shot emits `['fx','columbia',col,row,{kind,playerId}]` for all viewers of that field. Watching and
+reconnecting do not replenish ammunition. A battle restart issues a different battle ID.
+
 A player controlling a field uses its current `m.field.battleId` in `g.belloneMove {battleId,row,col}`,
 `g.unitedDeploy {battleId,uid,row,col,dir}` or `g.unitedRecall {battleId,uid}`. The deployment uid
 names the player's own piece. Tile and direction use absolute stage coordinates even on a shared field.

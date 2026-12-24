@@ -6,6 +6,7 @@
 // Installed on PlayerState.prototype by server/match/PlayerState.js (a method container: never instantiated; `this` is
 // the player state).
 
+import { syncColumbia, columbiaInput } from '../columbia.js';
 import { knightView } from '../knightPromotion.js';
 import { LAST_KNIGHT, isKnightPiece } from '../../../shared/lastKnight.js';
 import { UNITED, minerBonuses } from '../../../shared/united.js';
@@ -121,6 +122,7 @@ export class PlayerRound {
       for (const ledger of [this.layers, this.pendingLayerGains, this.tempLayers]) if (ledger) delete ledger[id];
     }
     this.bonds = computeBonds(this.gd, this);
+    syncColumbia(this);
     syncCommand(this);
     this.dirty();
     this._reportActiveBonds(before, this.bonds);
@@ -244,6 +246,8 @@ export class PlayerRound {
       }
       input.bench = bench;
     }
+    const columbia = columbiaInput(this, reached);
+    if (columbia) input.columbia = columbia;
     return input;
   }
 

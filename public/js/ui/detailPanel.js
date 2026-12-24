@@ -459,9 +459,12 @@ export function ChessDetail({ chess, piece, unit, knight = null, snapHp, editabl
   // a chosen skill the manifest has no icon for (only the default skills' icons are fetched): its slot letter
   const skIcon = sk && lo && !lo.defaultSkill ? skillRecordIconUrl(m, sk, { empty: false }) : skillIconUrl(m, body);
   const skSlot = sk && Number.isInteger(sk.index) ? `S${sk.index + 1}` : null;
-  const nativeTrait = (c.garrisonIds ?? []).map(id => data.lookup('garrisons', id)).find(g => g && !g.operatorTrait);
+  // Some original entries pair a visible trait with its hidden implementation row.
+  // Keep the primary line and include the independent Columbia bonus once.
+  const nativeTraits = (c.garrisonIds ?? []).map(id => data.lookup('garrisons', id))
+    .filter(g => g && !g.operatorTrait).filter((g, i) => !i || g.columbiaTrait);
   const customTraits = Object.values(data.get('garrisons') ?? {}).filter(g => g.operatorTrait?.charId === body.charId && g.operatorTrait.elite === golden);
-  const garrisons = [...(nativeTrait ? [nativeTrait] : []), ...customTraits];
+  const garrisons = [...nativeTraits, ...customTraits];
   const items = Array.isArray(piece?.items) ? piece.items : [];
   // the bonds the unit counts for: its own + a 变形同构体 pairing's (its piece's items; without one: `unitItems` — a
   // teammate's unit's UnitInfo items, a bond popup 同构 row's wearer's)
@@ -485,7 +488,8 @@ export function ChessDetail({ chess, piece, unit, knight = null, snapHp, editabl
           ${golden ? html`<span class="dtag-elite">${t('精锐')}</span>` : null}
           ${piece?.kind === 'token' ? html`<span class="dtag-token">${t('召唤物')}</span>` : null}
           ${si ? html`<span class="dtag-standin" data-standin=${si.charId} title=${standInTip(si, c.name)}>${standInLabel(si)}</span>` : null}
-          ${diy ? html`<span class="dtag-diy" data-diy=${c.charId || ''} title=${t('自选编队：所选技能与模组，没有特质，盟约按所属阵营分配')}>${t('自选')}</span>` : null}
+          ${diy ? html`<span class="dtag-diy" data-diy=${c.charId || ''} title=${nativeTraits.some(g => g.columbiaTrait)
+            ? t('自选编队：使用所选技能与模组，拥有哥伦比亚特质') : t('自选编队：所选技能与模组，没有特质，盟约按所属阵营分配')}>${t('自选')}</span>` : null}
         </div>
         <h3 class="dhead__name">${si ? si.name : c.name}</h3>
         ${si ? html`<span class="dhead__for" data-for=${c.chessId}>${standInForText(c.name)}</span>` : html`<span class="dhead__en">${c.appellation || ''}</span>`}

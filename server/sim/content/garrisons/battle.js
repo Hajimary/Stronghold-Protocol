@@ -340,6 +340,17 @@ function ammoScope(it, u) {
 }
 
 const INSTALLERS = {
+  // One completed normal attack, irrespective of target count, damage instances or hit result.
+  columbia_basic_attack(battle, list) {
+    const m = byUnit(list);
+    battle.on('attack', ({ attacker, isSkill }) => {
+      if (isSkill) return;
+      const arr = m.get(attacker);
+      if (arr) for (const it of arr) {
+        if (++it.cnt % it.bb.check_cnt === 0) fireGain(battle, it);
+      }
+    });
+  },
   ...REGULATION_INSTALLERS,
   act1autochess_gar_event_recoverhp_enemy_abflag_inrange(battle, list) {
     battle.on('statusApplied', ({ target, status, entered }) => {

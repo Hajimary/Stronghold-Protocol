@@ -342,6 +342,9 @@ button.bpop__harmony:hover { border-style: solid; color: #fff; }
   background: var(--bond-frame) center / contain no-repeat; pointer-events: none;
 }
 .bond.is-sprite .bond__core { position: relative; background: none; box-shadow: none; }
+/* The supplied 510px Columbia mark has a 442px opaque span. Preserve the same visible
+   silhouette size as the other glyphs inside the shared disc, ring and illumination. */
+.bond.is-sprite .bond__icon[src*="/bond/columbiaShip."] { width: 76%; height: 76%; }
 .bond.is-sprite .bond__icon { filter: brightness(0) invert(.65); }
 .bond.is-sprite.is-active:not(.is-disabled) .bond__icon { filter: brightness(0) opacity(.85); }
 .bond.is-sprite .bond__glyph { color: var(--text-lo); }

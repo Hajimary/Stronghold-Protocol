@@ -2,9 +2,10 @@
 // SP_E2E=1 node --test test/ui/sweep.e2e.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { Client, ROOT, hasChrome, startRealServer, problemsOf, sleep } from '../e2e/client.mjs';
+import { Client, hasChrome, startRealServer, problemsOf, sleep } from '../e2e/client.mjs';
+import { getVersionData } from '../../server/data.js';
 import { VERSIONS, versionSlug } from '../../shared/versions.js';
 
 const enabled = process.env.SP_E2E === '1' && hasChrome();
@@ -12,7 +13,8 @@ const shots = process.env.SP_FIX53_SHOTS;
 const req = (c, type, body = {}) => c.page.evaluate((type, body) =>
   globalThis.__SP__.net.request(type, body).then(() => null), type, body);
 const expected = (version) => {
-  const read = (name) => JSON.parse(readFileSync(path.join(ROOT, 'data', version.dir, `${name}.json`), 'utf8'));
+  // Include the verified third-period overlays in the server's expected counts.
+  const read = name => getVersionData(version.id)[name];
   return { bonds: Object.values(read('bonds')).filter((b) => b.bondId).length,
     bands: Object.values(read('bands')).filter((b) => b.bandId).length,
     enemies: Object.values(read('bosses')).filter((b) => b.bossId && !b.hidden).length
@@ -56,6 +58,34 @@ async function report(c, version, capture = false) {
     }
   }
 }
+
+test('Columbia report includes all regular and custom operators with both promotion levels', {
+  skip: !enabled, timeout: 120000,
+}, async t => {
+  const { startServer } = await import('../../server/index.js');
+  const srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, workers: 0, clientBuild: false,
+    userFile: ':memory:', announcementsFile: null, assetIndex: false });
+  t.after(() => srv.close());
+  const P = (await import('puppeteer-core')).default;
+  const c = new Client(P, 'http://127.0.0.1:' + srv.port, 'columbia-report', { lobbyVersion: 'act3autochess@V3_1_1' });
+  t.after(() => c.close());
+  await c.open();
+  await c.enter('报告验收');
+  await c.click('.lobby-sweep');
+  await c.click('.sw-tile', '哥伦比亚');
+  await c.page.waitForSelector('.sw-co-members details', { visible: true });
+  assert.deepEqual(await c.page.$$eval('.sw-co-members', groups => groups.map(g => g.querySelectorAll('details').length)), [19, 7]);
+  for (const [name, phrase] of [['杰克', '普通攻击'], ['麦哲伦', '重力弹']]) {
+    const row = await c.page.evaluateHandle(name => {
+      const entry = Array.from(document.querySelectorAll('.sw-co-members summary')).find(e => e.textContent.includes(name));
+      entry.scrollIntoView({ block: 'center' });
+      return entry;
+    }, name);
+    await row.click();
+    assert.ok(await row.evaluate((e, text) => e.parentElement.open
+      && [...e.parentElement.querySelectorAll('p')].filter(p => p.textContent.includes(text)).length === 2, phrase));
+  }
+});
 
 test('S.W.E.E.P.: pending version never presents the previous report; 64 opens with throttling and room round trips', {
   skip: !enabled, timeout: 6 * 60 * 1000,

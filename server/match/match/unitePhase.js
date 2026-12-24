@@ -3,6 +3,7 @@
 // counts (_uniteLeft, user playtest #6 item 7; _uniteTick in the server-run mode).
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { useColumbiaServer } from '../columbia.js';
 import { PHASE, GEO } from '../../../shared/constants.js';
 import { deriveSeed } from '../../sim/rng.js';
 import { uniteBattleOpts, uniteSurvivors } from '../unite.js';
@@ -14,6 +15,7 @@ import { onStartUnite } from '../botEmotes.js';
 
 export class MatchUnite {
   startUnite(plan, { restart = false } = {}) {
+    useColumbiaServer(this, true);
     if (this.clientCombat) { this._startUniteClient(plan, restart); return; }
     this.phase = PHASE.UNITE;
     this.unitePlan = plan;

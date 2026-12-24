@@ -29,7 +29,7 @@ import { OperatorVoice } from '../ui/operatorVoice.js';
 import { SkinSection } from '../ui/skinPicker.js';
 import { LoadoutStats } from '../ui/loadoutStats.js';
 import { CultivationSelects, CultivationSection } from './cultivation.js';
-import { SkillIcon, ModuleGlyph, SkillSection, ModuleSection, ProfFilter, rowControlHit } from './loadoutSections.js';
+import { SkillIcon, ModuleGlyph, SkillSection, ModuleSection, ProfFilter, rowControlHit, LoadoutGarrisons } from './loadoutSections.js';
 import { t } from '../../../shared/i18n.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
@@ -394,6 +394,7 @@ export function DiyPickerView({ m, slot, picks, kitted, onDone, onClose, filter,
               ${ch.proto
                 ? html`<p class="lo-locknote"><${Icon} name="info" />${t('原型干员没有潜能与练度')}</p>`
                 : onOps ? html`<${CultivationSection} charId=${draft.charId} ops=${ops} onSet=${onOps} />` : null}
+              <${LoadoutGarrisons} chess=${previewLevel === 'elite' ? golden : base} m=${m} />
               <${SkillSection} m=${m} chess=${base} golden=${golden} skillOptions=${skillOptions} skill=${skillOn} level=${previewLevel}
                 onLevel=${onPreviewLevel} onPick=${pickSkill} locked=${!!ch.proto} />
               <${LoadoutStats} base=${base} golden=${golden} entries=${previewEntries} level=${previewLevel}
