@@ -91,6 +91,16 @@ for (const lobbyVersion of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) test(
     assert.ok(await row.evaluate((e, text) => e.parentElement.open
       && [...e.parentElement.querySelectorAll('p')].filter(p => p.textContent.includes(text)).length === 2, phrase));
   }
+  await c.click('.sw-tab', '装备报告');
+  for (const name of ['简易通讯机', '寻呼模块', '人事部记录', '信标']) {
+    const tile = await c.page.waitForSelector(`.sw-tile--item[aria-label="${name}"]`);
+    await tile.click();
+    await c.page.waitForFunction(label => document.querySelector('.sw-left .sw-hero__name')?.textContent.includes(label), {}, name);
+    const text = await c.page.$eval('.sw-left .sw-text', el => el.textContent);
+    if (name === '信标') assert.doesNotMatch(text, /哥伦比亚/);
+    else assert.match(text, /哥伦比亚.*第一盟约.*同构转职/);
+    if (name === '简易通讯机') assert.equal(text.match(/同构转职/g)?.length, 2);
+  }
 });
 
 test('S.W.E.E.P.: pending version never presents the previous report; 64 opens with throttling and room round trips', {

@@ -321,7 +321,7 @@ const ITEM_HANDLERS = {
       const p = paramsOf(ctx, ev.item);
       const n = Math.max(1, int(p.option_count, 3));
       const picks = Math.max(1, int(p.select_count, 1));
-      const first = ctx.pieceBonds(ev.target.uid)[0];
+      const first = ev.recruitBond ?? ctx.pieceBonds(ev.target.uid)[0];
       if (!first) { toastNothing(ctx, ev); return; }
       const ids = [];
       for (let k = 0; k < n; k++) { const id = rollSameBond(ctx, [first], ctx.shopLevel(), ids); if (id) ids.push(id); }
@@ -365,7 +365,7 @@ const ITEM_HANDLERS = {
       // Resolve once: the first of two grants can merge away the carrier.
       const base = ctx.gd.baseIdOf(ev.target.id);
       const ironhide = ctx.chessRecord(base)?.recruitTierExempt === true;
-      const first = ctx.pieceBonds(ev.target.uid)[0];
+      const first = ev.recruitBond ?? ctx.pieceBonds(ev.target.uid)[0];
       let got = 0;
       if (ironhide || first) {
         const pool = ironhide ? { tierExemptChess: [base], filter: id => id === base } : { bond: first };
@@ -449,7 +449,7 @@ const ITEM_HANDLERS = {
   // slots. Only operator slots prefer the carrier's first bond, with an ordinary operator fallback.
   equip_use_main_bond: {
     onEquip(ctx, ev) {
-      const first = ctx.pieceBonds(ev.target.uid)[0] || null;
+      const first = ev.recruitBond ?? ctx.pieceBonds(ev.target.uid)[0] ?? null;
       const maxTier = ctx.shopLevel();
       const n = ctx.shopSlots().length;
       const chessCount = ctx.gd.shopSlots(maxTier).chess;

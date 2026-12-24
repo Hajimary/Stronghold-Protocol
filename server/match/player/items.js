@@ -5,7 +5,8 @@
 // the player state).
 
 import { ERR, GEO } from '../../../shared/constants.js';
-import { chessIsDiy, itemBlockedByBellone, itemBlockedByKnight, itemBlockedByUnited, itemForbidsDiy } from '../../../shared/itemRules.js';
+import { chessIsDiy, itemBlockedByBellone, itemBlockedByKnight, itemBlockedByUnited, itemForbidsDiy, usesFirstBond } from '../../../shared/itemRules.js';
+import { firstRecruitBond } from '../bondsMeta.js';
 import { morphSlotPolicy, ruleOption } from '../../../shared/plugins/rules.js';
 import { tileKey, inField, parseDir, freeSlot } from '../board.js';
 import { offsetTile } from '../../sim/dir.js';
@@ -67,8 +68,11 @@ export class PlayerItems {
       // 装备替换为将要佩戴的装备，并销毁被指定的装备"; GitHub #263): the pick (else the oldest) comes off before the effect —
       // which so sees the carrier without it (its bonds) — and is destroyed once the effect went through, leaving the slot
       // free (the normal 博士投影 then takes it: ev.keep, so it no longer pushes the oldest item out). A refusal puts it back.
-      const off = this._takeReplaced(target, replaceUid, rec);
       const ev = { item, target, golden: !!rec.isGolden, keep: false, error: null, consumed: true };
+      // [ASSUMED] Use the membership visible when targeting, even if the consumable breaks the
+      // morph pairing. Subsequent actions use the resulting gear.
+      if (usesFirstBond(rec)) ev.recruitBond = firstRecruitBond(this.gd, target, this.m.rules);
+      const off = this._takeReplaced(target, replaceUid, rec);
       this.m.dispatchItem(this, item, target, 'onEquip', ev);
       if (ev.error) {
         if (off) target.items.splice(Math.min(off.idx, target.items.length), 0, off.piece);

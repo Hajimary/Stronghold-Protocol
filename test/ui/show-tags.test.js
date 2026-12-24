@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { setLang, setMessages } from '../../shared/i18n.js';
 import { VERSIONS } from '../../shared/versions.js';
 import { fillShowTags, itemShowStart, garrisonShowStart, itemText, garrisonText } from '../../public/js/ui/showTags.js';
 
@@ -41,6 +42,34 @@ test('定期存折: the shop card reads its starting 0, the held piece what it p
   assert.equal(itemText(rec), '<@ba.vdown>装备时销毁</>，获得0资金（持有时每回合<@ba.vup>+1</>）');
   assert.equal(itemText(rec, { showTag: [4] }), '<@ba.vdown>装备时销毁</>，获得4资金（持有时每回合<@ba.vup>+1</>）');
   assert.ok(!itemText(rec).includes('showtag'));
+});
+
+const firstBondItems = ['chess_item_2_06_e_a', 'chess_item_2_06_e_b', 'chess_item_4_01_e_a', 'chess_item_5_09_e_a'];
+const columbiaNote = '【哥伦比亚】成员以哥伦比亚为第一盟约，含同构转职。';
+
+test('only third-period first-Alliance items add a Columbia note, leaving 信标 unchanged', () => {
+  for (const { season, dir, id } of VERSIONS) {
+    const items = JSON.parse(readFileSync(new URL(`../../data/${dir}items.json`, import.meta.url), 'utf8'));
+    const expected = new Set(season === 'act3autochess' ? firstBondItems : []);
+    for (const [key, item] of Object.entries(items)) {
+      const base = fillShowTags(item.descRaw || item.desc, null, itemShowStart(item));
+      assert.equal(itemText(item), expected.has(key) ? base + '\n' + columbiaNote : base, id + ' ' + key);
+      expected.delete(key);
+    }
+    assert.equal(expected.size, 0, id);
+  }
+});
+
+test('Columbia recruitment notes follow language changes without altering the original item text', () => {
+  for (const lang of ['en', 'ja', 'ko', 'zh-TW']) {
+    const pack = JSON.parse(readFileSync(new URL(`../../public/i18n/${lang}.json`, import.meta.url), 'utf8'));
+    setMessages(lang, pack);
+    try {
+      setLang(lang);
+      assert.ok(pack[columbiaNote]?.includes(pack['哥伦比亚']), lang);
+      for (const key of firstBondItems) assert.equal(itemText(ITEMS[key]), ITEMS[key].descRaw + '\n' + pack[columbiaNote]);
+    } finally { setLang('zh'); setMessages(lang, {}); }
+  }
 });
 
 test('特质: upgrading ones start at their first grant, round counters at 0; a piece\'s garrisonTags win', () => {

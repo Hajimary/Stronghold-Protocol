@@ -858,6 +858,15 @@ Writes (validated, never throw on bad input; funds and available stock stay non-
 | `teamMedicGranted()` | Whether this match has a confirmed Touch selection, including an eliminated/departed holder; only the retained 外勤医疗 grant uses this exception ([ASSUMED], §30.14) |
 
 ### 2.5 Items: consume-on-equip and Arts
+
+In the third period, `shared/columbiaRoster.js` puts Columbia first on each native member
+including DIY and elite forms (§37.510). For 简易通讯机, 寻呼模块 and 人事部记录 only,
+`firstRecruitBond` also recognizes a morph-granted Columbia membership. Both grants of an
+advanced communicator use the same bond even if the first grant merges the target. [ASSUMED]
+Snapshot this bond before a full carrier replaces equipment. A broken pairing no longer counts
+for later uses. All existing pool, tier, ban and uniqueness checks still apply. The 信标 roll
+and the choice of gift recipient remain independent of this preference.
+
 Items whose data `kind` starts with `consume_on_equip` resolve through their `item:` handler's `onEquip` and are
 destroyed (they never take a slot); set `ev.keep = true` to keep the item equipped instead (博士投影 normal), or
 `ev.error = 'BAD_TARGET'` (+ `ev.detail`) to refuse. On a full carrier the item `replaceUid` names (else the oldest) comes

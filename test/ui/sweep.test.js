@@ -186,8 +186,8 @@ test('装备报告 is appended only for 规程; the three 盟约 tabs stay the b
   assert.match(src, /t\('基础效果'\)/);
   assert.match(src, /t\('进阶效果'\)/);
   assert.match(src, /itemIconUrl\(m, item\)/);
-  assert.match(src, /item\.descRaw \|\| item\.desc/);
-  assert.match(src, /golden\.descRaw \|\| golden\.desc/);
+  assert.match(src, /<\$\{RichText\} as="p" text=\$\{itemText\(item\)\}/);
+  assert.match(src, /<\$\{RichText\} as="p" text=\$\{itemText\(golden\)\}/);
   assert.match(src, /\$\{golden \? html/);
   assert.match(read('public/css/screens/sweep.css'), /grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/);
 });

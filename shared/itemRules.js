@@ -5,6 +5,10 @@ import { isBellonePiece } from './bellone.js';
 import { UNITED } from './united.js';
 import { LAST_KNIGHT, isKnight } from './lastKnight.js';
 
+/** Third-period items that recruit by the target's first bond, including both communicator grades. */
+const FIRST_BOND_KEYS = new Set(['equip_destory_first_bond_char', 'use_equip_spe_goods_first_bond', 'equip_use_main_bond']);
+export const usesFirstBond = item => FIRST_BOND_KEYS.has(item?.buffs?.[0]?.key);
+
 // Reject these effects before consuming the item or replacing equipment on a full carrier.
 const LOCKED_CARRIER_EFFECTS = new Set([
   'use_equip_upgrade_char', 'equip_round_start_upgrade_char', 'char_chess_transformation_equip',

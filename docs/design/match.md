@@ -181,6 +181,13 @@ Implementation and protocol details: [META.md](../META.md#regulation-equipment-r
 of 佣兵名牌 pair with 变形同构体 to grant the wearer Columbia membership, including for the 3- and
 6-member thresholds. A native member still counts once. The tag retains its ATK and HP bonuses.
 
+In both halves, Columbia is the first bond of its 14 regular and 6 DIY members, in both ranks
+(§37.510). Their other bonds keep their relative order. 简易通讯机, 寻呼模块 and 人事部记录
+also use Columbia as the first bond for a target with the active morph pairing. The three-member
+threshold is irrelevant to recruitment. A communicator or pager never fills a shortage from a
+different bond. 人事部记录 keeps its ordinary shop fallback. 信标 still rolls by tier and sends
+the original operator to the teammate chosen by the existing bond counts.
+
 At tier 1, every full 50 permanent layers funds one engineering level. Donors assign points during preparation
 to the entire roster of one living defense seat, themselves included. A donor's allocations pause
 below tier 1 and can still be refunded. An eliminated target frees its donors' points. The server
@@ -540,7 +547,7 @@ The profile's `recruitTierExempt` marks only Ironhide. On this server a regulati
 recruits only normal Ironhide, one copy per grant (one for a regular communicator, two for an advanced one).
 The first grant can merge the carrier. Both grants still use the original base ID, even above shop level.
 Exclusion still blocks the grant, with no substitute. Ironhide stays out of ordinary shop stock.
-Other carriers use the first bond and the usual level, stock and ban checks. Paging and exact-tier draws are unchanged.
+Other carriers recruit from their first bond under the usual level, stock and ban checks.
 [Official recording BV1FVWN6VEAr](https://www.bilibili.com/video/BV1FVWN6VEAr/?t=74), 01:15–01:19, shows a normal
 communicator at shop II producing a normal Ironhide while retaining the carrier. Exclusivity is the server owner's rule.
 

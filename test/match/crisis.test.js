@@ -36,6 +36,8 @@ for (const version of versions) {
     assert.equal(first.side, 'defense');
     assert.equal(options.bosses.length, 10);
     assert.equal(options.types.length, 9);
+    assert.equal(options.core.filter(id => id === 'columbiaShip').length, 1);
+    assert.ok(!options.addon.includes('columbiaShip'));
     assert.ok(m.handle('p_0', { t: 'g.infoReady' }).error);
     const core = ['ursusShip', ...options.core.filter(id => id !== 'ursusShip').slice(0, 4)];
     const addon = ['raidShip', ...options.addon.filter(id => !['raidShip', 'arcaneShip'].includes(id)).slice(0, 4)];

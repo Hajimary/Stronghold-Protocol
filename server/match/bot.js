@@ -105,7 +105,7 @@ import { freeSlot, countFree, legalTiles, canPlace, positionClass, placeClass, b
 import { rotateOffset, normDir, mirrorDir, oppositeDir } from '../sim/dir.js';
 import { itemKey } from './gamedata.js';
 import { commandSkill, commandView, keepsFunds } from './bandCommands.js';
-import { computeBonds, pieceBonds } from './bondsMeta.js';
+import { computeBonds, pieceBonds, firstRecruitBond } from './bondsMeta.js';
 import { isFlyKey, bountySpawns, personalAdditions } from './waves.js';
 import { bossHpFor, normalWaveFor, waveModelKey } from './adminWave.js';
 import { previewPlayer } from './preview.js';
@@ -118,7 +118,7 @@ import { bodyKeys, normHitArea } from '../sim/body.js';
 import { attackRangeGrid, loadoutRecord, resolveRecordLoadout } from '../../shared/loadoutRecord.js';
 import { cultivateMul } from '../../shared/potential.js';
 import { morphSlotPolicy, ruleOption } from '../../shared/plugins/rules.js';
-import { chessIsDiy, itemBlockedByBellone, itemBlockedByKnight, itemBlockedByUnited, itemForbidsDiy } from '../../shared/itemRules.js';
+import { chessIsDiy, itemBlockedByBellone, itemBlockedByKnight, itemBlockedByUnited, itemForbidsDiy, usesFirstBond } from '../../shared/itemRules.js';
 
 /**
  * Drive a step generator (planLayoutSteps, createRehearsalSteps, arrangeSteps, botPrepBeginSteps …) to its end in one
@@ -4122,7 +4122,7 @@ const itemEffect = (rec) => (rec && Array.isArray(rec.buffs) && rec.buffs[0] && 
  * 规程 renamed the 盟约 consume keys (builtinMeta.js). Those new keys do not occur on older items, so the map never
  * changes a 盟约 / 第一期 decision. [ASSUMED] 拟态物质 is bought and worn like the 盟约 one whenever a normal pair of
  * tier ≥ 4 is owned — its effect grants that operator even when the pool is empty, otherwise a random same-tier
- * operator. 简易通讯机, 寻呼模块 and 人事部记录 read the carrier's first bond, so that bond is what the carrier score
+ * operator. 简易通讯机, 寻呼模块 and 人事部记录 use the carrier's first bond, so that bond is what the carrier score
  * counts. 卫戍推荐信 stays equipped and waits for a free slot instead of replacing a worn item.
  */
 const EFFECT_ALIAS = Object.freeze({
@@ -4135,7 +4135,6 @@ const EFFECT_ALIAS = Object.freeze({
   equip_use_main_bond: 'use_equip_reward_char_chess_with_same_bond',
   prep_end_act_bond: 'use_equip_reward_char_chess_bond_layer',
 });
-const FIRST_BOND_KEYS = new Set(['equip_destory_first_bond_char', 'use_equip_spe_goods_first_bond', 'equip_use_main_bond']);
 const effectKey = (rec) => EFFECT_ALIAS[itemEffect(rec)] || itemEffect(rec);
 
 /** 突变细胞 (buff char_chess_transformation_equip). */
@@ -4325,7 +4324,7 @@ function lastPerfect(m, ps) {
  *     deployed operator;
  *   突变细胞 (the carrier becomes a random tier + 1 operator after the battle): cellTarget;
  *   随身身份牌 / 简易通讯机 / 寻呼模块 (act on the carrier's bonds): the operator whose bonds matter most (focus first;
- *     规程's first-bond items score the carrier's first bond);
+ *     规程's first-bond items score the preferred recruitment bond);
  *   funds, 紧急调度券, 人事部文档 …: anyone, one with a free slot first (on a full carrier the item replaces one of its
  *     items, GitHub #263); a bond signature item (requiresBondId): a member of that bond;
  *   other equipment: the strongest deployed damage dealers with a free slot (SURVIVAL items blockers first).
@@ -4352,13 +4351,13 @@ export function itemTarget(m, ps, item, ctx = context(m, ps), usePlan = true) {
   const owned = ps.allChess().filter(eligible);
   const normal = (p) => !gd.isGolden(p.id);
   const byVal = (list, dir = -1) => list.slice().sort((a, b) => dir * (val(a) - val(b)) || a.uid - b.uid);
-  // [ASSUMED] a 规程 effect that reads bonds[0] scores that bond, not every bond the carrier has.
+  // Score the same bond the item will try first, including a morph-granted Columbia membership.
   const rel = (p) => {
-    const bonds = chessRec(m, p.id, ps)?.bonds || [];
-    if (FIRST_BOND_KEYS.has(raw)) {
-      const b = bonds[0];
+    if (usesFirstBond(rec)) {
+      const b = firstRecruitBond(gd, p, m.rules);
       return b === ctx.focus ? 5 : b === ctx.second ? 3 : b && ps.bonds[b]?.active ? 1 : 0;
     }
+    const bonds = chessRec(m, p.id, ps)?.bonds || [];
     let r = 0;
     for (const b of bonds) r += b === ctx.focus ? 3 : b === ctx.second ? 2 : ps.bonds[b] && ps.bonds[b].active ? 1 : 0;
     return r;

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { getData, getVersionData } from '../../server/data.js';
 import { GameData } from '../../server/match/gamedata.js';
 import { ammoProfile } from '../../server/match/columbia.js';
@@ -7,6 +8,7 @@ import { specBounds } from '../../server/match/fields.js';
 import { DataSource } from '../../server/sim/simdata.js';
 import { setGameData, unitBonds } from '../../server/sim/content/support/index.js';
 import { diyRecord } from '../../shared/diy.js';
+import { versionById } from '../../shared/versions.js';
 import { COLUMBIA_BOND as BOND, COLUMBIA_IDS, installColumbiaFiles } from '../../shared/columbiaRoster.js';
 import { morphPairings } from '../../public/js/ui/gameLogic/bonds.js';
 import { columbiaReport } from '../../public/js/screens/sweep.js';
@@ -45,6 +47,7 @@ for (const id of ids) {
   const data = getVersionData(id);
   test(id + ' Columbia is a core with 14 shop members, 6 DIY and no lost original bonds or traits', () => {
     const gd = new GameData(data, 'mode_multi_abyss');
+    const native = JSON.parse(readFileSync(new URL(`../../data/${versionById(id).dir}chess.json`, import.meta.url), 'utf8'));
     const bond = gd.bond(BOND);
     assert.deepEqual(bond.thresholds, [3, 6]);
     assert.equal(bond.isCore, true);
@@ -60,7 +63,7 @@ for (const id of ids) {
     for (const base of bond.visibleMembers) {
       for (const key of [base, gd.goldenIdOf(base)]) {
         const rec = gd.chess(key);
-        assert.deepEqual(rec.bonds.filter(b => b === BOND), [BOND]);
+        assert.deepEqual(rec.bonds, [BOND, ...native[key].bonds], rec.name);
         assert.ok(rec.garrisonIds.length > 1);
         const g = gd.garrison(rec.garrisonIds.at(-1));
         assert.ok(g.desc && !g.desc.includes('{'));
@@ -97,13 +100,15 @@ for (const id of ids) {
     assert.match(mechanist.elite, /每累计获得100层.*不追溯/);
     const magallan = custom.find(x => x.rec.name === '麦哲伦');
     assert.match(magallan.elite, /重力弹.*20层/);
-    assert.deepEqual(gd.chess(unit(data, '塞雷娅')).bonds, ['steadShip', 'emptyShip', BOND]);
+    assert.deepEqual(gd.chess(unit(data, '塞雷娅')).bonds, [BOND, 'steadShip', 'emptyShip']);
     for (const [charId] of diy) for (const elite of [false, true]) {
-      const rec = diyRecord('chess_char_5_diy1_a', { charId, skillIndex: 0 }, { elite, data });
-      assert.deepEqual(rec.bonds, ['emptyShip', BOND]);
-      assert.equal(rec.garrisonIds.length, 1);
-      assert.equal(gd.garrison(rec.garrisonIds[0]).columbiaTrait, charId);
-      assert.equal(rec.garrisonIds[0].endsWith('_b'), elite);
+      for (const slot of ['chess_char_5_diy1_a', 'chess_char_6_diy1_a']) {
+        const rec = diyRecord(slot, { charId, skillIndex: 0 }, { elite, data });
+        assert.deepEqual(rec.bonds, [BOND, 'emptyShip']);
+        assert.equal(rec.garrisonIds.length, 1);
+        assert.equal(gd.garrison(rec.garrisonIds[0]).columbiaTrait, charId);
+        assert.equal(rec.garrisonIds[0].endsWith('_b'), elite);
+      }
     }
   });
 

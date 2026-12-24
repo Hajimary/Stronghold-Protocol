@@ -6,6 +6,7 @@
 // 「装备定期存折的文案错误的把函数写进去了」).
 
 import { t } from '../../../shared/i18n.js';
+import { usesFirstBond } from '../../../shared/itemRules.js';
 import { isBellonePiece, isYoung } from '../../../shared/bellone.js';
 import { HAROLD_LAYERS, haroldBonuses, isHaroldGarrison } from '../../../shared/harold.js';
 
@@ -44,8 +45,11 @@ export function garrisonShowStart(g) {
   return null;
 }
 
-/** The text of an item record, its placeholders filled from the piece's live values (or the record's start). */
-export const itemText = (rec, piece = null) => fillShowTags(rec?.descRaw || rec?.desc || '', piece?.showTag, itemShowStart(rec));
+/** Keep the generated description and append the recruitment rule only for the third period's effect keys. */
+export function itemText(rec, piece = null) {
+  const base = fillShowTags(rec?.descRaw || rec?.desc || '', piece?.showTag, itemShowStart(rec));
+  return usesFirstBond(rec) ? [base, t('【哥伦比亚】成员以哥伦比亚为第一盟约，含同构转职。')].join('\n') : base;
+}
 
 /** The text of a 特质 record. The protocol database uses plain text, cards use rich text. */
 export function garrisonText(g, piece = null, { plain = false, chess = null } = {}) {

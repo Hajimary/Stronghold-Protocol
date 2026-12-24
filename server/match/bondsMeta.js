@@ -27,12 +27,19 @@
 // 规程 excludes noStack layer balances; covenant retains hidden counts (research 02 §2.2).
 
 import { KNIGHT_BOND, LAST_KNIGHT, knightRankBond } from '../../shared/lastKnight.js';
+import { COLUMBIA_BOND } from '../../shared/columbiaRoster.js';
 import { layerGainRoom } from '../../shared/constants.js';
 import { UNITED } from '../../shared/united.js';
 import { grantedBondsByMorph, ruleOption } from '../../shared/plugins/rules.js';
 
 export const HARMONY_BOND = 'maniShip';
 export const DEPUTY_BOND = 'deputShip';
+
+/** A morph-granted Columbia tag counts first for recruitment without changing the underlying operator. */
+export function firstRecruitBond(gd, piece, rules = null) {
+  const bonds = pieceBonds(gd, piece, rules);
+  return bonds.includes(COLUMBIA_BOND) ? COLUMBIA_BOND : bonds[0];
+}
 
 /**
  * Bonds of a chess piece: own bonds ∪ bonds granted by 变形同构体 pairings.

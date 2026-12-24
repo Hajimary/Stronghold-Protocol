@@ -12,7 +12,7 @@
 //              enemy_handbook_table levelInfoList: E … SS — with the enemy's own number beside it);
 //   装备报告 — 规程 only. Base (non-golden) EQUIP of that version's items.json, tiers 1–6, shopSortId within a tier
 //              (the same order as the official tier-4 row). The left: the icon with its tier chip, the name, 基础效果
-//              (descRaw), 进阶效果 (the goldenId record's descRaw — no block when that record is absent), then flavor.
+//              and 进阶效果 (if the goldenId record exists) use the same rich item text as the shop, then flavor.
 //              The right: one section per tier, `[ N阶 ]` under the tier chip, then the item icons.
 // ⓘ opens 玩法说明 at its 进阶图鉴 chapter. The report and the codex are full-screen Modals (focus trap; Esc closes the
 // codex first, then the report; the focus returns to the lobby's button). The tab is remembered (sp.pref).
@@ -36,7 +36,7 @@ import { openGuide, guidePages } from '../ui/guide.js';
 import { t, N_ } from '../../../shared/i18n.js';
 import { rogueName } from '../../../shared/rogueWave.js';
 import { COLUMBIA_BOND } from '../../../shared/columbiaRoster.js';
-import { garrisonText } from '../ui/showTags.js';
+import { garrisonText, itemText } from '../ui/showTags.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
 const TAB_PREF = 'sweep.tab';
@@ -646,9 +646,9 @@ function EquipPanel({ row, m }) {
       fallback=${html`<span class="sw-hero__txt">${[...(item.name || '?')][0]}</span>`} />
     <div class="sw-text">
       <h4 class="sw-fx__k">${t('基础效果')}</h4>
-      <${RichText} as="p" text=${item.descRaw || item.desc || ''} />
+      <${RichText} as="p" text=${itemText(item)} />
       ${golden ? html`<h4 class="sw-fx__k sw-fx__k--gold">${t('进阶效果')}</h4>
-        <${RichText} as="p" text=${golden.descRaw || golden.desc || ''} />` : null}
+        <${RichText} as="p" text=${itemText(golden)} />` : null}
       ${flavor ? html`<${RichText} as="p" class="sw-flavor" text=${flavor} />` : null}
     </div>
   </div>`;

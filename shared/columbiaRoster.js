@@ -107,7 +107,8 @@ function trait(charId, elite, owners, t) {
   };
 }
 
-const withBond = rec => rec.bonds.includes(COLUMBIA_BOND) ? rec.bonds : [...rec.bonds, COLUMBIA_BOND];
+// The first bond controls regulation recruitment and the shop watermark. Preserve all other bonds in order.
+const withBond = rec => [COLUMBIA_BOND, ...rec.bonds.filter(id => id !== COLUMBIA_BOND)];
 
 export function applyColumbiaRoster(data) {
   if (!versions.has(data.config?.version?.id) || !data.bonds || data.bonds[COLUMBIA_BOND] || !data.chess || !data.garrisons) return;
