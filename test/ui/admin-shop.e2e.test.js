@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const chrome = process.env.CHROME_PATH;
 const enabled = process.env.SP_E2E === '1' && chrome && existsSync(chrome);
 
-test('admin shop editor saves a partial row for the selected seat, clears it and rejects late edits', { skip: !enabled }, async t => {
+test('admin shop editor saves independent fixed slots and refresh ranges for the selected seat and rejects stale edits', { skip: !enabled }, async t => {
   const { startServer } = await import('../../server/index.js');
   const { createAccounts } = await import('../../server/accounts.js');
   const { getVersionData } = await import('../../server/data.js');
@@ -99,14 +99,18 @@ test('admin shop editor saves a partial row for the selected seat, clears it and
   assert.match(await page.$eval(card(item), e => e.textContent), /坚守盾牌.*1 资金/s);
   await click(card(item));
   assert.match(await page.$eval(slot(3), e => e.textContent), /坚守盾牌/);
-  for (const [width, height] of [[1280, 720], [390, 844], [844, 390]]) {
-    await page.setViewport({ width, height });
-    assert.ok(await page.$eval('.admin-shop .modal__body', el => el.scrollWidth <= el.clientWidth + 1
-      && ['.as-save', '.as-search input', '.as-slots', '.as-options'].every(selector => {
-        const r = el.querySelector(selector).getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.top >= 0;
-      })), 'layout at ' + width + ' × ' + height);
+  async function checkLayout() {
+    for (const [width, height] of [[1280, 720], [320, 680], [390, 844], [844, 390]]) {
+      await page.setViewport({ width, height });
+      assert.ok(await page.$eval('.admin-shop .modal__body', el => el.scrollWidth <= el.clientWidth + 1
+        && [...el.querySelectorAll('.as-options button')].every(b => b.scrollHeight <= b.clientHeight + 1)
+        && ['.as-range', '.as-save', '.as-search input', '.as-slots', '.as-options'].every(selector => {
+          const r = el.querySelector(selector).getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.top >= 0;
+        })), 'layout at ' + width + ' × ' + height);
+    }
   }
+  await checkLayout();
   await save();
   const fixed = [null, operator, null, item];
   assert.equal(edits[0].playerId, guest.playerId);
@@ -155,6 +159,56 @@ test('admin shop editor saves a partial row for the selected seat, clears it and
   assert.ok(await page.$eval('.as-save', b => b.disabled));
   assert.ok(game.m.handle(guest.playerId, { t: 'g.buy', slot: 1 }).ok);
   assert.ok(game.m.handle(guest.playerId, { t: 'g.buy', slot: 3 }).ok);
+
+  // An administrator can plan later tiers, remove filtered-out picks and edit both categories independently.
+  const present = structuredClone(target.shop);
+  const pick = id => '.as-picked button[data-id="' + id + '"]';
+  await click('.as-range');
+  await page.waitForSelector('.as-groups');
+  await page.select('.as-search select', '3');
+  assert.equal(await page.$(card(operator)), null);
+  const higher = await page.$eval('.as-options button', b => b.dataset.id);
+  assert.match(higher, /^chess_char_3_/);
+  await click(card(higher));
+  await page.select('.as-search select', '');
+  await page.type('.as-search input', '霜叶');
+  await click(card(operator));
+  assert.equal(await page.$(card(higher)), null);
+  assert.equal((await page.$$('.as-picked button')).length, 2);
+  await click(pick(higher));
+  await click('.as-groups [role=tab]:last-child');
+  assert.equal(await page.$eval('.as-search input', e => e.value), '');
+  await click(card(item));
+  await checkLayout();
+  await save();
+  assert.deepEqual(edits.at(-1).op, { kind: 'shop', level: present.level, refreshSeq: present.refreshSeq,
+    range: { chess: [operator], items: [item] } });
+  assert.deepEqual(target.shop, present);
+  await click('.as-range');
+  assert.match(await page.$eval('.as-foot [role=status]', e => e.textContent), /单次指定可超出刷新范围/);
+  const outside = await page.$eval('.as-options button:not([data-id="' + operator + '"])', b => b.dataset.id);
+  await click(card(outside));
+  await click(slot(3));
+  assert.ok((await page.$$('.as-options button')).length > 1);
+  await save();
+  assert.deepEqual(edits.at(-1).op.slots, [outside, null, null, null]);
+  target.funds = 50;
+  for (let i = 0; i < 2; i++) {
+    assert.ok(game.m.handle(guest.playerId, { t: 'g.refresh' }).ok);
+    assert.deepEqual(target.shop.slots.map(s => s?.id), [i === 0 ? outside : operator, operator, operator, item]);
+  }
+  assert.deepEqual(game.ps(host.playerId).shop, untouched);
+  await click('.as-reload');
+  await page.waitForSelector('.as-range:enabled');
+  await click('.as-range');
+  await click(pick(operator));
+  await click('.as-reset');
+  await page.waitForSelector(pick(operator));
+  await click('.as-clear');
+  await save();
+  assert.deepEqual(edits.at(-1).op.range, { chess: [], items: [] });
+  await click('.as-range');
+  assert.equal(await page.$eval('.as-range', b => b.textContent.trim()), '指定刷新范围');
   game.invariants();
   assert.deepEqual(errors, []);
 });

@@ -15,6 +15,7 @@ import { OK, fail } from './common.js';
 import { syncCommand } from '../bandCommands.js';
 import { reservedChess } from '../pool.js';
 import { applyShopPlan } from '../adminShop.js';
+import { shopChessFilter, shopItemRange } from '../shopRange.js';
 
 // The Bellone guarantee belongs to the new operator slots only. A natural hit costs no extra
 // random draw. Drawing from the shared pool applies bans, stock, weighting and the owner's exclusions.
@@ -35,7 +36,7 @@ function ensureBelloneShop(ps, { fresh, reserved }) {
   }
   for (let i = layout.chess - 1; i >= 0; i--) {
     if (!fresh.has(i) || protectedSlots.has(i)) continue;
-    const id = ps.m.pool.roll(ps.m.rngShop, { player: ps, maxTier: level, filter: eligible });
+    const id = ps.m.pool.roll(ps.m.rngShop, { player: ps, maxTier: level, filter: shopChessFilter(ps, eligible) });
     if (id) slots[i] = { kind: 'chess', id, basePrice: ps.gd.chessPrice(id), frozen: ps.shop.frozen, sold: false };
     return;
   }
@@ -100,7 +101,8 @@ export class PlayerEconomy {
 
   _rollChessSlot() {
     // the slotted 自选 pieces join the draw once the 调度中心 reaches their slot's level (player/diy.js diyRollEntries)
-    const id = this.m.pool.roll(this.m.rngShop, { player: this, maxTier: this.shop.level, extra: this.diyRollEntries() });
+    const id = this.m.pool.roll(this.m.rngShop, { player: this, maxTier: this.shop.level,
+      extra: this.diyRollEntries(), filter: shopChessFilter(this) });
     return id ? { kind: 'chess', id, basePrice: this.gd.chessPrice(id), frozen: false, sold: false } : null;
   }
 
@@ -114,7 +116,7 @@ export class PlayerEconomy {
       bias = new Set();
       for (const [id, st] of Object.entries(bonds)) if (st && st.active) bias.add(id);
     }
-    const id = this.m.pool.rollItem(this.m.rngShop, this.shop.level, this.m.itemPool, bias);
+    const id = this.m.pool.rollItem(this.m.rngShop, this.shop.level, this.m.itemPool, bias, shopItemRange(this));
     return id ? { kind: 'item', id, basePrice: this.gd.itemPrice(id), frozen: false, sold: false } : null;
   }
 
@@ -209,11 +211,11 @@ export class PlayerEconomy {
       const id = this.m.pool.roll(this.m.rngShop, {
         player: this,
         maxTier: this.shop.level,
-        filter: (cid) => {
+        filter: shopChessFilter(this, (cid) => {
           if (this.bandId === LAST_KNIGHT && !allowsKnightOffer(this, cid, i, external)) return false;
           const rec = this.gd.chess(cid);
           return !!(rec && Array.isArray(rec.bonds) && rec.bonds.includes(job.bond));
-        },
+        }),
         extra: this.diyRollEntries(),
       });
       if (!id) continue;

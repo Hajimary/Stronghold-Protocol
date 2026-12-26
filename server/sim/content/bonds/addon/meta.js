@@ -128,7 +128,7 @@ function forceShopTier(ctx) {
   for (let i = 0; i < slots.length; i++) {
     const slot = slots[i];
     if (slot && slot.kind === 'chess' && !slot.sold) {
-      const id = ctx.rollChess({ tier });
+      const id = ctx.rollChess({ tier, shopRoll: true });
       if (id) ctx.setShopSlot(i, { ...slot, id, kind: 'chess' });
       return;
     }

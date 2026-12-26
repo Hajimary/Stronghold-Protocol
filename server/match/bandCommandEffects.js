@@ -34,7 +34,7 @@ export function commandPlan(ps, skill, target, ctx) {
       case 'skill_next_equip_buy_discount':
         return { apply: () => { (ps.commandDiscounts ||= []).push({ remaining: p.times, amount: p.count }); } };
       case 'skill_transform_char_same_tier': {
-        const id = ctx.rollChess({ tier: ps.gd.tierOf(slot.id) });
+        const id = ctx.rollChess({ tier: ps.gd.tierOf(slot.id), shopRoll: true });
         return id ? { apply: () => replace(ps, ctx, target.slot, id) } : null;
       }
       case 'skill_copy_char_with_equip': {
@@ -105,7 +105,10 @@ export function commandPlan(ps, skill, target, ctx) {
           : b.key === 'skill_refresh_shop_bond_char' ? { bond: p.bond, maxTier: ps.shop.level }
           : { maxTier: ps.shop.level, filter: id => boardIds.has(ps.gd.baseIdOf(id)) };
         const count = p.count ?? ps.gd.shopSlots(ps.shop.level).chess, ids = [];
-        for (let i = 0; i < count; i++) { const id = ctx.rollChess(opts); if (id) ids.push(id); }
+        for (let i = 0; i < count; i++) {
+          const id = ctx.rollChess({ ...opts, shopRoll: true, fillFromRange: true });
+          if (id) ids.push(id);
+        }
         if (b.key === 'skill_refresh_shop_high_tier' && ids.length < count) return null;
         return { apply: () => {
           // [ASSUMED] Not a manual refresh (no onRefresh, so 佩佩's markSpecialRefresh does not run) and not a
@@ -117,7 +120,7 @@ export function commandPlan(ps, skill, target, ctx) {
       }
       case 'skill_change_shop_equip': {
         const i = ps.shop.layout?.chess ?? ps.gd.shopSlots(ps.shop.level).chess;
-        const id = ctx.rollItem({ maxTier: ps.shop.level, exclude: [ps.shop.slots[i]?.id].filter(Boolean) });
+        const id = ctx.rollItem({ maxTier: ps.shop.level, shopRoll: true, exclude: [ps.shop.slots[i]?.id].filter(Boolean) });
         return id ? { apply: () => ctx.setShopSlot(i, { kind: 'item', id, frozen: ps.shop.frozen }) } : null;
       }
       case 'skill_mark_shop_equip_tag': {
@@ -127,7 +130,7 @@ export function commandPlan(ps, skill, target, ctx) {
       case 'skill_layer_limit_grow_round':
         return { apply: () => mark(ps, { uid: piece.uid, layerCapBonus: ps.m.round }) };
       case 'skill_remove_gain_bond_char': {
-        const id = ctx.rollChess({ bond: p.bond, maxTier: ps.gd.tierOf(p.in_shop ? slot.id : piece.id) });
+        const id = ctx.rollChess({ bond: p.bond, maxTier: ps.gd.tierOf(p.in_shop ? slot.id : piece.id), shopRoll: !!p.in_shop });
         return id ? { apply: () => {
           if (p.in_shop) replace(ps, ctx, target.slot, id);
           else ps.transformChess(piece, id);

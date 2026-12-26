@@ -612,6 +612,16 @@ their effects and the shared random sequence stays intact. A legal pin takes pri
 If a pick has become unavailable, keep that slot's normal result. Last Knight moves an existing
 copy to the pinned position when necessary to preserve uniqueness. See META §1.4d.
 
+**Per-seat shop range (§37.516).** Each match can keep a separate operator and item list for each
+human seat. An empty list leaves that category unlimited. A save changes future draws, including
+special shop rolls, without replacing the visible row. Respect retained slots, bans, shop level,
+personal unlocks, market and stock. If no selected entry is eligible, use the original draw for
+that category and check again next time. A valid one-shot pin may go outside the range.
+The lists survive reconnects and expire with the seat. Rewards and gifts use their own pools.
+
+[ASSUMED] On a full refresh, prefer the effect's bond or tier within the eligible range, then
+fill from that range. A targeted swap still requires a legal replacement.
+
 **Next wave (§37.477).** The separate wave editor always targets round R+1. Inspection clones the wave RNG.
 Saving validates the entire batch against that difficulty, including flight type, scripted routes, last spawn time,
 and both solo and paired boss layouts. The selected round supplies the base scaling. Multiply HP, ATK, DEF, RES

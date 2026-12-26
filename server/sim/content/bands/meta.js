@@ -105,8 +105,8 @@ function rollItems(ctx, poolId, n, exclude = []) {
 }
 
 /** Random chess of `bond`, tier ≤ shop level (fallback: any tier when `anyTier`). */
-function rollBond(ctx, bond, { anyTier = false } = {}) {
-  return ctx.rollChess({ bond, maxTier: Math.max(1, ctx.shopLevel()) }) || (anyTier ? ctx.rollChess({ bond, maxTier: 6 }) : null);
+function rollBond(ctx, bond, { anyTier = false, shopRoll = false } = {}) {
+  return ctx.rollChess({ bond, maxTier: Math.max(1, ctx.shopLevel()), shopRoll }) || (anyTier ? ctx.rollChess({ bond, maxTier: 6 }) : null);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -143,7 +143,7 @@ K.band_first_self_refresh_present_char = (ps) => ({
     const others = ctx.rng.shuffle(idx.filter((i) => !hasBond(ctx, slots[i].id, p.bond)));
     for (const i of others) {
       if (have >= need) break;
-      const id = rollBond(ctx, p.bond);
+      const id = rollBond(ctx, p.bond, { shopRoll: true });
       if (!id) break;
       ctx.setShopSlot(i, { kind: 'chess', id });
       have++;
@@ -248,7 +248,7 @@ K.up_shop_next_refresh_must_present_bond_char = (ps) => ({
     const slots = ctx.shopSlots();
     for (const i of chessSlots(ctx)) {
       if (hasBond(ctx, slots[i].id, bond)) continue;
-      const id = rollBond(ctx, bond);
+      const id = rollBond(ctx, bond, { shopRoll: true });
       if (!id) break;
       ctx.setShopSlot(i, { kind: 'chess', id });
     }

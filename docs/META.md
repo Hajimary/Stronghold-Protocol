@@ -406,6 +406,15 @@ A later upgrade preserves item indices relative to the item section. Recheck eac
 slot refreshes. Preparing a plan consumes no stock or randomness. Purchases use normal prices,
 currency, discounts and copy accounting. No administrative notification is sent to the player.
 
+The same response returns `rangeChoices` (including future tiers and depleted entries) and
+`range` (selected IDs). Replace both lists with
+`op: { kind: 'shop', level, refreshSeq, range: { chess: ['chess_char_1_13_a'], items: [] } }`.
+An empty array removes the restriction for that category. Send either `range` or `slots` per save.
+They are independent, and a valid pin wins for its one draw. `server/match/shopRange.js` keeps
+the lists private to the current player state. Each new slot uses the eligible in-range pool
+when available, otherwise its ordinary roll. Shop effects opt in with `shopRoll` to avoid
+filtering grants or reward drafts from the same effect. See §37.516.
+
 ### 1.5 AI player (bot.js)
 
 The synchronous prep orchestrator lives in `server/match/botPrep.js`. `bot.js` binds its existing actions through

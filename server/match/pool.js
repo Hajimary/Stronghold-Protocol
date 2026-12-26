@@ -185,7 +185,7 @@ export class SharedPool {
    * when any remain after the stock gate; an empty filtered tier falls back to the official list of that tier.
    * null or an empty Set keeps today's rng (one draw for the tier, one for the pick). Bias never grants an item.
    */
-  rollItem(rng, maxTier, stock = null, bias = null) {
+  rollItem(rng, maxTier, stock = null, bias = null, allowed = null) {
     const shares = this.tierShares(maxTier);
     const tiers = Object.keys(shares).map(Number).sort((a, b) => a - b);
     let tier = null;
@@ -197,7 +197,8 @@ export class SharedPool {
       tier = 1 + Math.floor(rng() * Math.max(1, maxTier));
     }
     const useBias = bias instanceof Set && bias.size > 0;
-    const gated = (t) => (this.gd.shopItemsByTier[t] || []).filter((id) => !stock || stock.canGain(id));
+    const gated = (t) => (this.gd.shopItemsByTier[t] || []).filter((id) =>
+      (!allowed || allowed.has(id)) && (!stock || stock.canGain(id)));
     const pick = (list) => (stock ? stock.pick(rng, list) : list[Math.floor(rng() * list.length)]);
     const choose = (t) => {
       const list = gated(t);
@@ -213,7 +214,8 @@ export class SharedPool {
       const id = choose(t);
       if (id) return id;
     }
-    for (let t = tier + 1; t <= 6; t++) {
+    // A selected high-tier item must not unlock early through the upward fallback.
+    for (let t = tier + 1; t <= (allowed ? maxTier : 6); t++) {
       const id = choose(t);
       if (id) return id;
     }

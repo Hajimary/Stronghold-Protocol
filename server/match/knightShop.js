@@ -2,6 +2,7 @@
 import { ERR } from '../../shared/constants.js';
 import { KNIGHT_EXCHANGE, LAST_KNIGHT, isKnight } from '../../shared/lastKnight.js';
 import { OK, fail } from './player/common.js';
+import { shopChessRange } from './shopRange.js';
 
 /** Currency conversions are transfers. They must not fire purchase or spending effects. */
 export function knightShopAction(ps, action) {
@@ -77,11 +78,13 @@ export function knightOffers(ps, before, size, keepFrozen, external, fresh) {
   for (let i = 0; i < size; i++) {
     if (result[i]) continue;
     fresh.add(i);
+    const market = id => external ? !isKnight(gd.chess(id)) : isKnight(gd.chess(id)) && !seen.has(id);
+    const allowed = shopChessRange(ps, market);
     const id = m.pool.roll(m.rngShop, {
       player: ps,
       maxTier: shop.level,
       extra: external ? ps.diyRollEntries() : null,
-      filter: id => external ? !isKnight(gd.chess(id)) : isKnight(gd.chess(id)) && !seen.has(id),
+      filter: allowed ? id => allowed.has(id) && market(id) : market,
     });
     if (!id) {
       result[i] = ps._rollItemSlot();

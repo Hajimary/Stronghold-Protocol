@@ -71,9 +71,11 @@ export function handleAdminMatch(m, playerId, request) {
     const mode = request.section ?? editMode(m, ps);
     if (mode === 'read') return { error: 'WRONG_PHASE' };
     const result = apply(m, ps, op, mode, revision);
-    // A whole batch can be larger than the match host's log frame limit.
+    // A whole batch or the full shop catalogue can exceed the host's log frame limit.
     const summary = wave ? { kind: 'wave', action: op.action, scope: op.scope, round: m.round + 1,
-      groups: op.rows?.length, scale: op.scale, hp: op.hp } : op;
+      groups: op.rows?.length, scale: op.scale, hp: op.hp }
+      : mode === 'shop' && result.ok && op.range ? { kind: 'shop', level: op.level, refreshSeq: op.refreshSeq,
+        range: { chess: op.range.chess.length, items: op.range.items.length } } : op;
     m.log.info?.(`[admin-edit ${m.roomCode}] ${JSON.stringify({
       actor, playerId, matchNo: m.opts.matchNo, phase: m.phase, round: request.round,
       mode, revision, op: result.ok ? summary : undefined, status: result.ok ? 'applied' : result.error,

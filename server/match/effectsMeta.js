@@ -44,6 +44,7 @@ import { itemKey } from './gamedata.js';
 import { isBellonePiece } from '../../shared/bellone.js';
 import { LAST_KNIGHT } from '../../shared/lastKnight.js';
 import { allowsKnightOffer, chessOffer, renownSlot } from './knightShop.js';
+import { shopChessRange, shopItemRange } from './shopRange.js';
 import { itemBlockedByBellone, itemBlockedByKnight, itemBlockedByUnited } from '../../shared/itemRules.js';
 import { boardOrder, parseKey, tileKey } from './board.js';
 import { pieceBonds as bondsOfPiece } from './bondsMeta.js';
@@ -715,11 +716,15 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
      * bonds are read through the player's data view (a slotted slot: its operator's).
      */
     rollChess: (opts = {}) => {
+      // A single effect can both rewrite a shop and grant rewards. Only
+      // draws intended for the shop may see its per-seat restriction.
+      const allowed = opts.shopRoll ? shopChessRange(ps) : null;
       const f = (id) => {
+        if (allowed && (!allowed.has(id) || gd.tierOf(id) > ps.shop.level)) return false;
         if (opts.bond) { const c = gd.chess(id); if (!c || !Array.isArray(c.bonds) || !c.bonds.includes(opts.bond)) return false; }
         return typeof opts.filter === 'function' ? !!opts.filter(id) : true;
       };
-      let extra = typeof ps.diyStockEntries === 'function' ? ps.diyStockEntries() : null;
+      let extra = allowed ? ps.diyRollEntries() : typeof ps.diyStockEntries === 'function' ? ps.diyStockEntries() : null;
       if (Array.isArray(opts.tierExemptChess) && opts.tierExemptChess.length) {
         const exempt = [];
         // Only explicitly marked, non-shop normal forms may bypass a shop-level gate. Callers name the eligible copy.
@@ -731,9 +736,16 @@ export function makeCtx(m, ps, source, hook, ev = null, preview = null) {
         }
         if (exempt.length) extra = [...(extra || []), ...exempt];
       }
-      return m.pool.roll(rng, { player: ps, maxTier: Number.isInteger(opts.maxTier) ? opts.maxTier : 6, tier: Number.isInteger(opts.tier) ? opts.tier : null, filter: f, extra, ignoreCounts: opts.ignoreCounts === true });
+      const id = m.pool.roll(rng, { player: ps, maxTier: Number.isInteger(opts.maxTier) ? opts.maxTier : 6,
+        tier: Number.isInteger(opts.tier) ? opts.tier : null, filter: f, extra, ignoreCounts: opts.ignoreCounts === true });
+      // Effects replacing a whole row may have no compatible preferred draws.
+      // Keep those slots populated from the range. A targeted swap can fail.
+      if (!id && allowed && opts.fillFromRange) {
+        return m.pool.roll(rng, { player: ps, maxTier: ps.shop.level, extra, filter: x => allowed.has(x) });
+      }
+      return id;
     },
-    rollItem: (opts = {}) => rolls.rollItemId(opts),
+    rollItem: (opts = {}) => rolls.rollItemId(opts, opts.shopRoll ? shopItemRange(ps) : null),
     /**
      * Roll a choices.json pool: equip pools → { kind: 'item', id }; chess pools (items / weighted / shopEligible with
      * tier, minTier, bond, golden) → { kind: 'chess', id, golden } (a pool chess needs a free copy). null when empty.

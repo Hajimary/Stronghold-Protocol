@@ -3,6 +3,7 @@
 import { PHASE } from '../../shared/constants.js';
 import { LAST_KNIGHT, isKnight } from '../../shared/lastKnight.js';
 import { chessOffer } from './knightShop.js';
+import { setShopRange, shopRange } from './shopRange.js';
 import { OK, fail } from './match/common.js';
 
 const plans = new WeakMap();
@@ -15,21 +16,31 @@ export function canEditShop(ps) {
 
 // Both saving and dealing use the actual seat's current pool. Displaying an
 // offer reserves no copies, just like a normal roll.
-function choices(ps) {
+function choices(ps, catalogue = false) {
   const { m, gd, shop } = ps;
   const knight = ps.bandId === LAST_KNIGHT;
+  // The range editor can plan ahead through level-ups and stock shortages.
+  // Include the external market for knights, never in the one-shot picker.
+  const level = catalogue ? ps.maxShopLevel : shop.level;
+  const range = shopRange(ps);
   const chess = m.pool.eligibleIds({
-    player: ps, maxTier: shop.level, extra: knight ? null : ps.diyRollEntries(),
+    player: ps, maxTier: level, ignoreCounts: catalogue,
+    extra: catalogue ? ps.diyStock?.entries : knight ? null : ps.diyRollEntries(),
     filter: id => {
       const rec = gd.chess(id);
-      return rec && !m.chessExcluded(rec, ps) && (!knight || isKnight(rec));
+      return rec && !m.chessExcluded(rec, ps) && (catalogue || !knight || isKnight(rec));
     },
   });
+  // Keep previously selected knights removable after they are bought.
+  const ids = new Set(chess);
+  if (catalogue && range?.chess) for (const id of range.chess) ids.add(id);
   const items = [];
-  for (let tier = 1; tier <= shop.level; tier++) {
-    for (const id of gd.shopItemsByTier[tier] || []) if (m.itemPool.canGain(id)) items.push(id);
+  for (let tier = 1; tier <= level; tier++) {
+    for (const id of gd.shopItemsByTier[tier] || []) {
+      if (catalogue || m.itemPool.canGain(id)) items.push(id);
+    }
   }
-  return { chess: new Set(chess), items: new Set(items), knight };
+  return { chess: ids, items: new Set(items), knight };
 }
 
 // The dispatch centre may grow between saving and refreshing. Item indices
@@ -56,27 +67,49 @@ export function inspectShop(ps) {
     if (!id || (operator ? pool.chess : pool.items).has(id)) return null;
     return (operator ? gd.chess(id) : gd.item(id))?.name || id;
   });
-  const chess = Array.from(pool.chess, id => {
+  const range = shopRange(ps);
+  const all = choices(ps, true);
+  const chess = Array.from(all.chess, id => {
     const rec = ps.fieldRecord(gd.chess(id));
     const offer = chessOffer(ps, id);
     return { id, name: rec.name || id, charId: rec.charId, tier: gd.tierOf(id),
       price: offer.basePrice, currency: offer.currency || 'funds' };
   });
-  const items = Array.from(pool.items, id => {
+  const items = Array.from(all.items, id => {
     const rec = gd.item(id);
     return { id, name: rec.name || id, iconId: rec.iconId, trapId: rec.trapId,
       tier: rec.tier, price: gd.itemPrice(id), currency: 'funds' };
   });
-  return { level, refreshSeq, frozen, layout, knight: pool.knight, slots, unavailable, chess, items };
+  return { level, refreshSeq, frozen, layout, knight: pool.knight, slots, unavailable,
+    chess: chess.filter(row => pool.chess.has(row.id)), items: items.filter(row => pool.items.has(row.id)),
+    range: { chess: [...(range?.chess || [])], items: [...(range?.items || [])] },
+    rangeChoices: { chess, items } };
+}
+
+function editRange(ps, next) {
+  if (!next || typeof next !== 'object' || Array.isArray(next)
+      || Object.keys(next).some(k => k !== 'chess' && k !== 'items')) return fail('INVALID_EDIT');
+  const all = choices(ps, true);
+  for (const key of ['chess', 'items']) {
+    const ids = next[key];
+    if (!Array.isArray(ids) || ids.length > all[key].size || new Set(ids).size !== ids.length) return fail('INVALID_EDIT');
+    for (const id of ids) if (!all[key].has(id)) return fail('INVALID_EDIT');
+  }
+  // An administrator's one-time pin is an explicit exception to the range.
+  setShopRange(ps, next);
+  return OK;
 }
 
 export function editShop(ps, op) {
   if (!canEditShop(ps)) return fail('WRONG_PHASE');
   const { level, refreshSeq } = ps.shop;
   const layout = ps.gd.shopSlots(level);
-  if (op?.kind !== 'shop' || !Array.isArray(op.slots)
-      || Object.keys(op).some(k => !['kind', 'level', 'refreshSeq', 'slots'].includes(k))) return fail('INVALID_EDIT');
+  if (op?.kind !== 'shop') return fail('INVALID_EDIT');
+  const isRange = Object.hasOwn(op, 'range');
+  if ((!isRange && !Array.isArray(op.slots))
+      || Object.keys(op).some(k => !['kind', 'level', 'refreshSeq', isRange ? 'range' : 'slots'].includes(k))) return fail('INVALID_EDIT');
   if (op.level !== level || op.refreshSeq !== refreshSeq) return fail('STALE_PIECE');
+  if (isRange) return editRange(ps, op.range);
   if (op.slots.length !== layout.chess + layout.item) return fail('INVALID_EDIT');
   const pool = choices(ps);
   for (const [i, id] of op.slots.entries()) {
