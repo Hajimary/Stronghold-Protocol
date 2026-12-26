@@ -628,13 +628,19 @@ function installHitMods(battle, by) {
   };
   for (const it of by.get('act1autochess_gar_eff_attack_enemy') ?? EMPTY) push(it, 'tag');
   for (const it of by.get('act2autochess_gar_eff_ab_damageScaleByBond') ?? EMPTY) push(it, 'ab');
+  for (const it of by.get('columbia_attack_damage') ?? EMPTY) push(it, 'columbia');
   if (m.size) {
     battle.on('hit', ({ source, target, dmg }) => {
       const arr = source ? m.get(source) : null;
       if (!arr || !target || target.side !== 'enemy' || !dmg || dmg.type === 'element') return;
       for (let i = 0; i < arr.length; i++) {
         const { it, kind } = arr[i];
-        if (kind === 'tag') {
+        if (kind === 'columbia') {
+          // [ASSUMED] Both ranks use the owner's live layers at impact, even below the activation threshold.
+          if (!dmg.isAttack && !dmg.isSkill) continue;
+          const layers = S.bondLayers(battle, source.ownerId, it.bbStr.bond_id);
+          dmg.mul *= 1 + Math.floor(layers / it.bb.divide_num) * it.bb.damage_scale_per_stack;
+        } else if (kind === 'tag') {
           // an ATK multiplier: fixed-value DoT ticks are not ATK-based
           if (Array.isArray(dmg.tags) && dmg.tags.includes('dot')) continue;
           const tags = target.def && target.def.tags;

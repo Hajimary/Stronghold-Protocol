@@ -16,7 +16,7 @@ import { COLUMBIA_BOND, installColumbiaFiles } from '../../shared/columbiaRoster
 import { versionById } from '../../shared/versions.js';
 import { createDataStore } from '../../public/js/data.js';
 import { pickOptions, sanitizeDiyPicks } from '../../public/js/ui/diyModel.js';
-import { makeBattle } from '../helpers/battleHarness.js';
+import { enemyRec, makeBattle } from '../helpers/battleHarness.js';
 import { makeMatch, give } from './harness.js';
 
 const CHAR = 'char_340_shwaz';
@@ -35,6 +35,62 @@ test('Schwarz stays in the original DIY roster outside period three', () => {
 for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
   const data = getVersionData(version);
   const read = key => JSON.parse(readFileSync(new URL(`../../data/${versionById(version).dir}${key}.json`, import.meta.url)));
+
+  function damageField(t, players, kind = 'normal') {
+    setGameData(data);
+    const dummy = enemyRec({ key: 'dummy', def: 300, hp: 1e6, speed: 0 });
+    const h = makeBattle({ data: new DataSource({ ...data, enemies: { dummy } }), players, kind, seed: 200, autoFinish: false });
+    t.after(() => { setGameData(null); assert.deepEqual(h.b.errors, []); });
+    h.step();
+    const target = h.spawn('dummy', { pos: [10, 6] });
+    const hit = (uid, opts = {}) => h.b.dealDamage({
+      source: h.unit(uid), target, amount: 1300, type: 'phys', isSkill: true, ...opts,
+    });
+    return { h, hit };
+  }
+
+  test(version + ' Schwarz scales her own hits after DEF in complete five-layer steps, even before activation', t => {
+    const { h, hit } = damageField(t, [{
+      playerId: 'a', bonds: { [COLUMBIA_BOND]: { active: false, count: 1, tier: 0, layers: 4 } },
+      units: [{ uid: 1, chessId: BASE, row: 10, col: 4 }, { uid: 2, chessId: ELITE, row: 10, col: 5 }],
+    }]);
+    const atk = h.unit(1).s.atk;
+    assert.equal(hit(1), 1000);
+    h.b.addLayers('a', COLUMBIA_BOND, 1);
+    assert.equal(hit(1, { isAttack: true, isSkill: false }), 1020);
+    assert.equal(hit(2, { isAttack: true }), 1020);
+    h.b.addLayers('a', COLUMBIA_BOND, 4);
+    assert.equal(hit(1), 1020);
+    h.b.addTempLayers('a', COLUMBIA_BOND, 1);
+    assert.equal(hit(1), 1040);
+    h.b.removeTempLayers('a', COLUMBIA_BOND, 1);
+    assert.equal(hit(1), 1020);
+    h.b.addLayers('a', COLUMBIA_BOND, 91);
+    assert.equal(hit(1), 1400);
+    assert.equal(hit(1, { mul: 1.5 }), 2100);
+    assert.equal(hit(1, { isSkill: false }), 1000);
+    h.b.addLayers('a', COLUMBIA_BOND, 150);
+    assert.equal(hit(2), 2000);
+    assert.equal(h.unit(1).s.atk, atk);
+    h.b.addLayers('a', COLUMBIA_BOND, 749);
+    assert.equal(hit(1), 4980);
+  });
+
+  test(version + ' reinforcing Schwarz uses only her own carried layers and never boosts allies or support shells', t => {
+    const helper = (playerId, layers, units) => ({
+      playerId, bonds: { [COLUMBIA_BOND]: { active: true, count: 3, tier: 1, layers } }, units,
+    });
+    const { h, hit } = damageField(t, [
+      helper('a', 50, [{ uid: 1, chessId: BASE, row: 10, col: 3 }, { uid: 2, chessId: 'chess_char_1_07_a', row: 10, col: 4 }]),
+      helper('b', 100, [{ uid: 3, chessId: ELITE, row: 10, col: 5 }]),
+    ], 'unite');
+    assert.equal(hit(1), 1200);
+    assert.equal(hit(2), 1000);
+    assert.equal(hit(3), 1400);
+    assert.equal(hit(1, { source: null, credit: h.unit(1), type: 'true', tags: ['bond:columbia'] }), 1300);
+    assert.equal(h.b.addLayers('a', COLUMBIA_BOND, 5), 0);
+    assert.equal(hit(1), 1200);
+  });
 
   test(version + ' Schwarz uses shared tier-3 shop stock and leaves no stale DIY selection', () => {
     for (const [mode, copies] of [['mode_single_12', 18], ['mode_multi_normal', 36]]) {

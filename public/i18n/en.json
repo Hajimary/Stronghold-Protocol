@@ -37,6 +37,7 @@
   "削弱弹使敌人防御力和法术抗性降低40%。": "Weakening shells reduce enemy DEF and RES by 40%.",
   "战斗开始时若有战术弹药，额外获得{n}次免费发射机会。协防时重置。": "Start each battle with {n} free shots if you have ammo. Resets when reinforcing.",
   "<在场时>自己研发的武器工程效果+20%。": "<While deployed> Your Weapons Engineering upgrades are 20% more effective.",
+  "<战斗中>【哥伦比亚】每满{layers}层，自身普通攻击和技能造成的伤害+{percent}%。": "<In battle> For every {layers} [Columbia] stacks, this operator deals {percent}% more damage with normal attacks and skills.",
   "<在场时>自己研发的动力工程效果+20%。战术弹药每击杀1名攻击范围内的敌人，【哥伦比亚】层数+{n}（每回合至多叠加{cap}层）。": "<While deployed> Your Power Engineering upgrades are 20% more effective. Each enemy killed by a shell within attack range grants {n} [Columbia] stacks, up to {cap} per round.",
   "重力弹额外束缚敌人1秒。": "Gravity shells also Bind enemies for 1s.",
   "削弱弹持续时间额外延长2秒。": "Weakening shells last an additional 2s.",

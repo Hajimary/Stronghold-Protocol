@@ -94,10 +94,20 @@ const traits = {
     ? t('削弱弹使敌人防御力和法术抗性降低50%，持续时间延长2秒。')
     : t('削弱弹使敌人防御力和法术抗性降低40%。'),
   char_249_mlyss: (t, k) => t('战斗开始时若有战术弹药，额外获得{n}次免费发射机会。协防时重置。', { n: k }),
+  char_340_shwaz: t => {
+    const layers = 5, percent = 2;
+    return {
+      desc: [
+        t('<在场时>自己研发的武器工程效果+20%。'),
+        t('<战斗中>【哥伦比亚】每满{layers}层，自身普通攻击和技能造成的伤害+{percent}%。', { layers, percent }),
+      ].join('\n'),
+      eventType: 'IN_BATTLE', eventTypeDesc: t('哥伦比亚'), effectType: 'GAIN_BUFF', effectKey: 'columbia_attack_damage',
+      bb: { divide_num: layers, damage_scale_per_stack: percent / 100 }, bbStr: { bond_id: COLUMBIA_BOND },
+    };
+  },
   // DIY: keep original factions and 协防干员.
   char_4212_nasti: t => t('持有时，【哥伦比亚】永久层数每满{n}层，额外获得1工程点，计入获得前的层数。整备区生效，同名只计一次，出售最后一名时收回。',
     { n: NASTI_LAYERS_PER_POINT }),
-  char_340_shwaz: t => t('<在场时>自己研发的武器工程效果+20%。'),
   char_4229_aphris: (t, k) => t('<在场时>自己研发的动力工程效果+20%。战术弹药每击杀1名攻击范围内的敌人，【哥伦比亚】层数+{n}（每回合至多叠加{cap}层）。', { n: k, cap: k * 10 }),
   char_4048_doroth: t => t('重力弹额外束缚敌人1秒。'),
   char_134_ifrit: t => t('削弱弹持续时间额外延长2秒。'),

@@ -92,6 +92,7 @@ for (const lobbyVersion of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) test(
     await row.click();
     assert.ok(await row.evaluate((e, text, count) => e.parentElement.open
       && [...e.parentElement.querySelectorAll('p')].filter(p => p.textContent.includes(text)).length === count, phrase, name === '黑' ? 1 : 2));
+    if (name === '黑') assert.match(await row.evaluate(e => e.parentElement.textContent), /每满5层.*伤害\+2%/);
   }
   await c.click('.sw-tab', '装备报告');
   for (const name of ['简易通讯机', '寻呼模块', '人事部记录', '信标']) {

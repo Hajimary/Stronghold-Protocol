@@ -234,6 +234,12 @@ mid-battle arrivals. Each level gives −5% redeploy time, +10% HP, +5% ATK, +0.
 Time-based skills use `spRecoveryFlat`. Attack- and hurt-charging skills keep their normal charge triggers
 and receive the engineering rate through `gainSp`, subject to SP locks and timed skill restrictions.
 
+Schwarz's `columbia_attack_damage` trait multiplies her normal attack and skill damage by
+`1 + 0.02 × floor(layers / 5)` after mitigation. At hit time it reads the owner's live permanent
+and temporary Columbia layers, including the owner's carried layers in 联防. It does not require
+an active bond or a magazine. A skill attack receives the multiplier once. Support shells have no
+operator source and receive no bonus (§37.515).
+
 At the six-member threshold, `profile` holds the opening permanent layers, shot capacity and upgrades
 from `shared/columbiaAmmo.js`. At battle start, `capacity = 1 + floor(layers / 100) + free`. A deployed
 缪尔赛思 grants one free use, or two at elite rank, even at zero layers. Only the strongest copy counts.
