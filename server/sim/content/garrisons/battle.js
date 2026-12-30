@@ -339,7 +339,47 @@ function ammoScope(it, u) {
   }
 }
 
+// Elite Saria: each caster keeps its own lifetime, but the recipient gets one ASPD modifier.
+// Tracking S3 by skillEnd also covers early retreats and extensions to the actual skill.
+const SARIA_ASPD = 'gar:saria:aspd';
+const SARIA_AREA = [[0, 0], ...S.N8];
+function releaseSariaSpeed({ battle, unit }) {
+  if (!unit.buffs.some(b => b.key.startsWith(SARIA_ASPD + ':'))) battle.removeBuff(unit, SARIA_ASPD);
+}
+
 const INSTALLERS = {
+  columbia_skill_aspd(battle, list) {
+    const sources = new Map(list.map(it => [it.unit, it.bb]));
+    function grant(source, timed) {
+      const bb = sources.get(source);
+      if (!bb || !S.onField(source) || source.hidden) return;
+      for (const a of battle.unitsInGrid(source, SARIA_AREA, { side: 'ally' })) {
+        if (!S.isOp(a) || !battle.allySelectable(a, source)) continue;
+        battle.addBuff(a, {
+          key: SARIA_ASPD + ':' + source.id, source, duration: timed ? Infinity : bb.duration,
+          onRemove: releaseSariaSpeed, onExpire: releaseSariaSpeed,
+        });
+        battle.addBuff(a, { key: SARIA_ASPD, refresh: 'keep', mods: { aspd: bb.aspd } });
+      }
+    }
+    function clear(source) {
+      const key = SARIA_ASPD + ':' + source.id;
+      for (const a of battle.allyUnits) if (a.findBuff(key)) battle.removeBuff(a, key);
+    }
+    battle.on('skillStart', ({ unit, skill = unit.skill }) => {
+      if (sources.has(unit) && !skill.pending) grant(unit, skill.isTimed);
+    });
+    battle.on('skillEnd', ({ unit, skill, reason }) => {
+      if (!sources.has(unit)) return;
+      if (skill.isTimed) clear(unit);
+      // S1 waits for its actual attack. A withdrawn cast refunds the charge and grants nothing.
+      else if (reason === 'instant' && skill.spec.attack) grant(unit, false);
+    });
+    // A departing team skips skillEnd and normal buff removal callbacks.
+    battle.on('unitedIsolation', ({ playerId }) => {
+      for (const source of sources.keys()) if (source.ownerId !== playerId) clear(source);
+    });
+  },
   // One completed normal attack, irrespective of target count, damage instances or hit result.
   columbia_basic_attack(battle, list) {
     const m = byUnit(list);

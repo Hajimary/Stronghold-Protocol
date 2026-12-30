@@ -83,7 +83,9 @@ for (const lobbyVersion of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) test(
   for (const name of ['异客', '缄默德克萨斯', '涤火杰西卡', '霜叶', '云迹', '霍尔海雅', '蛇屠箱', '锡人']) {
     assert.ok(!groups.flat().some(label => label.includes(name)), name);
   }
-  for (const [name, phrase] of [['杰克', '普通攻击'], ['黑', '武器工程'], ['麦哲伦', '重力弹']]) {
+  for (const [name, phrase] of [
+    ['杰克', '普通攻击'], ['黑', '武器工程'], ['麦哲伦', '重力弹'], ['溯光星源', '每消耗3资金'], ['塞雷娅', '削弱弹'],
+  ]) {
     const row = await c.page.evaluateHandle(name => {
       const entry = Array.from(document.querySelectorAll('.sw-co-members summary')).find(e => e.textContent.includes(name));
       entry.scrollIntoView({ block: 'center' });
@@ -93,6 +95,18 @@ for (const lobbyVersion of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) test(
     assert.ok(await row.evaluate((e, text, count) => e.parentElement.open
       && [...e.parentElement.querySelectorAll('p')].filter(p => p.textContent.includes(text)).length === count, phrase, name === '黑' ? 1 : 2));
     if (name === '黑') assert.match(await row.evaluate(e => e.parentElement.textContent), /每满5层.*伤害\+2%/);
+    if (name === '溯光星源' || name === '塞雷娅') {
+      const [normal, elite] = await row.evaluate(e => [...e.parentElement.querySelectorAll('p')].map(p => p.textContent));
+      if (name === '溯光星源') {
+        assert.match(normal, /每消耗3资金，使已激活的【哥伦比亚】层数\+2（每回合至多叠加18层）/);
+        assert.match(elite, /每消耗3资金，使已激活的【哥伦比亚】层数\+4（每回合至多叠加36层）/);
+      } else {
+        assert.doesNotMatch(normal, /触发两次|攻速\+20/);
+        assert.match(elite, /触发两次.*共用.*上限/);
+        assert.match(elite, /攻速\+20.*10秒.*三技能持续到技能结束/);
+        assert.match(elite, /降低50%.*延长2秒/);
+      }
+    }
   }
   await c.click('.sw-tab', '装备报告');
   for (const name of ['简易通讯机', '寻呼模块', '人事部记录', '信标']) {

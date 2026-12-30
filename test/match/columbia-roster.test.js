@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { getData, getVersionData } from '../../server/data.js';
 import { GameData } from '../../server/match/gamedata.js';
+import { positionTraitsOf, positionTraitValue } from '../../server/match/bot.js';
 import { ammoProfile } from '../../server/match/columbia.js';
 import { specBounds } from '../../server/match/fields.js';
 import { DataSource } from '../../server/sim/simdata.js';
@@ -36,7 +37,7 @@ function setup(t, data) {
   ps.recompute();
   const place = (name, col, elite = false, row = 1) =>
     give(m, ps, unit(data, name, elite), 'board', [row, col]);
-  return { m, ps, place, layers: () => ps.layers[BOND] ?? 0 };
+  return { m, ps, place, layers: () => ps.layers[BOND] ?? 0, sent: h.sent };
 }
 
 test('Columbia is absent from legacy seasons', () => {
@@ -265,6 +266,70 @@ for (const id of ids) {
     assert.equal(ps.bonds[BOND].tier, 2);
   });
 
+  test(id + ' 塞雷娅 copies both 溯光星源 grants with separate caps for each bond and each operator', t => {
+    for (const [elite, sourceElite, spent, total] of [
+      [false, true, 6, 16], [true, true, 6, 24], [true, false, 15, 28], [true, true, 15, 56], [true, true, 27, 72],
+    ]) {
+      const { ps, m, place, layers } = setup(t, data);
+      place('塞雷娅', 1, elite);
+      place('溯光星源', 2, sourceElite);
+      place('杰克', 3);
+      ps.bondCountBonus.arcaneShip = 3;
+      ps.round.spent = spent;
+      ps.recompute();
+      m.dispatch(ps, 'onPrepEnd');
+      assert.deepEqual([layers(), ps.layers.arcaneShip], [total, total], `elite=${elite}, sourceElite=${sourceElite}, spent=${spent}`);
+    }
+  });
+
+  test(id + ' 精锐塞雷娅 copies 罗比菈塔 twice, sharing only the capped grant', t => {
+    const { ps, m, place, sent } = setup(t, data);
+    place('塞雷娅', 1, true);
+    place('罗比菈塔', 2);
+    place('杰克', 3, false, 2);
+    ps.bondCountBonus.steadShip = 3;
+    ps.recompute();
+    m.dispatch(ps, 'onPrepEnd');
+    const grants = bond => sent.filter(([, msg]) => msg.t === 'm.layer' && msg.bondId === bond).map(([, msg]) => msg.add);
+    assert.deepEqual(grants('steadShip'), [4, 4, 4], 'three independent uncapped triggers');
+    assert.deepEqual(grants(BOND).sort(), [2, 4, 4], 'original +4, copies +4 and +2 under their shared +6 cap');
+  });
+
+  test(id + ' 塞雷娅 has a fresh cap each round and the bot accounts for it when choosing a facing', t => {
+    const { ps, m, place, layers } = setup(t, data);
+    const saria = place('塞雷娅', 1, true);
+    place('溯光星源', 2, true);
+    place('杰克', 3);
+    const [trait] = positionTraitsOf(m, ps, ps.gd.chess(saria.id));
+    const estimate = dir => positionTraitValue(m, ps, { at: ps.board }, b => b === BOND ? 1 : 0, saria, '1,1', dir, trait, false);
+    assert.equal(estimate('RIGHT'), 36, 'two 20-stack estimates at 15 funds share a 36-stack cap');
+    assert.equal(estimate('LEFT'), 0);
+    for (let i = 1; i <= 2; i++) {
+      m.round = i;
+      ps.round.spent = 27;
+      m.dispatch(ps, 'onPrepEnd');
+      assert.equal(layers(), i * 72);
+    }
+  });
+
+  test(id + ' 精锐塞雷娅 follows her facing, never skips a gap or repeats a copy loop', t => {
+    const { ps, m, place } = setup(t, data);
+    place('蛇屠箱', 1);
+    const saria = place('塞雷娅', 2, true);
+    ps.bondCountBonus.steadShip = 3;
+    ps.recompute();
+    saria.dir = 'LEFT';
+    m.dispatch(ps, 'onPrepEnd');
+    assert.equal(ps.layers.steadShip, 12);
+    saria.dir = 'RIGHT';
+    place('蛇屠箱', 4);
+    m.dispatch(ps, 'onPrepEnd');
+    assert.equal(ps.layers.steadShip, 20, 'only the two originals');
+    place('塞雷娅', 3, true).dir = 'LEFT';
+    m.dispatch(ps, 'onPrepEnd');
+    assert.equal(ps.layers.steadShip, 28, 'two copies facing one another grant nothing');
+  });
+
   for (const elite of [false, true]) {
     const k = elite ? 2 : 1;
     test(id + ' 锡人 and 蛇屠箱 grant only their original layers even with Columbia active, elite=' + elite, t => {
@@ -285,6 +350,31 @@ for (const id of ids) {
       assert.equal(layers(), 0);
     });
 
+    test(id + ' 溯光星源 counts actual spending per complete 3 funds, elite=' + elite, t => {
+      const { ps, m, place, layers } = setup(t, data);
+      const p = place('溯光星源', 2, elite);
+      ps.funds = 50;
+      ps.spend(3);
+      m.dispatch(ps, 'onPrepEnd');
+      assert.equal(layers(), 0, 'inactive Columbia');
+      place('杰克', 3);
+      place('黑', 4);
+      ps.round.spent = 0;
+      const trait = data.garrisons[data.chess[p.id].garrisonIds.at(-1)];
+      assert.ok(trait.desc.includes('每消耗3资金'));
+      assert.ok(trait.desc.includes('层数+' + 2 * k));
+      assert.ok(trait.desc.includes('每回合至多叠加' + 18 * k + '层'));
+      for (const [spent, gain] of [[2, 0], [3, 2], [5, 2], [6, 4], [26, 16], [27, 18], [30, 18]]) {
+        ps.layers = {};
+        assert.ok(ps.spend(spent - ps.round.spent));
+        const before = ps.funds;
+        m.dispatch(ps, 'onPrepEnd');
+        assert.equal(layers(), gain * k, 'spent ' + spent);
+        assert.equal(ps.funds, before, 'no second payment at prep end');
+        assert.equal(ps.layers.arcaneShip ?? 0, 0, 'inactive Arcane');
+      }
+    });
+
     test(id + ' prep grants use independent caps without clamping the original traits, elite=' + elite, t => {
       const { ps, m, place, layers } = setup(t, data);
       for (const [i, name] of ['罗比菈塔', '涤火杰西卡', '溯光星源', '蛇屠箱', '杰克'].entries()) {
@@ -295,7 +385,7 @@ for (const id of ids) {
       ps.bondCountBonus.arcaneShip = 3;
       ps.recompute();
       m.dispatch(ps, 'onPrepEnd');
-      assert.equal(layers(), (6 + 10) * k);
+      assert.equal(layers(), (6 + 18) * k);
       assert.equal(ps.layers.steadShip, (10 + 10 + 4) * k);
       assert.equal(ps.layers.arcaneShip, 18 * k);
     });

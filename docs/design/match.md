@@ -175,7 +175,7 @@ Implementation and protocol details: [META.md](../META.md#regulation-equipment-r
 - In 规程 (`config.version.family === 'regulation'`), `noStack` bonds have zero permanent and temporary layers. Common grant and settlement paths skip them; recompute removes obsolete balances. Highest-layer selection and helper layer ranking exclude them, while active-bond counts retain them. Covenant versions retain their hidden layer counts and ranking; covenant 余 keeps its existing noStack exclusion. The rule uses each content set’s metadata; [recordings and historical scope](../research/no-hidden-bond-layers-20261125.md).
 - Σ activated layers (hidden-core check) = Σ layers over bonds that are active at the moment of the check (end of R14 prep, per research).
 
-#### Columbia engineering and artillery (third period, §37.506–507, §37.510–515)
+#### Columbia engineering and artillery (third period, §37.506–507, §37.510–515, §37.517)
 
 `columbiaShip` uses normal distinct-member counting and the 999 permanent layer cap. Both ranks
 of 佣兵名牌 pair with 变形同构体 to grant the wearer Columbia membership, including for the 3- and
@@ -192,6 +192,13 @@ also use Columbia as the first bond for a target with the active morph pairing. 
 threshold is irrelevant to recruitment. A communicator or pager never fills a shortage from a
 different bond. 人事部记录 keeps its ordinary shop fallback. 信标 still rolls by tier and sends
 the original operator to the teammate chosen by the existing bond counts.
+
+At prep end 溯光星源 grants active Columbia 2 layers per full 3 funds spent this round, up to 18.
+The elite grant is 4, up to 36. Arcane uses the same spending total with its own cap.
+Elite Saria copies the prep-end traits one tile ahead twice from her own tile. Her two passes
+share the copied trait's per-bond cap independently of the original. With both operators elite,
+27 funds therefore yield 72 layers in each active bond. Her skill also gives +20 ASPD once to
+allied operators in the centered 3×3 area for 10 seconds (S1/S2) or until S3 ends.
 
 At tier 1, every full 50 permanent layers funds one engineering level. Donors assign points during preparation
 to the entire roster of one living defense seat, themselves included. A donor's allocations pause

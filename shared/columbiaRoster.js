@@ -12,6 +12,12 @@ export const COLUMBIA_BOND = 'columbiaShip';
 const EFFECT = 'bondeffect_columbia';
 const versions = new Set(['act3autochess@V3_1', 'act3autochess@V3_1_1']);
 const traitId = (id, elite) => 'garrison_columbia_' + id + (elite ? '_b' : '_a');
+const SARIA_COPY = 'garrison_112_b'; // Saria's own prep-end trait in both third-period versions.
+
+function eliteSariaCopy(g, t) {
+  const desc = t('身前一格干员若有“休整期结束时”特质，复制为自身特质并触发两次。两次共用该特质的叠层上限，与原干员分开计算。');
+  return { ...g, desc, descRaw: desc, bb: { ...g.bb, copy_count: 2 } };
+}
 
 function bondText(t) {
   const desc = [
@@ -81,18 +87,29 @@ const traits = {
   char_484_robrta: (t, k) => prep(
     t('<休整期结束时>同一行每有1名干员，使已激活的【哥伦比亚】层数+{n}（至多叠加{cap}层）', { n: 2 * k, cap: 6 * k }),
     { multi: 2 * k, max: 6 * k }, 'SERVER_ADD_BOND_METHOD', { add_method: 'same_row' }),
-  char_1047_halo2: (t, k) => prep(
-    t('<休整期结束时>本回合每消耗5资金，使已激活的【哥伦比亚】层数+{n}（至多叠加{cap}层）', { n: 2 * k, cap: 10 * k }),
-    { count: 5, layer: 2 * k, max: 10 * k }, 'SERVER_ADD_BOND_ROUND_COIN_COST'),
+  char_1047_halo2: (t, k) => {
+    const bb = { count: 3, layer: 2 * k, max: 18 * k };
+    return prep(t('<休整期结束时>本回合每消耗{count}资金，使已激活的【哥伦比亚】层数+{layer}（每回合至多叠加{max}层）', bb),
+      bb, 'SERVER_ADD_BOND_ROUND_COIN_COST');
+  },
   char_488_buildr: t => t('【哥伦比亚】激活后也计入自身及身后干员的已激活盟约。'),
   char_135_halo: t => t('【哥伦比亚】激活后也可成为层数最多的盟约。'),
   char_264_f12yin: (t, k) => t('<在场时>自己研发的生命工程和防护工程效果+{n}%。', { n: k * 25 }),
   char_4230_mcnist: (t, k) => research(t, k === 2 ? 100 : 150),
   char_1031_slent2: (t, k) => t('回血弹每秒回复量提升至最大生命值的{n}%。', { n: k === 2 ? 10 : 7 }),
   char_391_rosmon: (t, k) => t('支援弹的真实伤害提高{n}%。', { n: supportBonusPercent(k) }),
-  char_202_demkni: (t, k) => k === 2
-    ? t('削弱弹使敌人防御力和法术抗性降低50%，持续时间延长2秒。')
-    : t('削弱弹使敌人防御力和法术抗性降低40%。'),
+  char_202_demkni: (t, k) => {
+    if (k === 1) return t('削弱弹使敌人防御力和法术抗性降低40%。');
+    const bb = { aspd: 20, duration: 10 };
+    return {
+      desc: [
+        t('<开启技能时>自身和周围8格内的友方干员攻速+{aspd}。一、二技能持续{duration}秒，三技能持续到技能结束。重复触发不叠加。', bb),
+        t('削弱弹使敌人防御力和法术抗性降低50%，持续时间延长2秒。'),
+      ].join('\n'),
+      eventType: 'IN_BATTLE', eventTypeDesc: t('哥伦比亚'), effectType: 'GAIN_BUFF', effectKey: 'columbia_skill_aspd',
+      bb, bbStr: {},
+    };
+  },
   char_249_mlyss: (t, k) => t('战斗开始时若有战术弹药，额外获得{n}次免费发射机会。协防时重置。', { n: k }),
   char_340_shwaz: t => {
     const layers = 5, percent = 2;
@@ -138,6 +155,9 @@ export function applyColumbiaRoster(data) {
   if (!versions.has(data.config?.version?.id) || !data.bonds || data.bonds[COLUMBIA_BOND] || !data.chess || !data.garrisons) return;
   const chess = { ...data.chess }, garrisons = { ...data.garrisons };
   installSchwarz(data, chess);
+  if (garrisons[SARIA_COPY]?.effectKey === 'SERVER_FRONT_SAME_EFFECT_PREP_FIN') {
+    garrisons[SARIA_COPY] = eliteSariaCopy(garrisons[SARIA_COPY], chinese);
+  }
   const members = [], visibleMembers = [];
   for (const rec of Object.values(chess)) {
     if (rec.isDiy || !Object.hasOwn(traits, rec.charId)) continue;
@@ -204,6 +224,7 @@ export function localizeColumbia(name, records, t, getBackups = null) {
   if (name === 'effects' && records?.[EFFECT]) return { ...records, [EFFECT]: effect({ ...bond([], []), ...bondText(t) }) };
   if (name !== 'garrisons' || !records?.[traitId(COLUMBIA_IDS[0], false)]) return records;
   const out = { ...records };
+  if (records[SARIA_COPY]?.bb?.copy_count === 2) out[SARIA_COPY] = eliteSariaCopy(records[SARIA_COPY], t);
   for (const id of COLUMBIA_IDS) for (const elite of [false, true]) {
     const key = traitId(id, elite);
     if (records[key]) out[key] = trait(id, elite, records[key].owners, t);

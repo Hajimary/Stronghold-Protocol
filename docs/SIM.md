@@ -240,6 +240,13 @@ and temporary Columbia layers, including the owner's carried layers in 联防. I
 an active bond or a magazine. A skill attack receives the multiplier once. Support shells have no
 operator source and receive no bonus (§37.515).
 
+Elite Saria's `columbia_skill_aspd` grants +20 ASPD to herself and selectable allied operators
+on the surrounding eight tiles, including teammates, without a bond threshold. S1 grants 10 seconds
+when the charged heal executes. A withdrawn charge grants nothing. S2 grants 10 seconds on cast.
+S3 lasts until the skill ends, including early termination. Each cast targets the operators present
+at that instant. A new grant refreshes its source's timer. Overlapping sources maintain a single
++20 modifier until the last grant ends. Her weakening shell upgrade is unchanged (§37.517).
+
 At the six-member threshold, `profile` holds the opening permanent layers, shot capacity and upgrades
 from `shared/columbiaAmmo.js`. At battle start, `capacity = 1 + floor(layers / 100) + free`. A deployed
 缪尔赛思 grants one free use, or two at elite rank, even at zero layers. Only the strongest copy counts.

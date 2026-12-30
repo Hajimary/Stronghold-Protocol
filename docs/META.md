@@ -796,6 +796,13 @@ effect along with the original one. 涤火杰西卡 retains only her original eq
 投资人 on acquisition. Neither grants Columbia layers (§37.514).
 Existing self-bond effects follow each operator’s current memberships.
 
+At prep end, 溯光星源 reads `round.spent` once per trait. Each full 3 funds grants 2 layers
+(elite 4) to each active bond among Arcane and Columbia, capped separately at 18 (elite 36).
+Elite 塞雷娅 resolves the operator one tile ahead and runs its prep-end traits twice as her own.
+The two passes share a round counter per copier, trait and bond. The original keeps its own allowance.
+With both operators elite and 15 funds spent, each active bond gets 20 from the original and
+20 + 16 from the copy. Normal 塞雷娅 still copies once (§37.517).
+
 Nasti's Columbia bonus uses the permanent layer balance at every roster update, including layers
 earned before acquisition. Mechanist tracks gains while owned separately. The last copy's removal
 reclaims unspent points first, then the most recent excess investments across all recipients.

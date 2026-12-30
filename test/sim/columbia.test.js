@@ -1,5 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { getVersionData } from '../../server/data.js';
+import { DataSource } from '../../server/sim/simdata.js';
+import { setGameData } from '../../server/sim/content/support/index.js';
+import { isolateUnited } from '../../server/sim/content/bands/unitedSolo.js';
 import { makeBattle, chessRec, enemyRec } from '../helpers/battleHarness.js';
 import { APHRIS, MAGALLAN, attackRoundPercent, columbiaAmmo, columbiaHitTiles } from '../../shared/columbiaAmmo.js';
 import { columbiaGun, columbiaSnapshot, createColumbiaGun, fireColumbia } from '../../server/sim/columbia.js';
@@ -54,6 +58,100 @@ test('Columbia starts with one shell, adds one per full hundred and applies each
     bind: 1, weaken: 0.5, weakenDuration: 9, rosmontis: 2, damage: 310200, magallan: 4, aphris: 2,
   });
 });
+
+for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1']) {
+  const data = getVersionData(version);
+  const guard = chessRec({ id: 'guard', skill: null, stats: { maxHp: 1500, atk: 0 } });
+  const ds = new DataSource({ ...data, chess: { ...data.chess, guard } });
+  const saria = (uid, skill, col = 4, elite = true) => ({
+    uid, row: 10, col, chessId: elite ? 'chess_char_5_17_b' : 'chess_char_5_17_a', skillIndex: skill - 1,
+  });
+  function fight(t, units, options = {}) {
+    setGameData(data);
+    const h = makeBattle({ data: ds, autoFinish: false, units, ...options });
+    t.after(() => { setGameData(null); assert.deepEqual(h.b.errors, []); });
+    h.step();
+    return h;
+  }
+
+  test(version + ' elite Saria S1 grants ten seconds on the actual heal, never on a withdrawn charge', t => {
+    const h = fight(t, [saria(1, 1), pick(2, 10, 5)]);
+    const u = h.unit(1), ally = h.unit(2);
+    assert.equal(u.skill.id, 'skchr_demkni_1');
+    assert.ok(u.skill.activate('test', { free: true }));
+    assert.equal(u.skill.pending, true);
+    assert.equal(ally.s.aspd, 100);
+    h.step();
+    assert.equal(u.skill.pending, false);
+    assert.equal(ally.s.aspd, 100);
+    ally.hp = 750;
+    assert.ok(h.runUntil(() => ally.hp > 750, 3));
+    assert.equal(u.s.aspd, 120);
+    h.run(10 - h.b.dt);
+    assert.equal(ally.s.aspd, 120);
+    h.step();
+    assert.equal(ally.s.aspd, 100);
+  });
+
+  test(version + ' Saria S2 is elite-only, refreshes and includes adjacent reinforcing operators, no tokens', t => {
+    const h = fight(t, [], { kind: 'unite', players: [
+      { playerId: 'a', units: [saria(1, 2), saria(2, 2, 5, false)] },
+      { playerId: 'b', units: [pick(3, 9, 3), pick(4, 10, 6),
+        { uid: 5, row: 11, col: 4, kind: 'token', tokenId: 'token', def: { stats: { maxHp: 1000 } } }] },
+    ] });
+    const speeds = () => [1, 2, 3, 4, 5].map(id => h.unit(id).s.aspd);
+    const base = [100, 100, 100, 100, 100], buffed = [120, 120, 120, 100, 100];
+    assert.ok(h.unit(2).skill.activate('test', { free: true }));
+    assert.deepEqual(speeds(), base);
+    const u = h.unit(1);
+    assert.equal(u.skill.id, 'skchr_demkni_2');
+    assert.ok(u.skill.activate('test', { free: true }));
+    assert.deepEqual(speeds(), buffed);
+    h.run(5);
+    assert.ok(u.skill.activate('test', { free: true }));
+    h.run(10 - h.b.dt);
+    assert.deepEqual(speeds(), buffed);
+    h.step();
+    assert.deepEqual(speeds(), base);
+  });
+
+  test(version + ' Saria S3 follows the actual skill and overlapping casts keep a single +20 until the last ends', t => {
+    const h = fight(t, [saria(1, 3), pick(2, 10, 5), saria(3, 3, 6), { ...saria(4, 2, 5), row: 11 }]);
+    const u = h.unit(1), ally = h.unit(2), other = h.unit(3);
+    assert.equal(u.skill.id, 'skchr_demkni_3');
+    assert.ok(u.skill.activate('test', { free: true }));
+    assert.ok(other.skill.activate('test', { free: true }));
+    assert.equal(ally.s.aspd, 120);
+    h.b.retreat(other);
+    h.run(u.skill.duration - h.b.dt);
+    assert.equal(ally.s.aspd, 120);
+    h.step();
+    assert.equal(ally.s.aspd, 100);
+    assert.ok(h.unit(4).skill.activate('test', { free: true }));
+    assert.ok(u.skill.activate('test', { free: true }));
+    assert.equal(ally.s.aspd, 120);
+    h.b.kill(u);
+    assert.equal(ally.s.aspd, 120);
+    h.run(10);
+    assert.equal(ally.s.aspd, 100);
+  });
+
+  test(version + ' withdrawing Saria or isolating another team removes her S3 immediately', t => {
+    const h = fight(t, [], { kind: 'boss', players: [
+      { playerId: 'a', units: [saria(1, 3), saria(2, 3, 6)] },
+      { playerId: 'b', bandId: UNITED, units: [pick(3, 10, 5)] },
+    ] });
+    const ally = h.unit(3), base = ally.s.aspd;
+    assert.ok(h.unit(1).skill.activate('test', { free: true }));
+    assert.equal(ally.s.aspd, base + 20);
+    h.b.retreat(h.unit(1));
+    assert.equal(ally.s.aspd, base);
+    assert.ok(h.unit(2).skill.activate('test', { free: true }));
+    assert.equal(ally.s.aspd, base + 20);
+    assert.ok(isolateUnited(h.b, 'b'));
+    assert.equal(ally.s.aspd, base);
+  });
+}
 
 test('a zero-layer opening shell works immediately, crossing 100 during combat does not grant another', () => {
   const h = field(seat(profileOf(0), [pick(1, 10, 5)]));

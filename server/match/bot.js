@@ -3311,7 +3311,7 @@ export function positionTraitsOf(m, ps, c) {
     } else if (g.effectKey === 'act1autochess_gar_event_addition_cnt') out.push({ kind: 'extra', n: numOr(bb.extra_cnt, 1) });
     else if (g.effectKey === 'SERVER_TRIGGER_ANOTHER' && bs.scope === 'front' && bs.event === 'SERVER_GAIN') out.push({ kind: 'trigger' });
     else if (g.effectKey === 'SERVER_FRONT_SAME_EFFECT_PREP_START') out.push({ kind: 'copy', event: 'SERVER_PREP_START' });
-    else if (g.effectKey === 'SERVER_FRONT_SAME_EFFECT_PREP_FIN') out.push({ kind: 'copy', event: 'SERVER_PREP_FIN' });
+    else if (g.effectKey === 'SERVER_FRONT_SAME_EFFECT_PREP_FIN') out.push({ kind: 'copy', event: 'SERVER_PREP_FIN', copies: numOr(bb.copy_count, 1) });
     for (let i = before; i < out.length; i++) out[i].on = g.eventType;
   }
   cache.set(c.chessId, out);
@@ -3443,7 +3443,10 @@ export function positionTraitValue(m, ps, view, W, p, key, dir, t, final) {
       let v = 0;
       for (const gid of chessRec(m, q.id, ps)?.garrisonIds || []) {
         const g = gd.garrison(gid);
-        if (g && g.eventType === t.event && !String(g.effectKey).startsWith('SERVER_FRONT_SAME_EFFECT')) v += prepTraitValue(m, ps, view, W, p, key, dir, g, true);
+        if (!g || g.eventType !== t.event || String(g.effectKey).startsWith('SERVER_FRONT_SAME_EFFECT')) continue;
+        const value = prepTraitValue(m, ps, view, W, p, key, dir, g, true) * (t.copies ?? 1);
+        const cap = g.bb?.max ?? g.bb?.max_layer;
+        v += t.copies > 1 && cap > 0 ? Math.min(value, sum(bondList(g.bbStr?.bond), cap)) : value;
       }
       return v;
     }

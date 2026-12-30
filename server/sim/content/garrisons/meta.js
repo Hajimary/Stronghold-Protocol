@@ -72,7 +72,20 @@ const chessOnBoard = (ctx) => ctx.board().filter((p) => p && p.kind === 'chess')
 function addAll(ctx, bonds, n, requireActive) {
   let total = 0;
   if (!(n > 0)) return 0;
-  for (const b of bonds) if (b) total += ctx.addLayers(b, n, { requireActive });
+  // Both passes of an elite prep-end copy share the copier's round cap. Distinct
+  // traits and bonds (e.g. Arcane and Columbia) each have their own allowance.
+  const { copiedFrom, piece, garrisonId, bb } = ctx.source;
+  const cap = copiedFrom && (bb.max ?? bb.max_layer);
+  const shared = cap > 0 && garrisonsOfPiece(ctx, piece).some(g => g.bb?.copy_count === 2);
+  for (const b of bonds) {
+    if (!b) continue;
+    const key = shared && `copy:${garrisonId}:${b}`;
+    const amount = shared ? Math.min(n, cap - ctx.pieceCounter(piece.uid, key)) : n;
+    if (!(amount > 0)) continue;
+    const added = ctx.addLayers(b, amount, { requireActive });
+    if (shared && added > 0) ctx.incPieceCounter(piece.uid, key, added);
+    total += added;
+  }
   return total;
 }
 
@@ -485,13 +498,17 @@ function copyFront(ctx, eventType, selfKey) {
   if (!onBoard(self)) return;
   let target = frontPiece(ctx, self);
   for (let i = 0; i < 8 && target && target.kind === 'chess'; i++) {
+    if (target.uid === self.uid) return;
     const gs = garrisonsOfPiece(ctx, target).filter((g) => g.eventType === eventType);
     if (!gs.length) return;
-    if (!gs.every((g) => g.effectKey === selfKey)) break;
+    if (!gs.every((g) => g.effectKey === selfKey)) {
+      // Resolve the chain once. Each pass re-evaluates the trait from the copier's tile.
+      const count = ctx.source.bb.copy_count === 2 ? 2 : 1;
+      for (let j = 0; j < count; j++) runGarrisonsOf(ctx, target, eventType, { asPiece: self });
+      return;
+    }
     target = frontPiece(ctx, target);
   }
-  if (!target || target.kind !== 'chess' || target.uid === self.uid) return;
-  runGarrisonsOf(ctx, target, eventType, { asPiece: self });
 }
 
 H.SERVER_FRONT_SAME_EFFECT_PREP_FIN = {
